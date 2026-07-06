@@ -210,3 +210,21 @@ Externally computed top-k spectra can be passed to `analyze_spectrum`. Metrics t
 without the missing tail carry explicit `partial_lower_bound`, `lower_bound`, or
 `partial_top_k_normalization` statuses. NaN/Inf inputs return `valid: false` with an issue flag;
 they do not enter the SVD or crash the analysis run.
+
+## Analysis orchestration
+
+Step 6 applies the spectral engine over every normalized `(target, layer, unit)` record without
+target-specific assumptions:
+
+```python
+from tensorspectra.analysis import run
+
+result = run(bundles, config)
+```
+
+Per-layer and per-model summaries report the mean, p99, finite count, and non-finite count for each
+scalar metric. Depth trends include stable rank, effective rank, and every configured energy-rank
+threshold. Optional singular vectors enable cross-unit principal angles. Output granularity controls
+whether unit, layer, or only model summaries are retained; `summary`, `spectra`, and `full`
+verbosity respectively retain no spectra, singular values, or singular values plus vectors and raw
+matrices.
