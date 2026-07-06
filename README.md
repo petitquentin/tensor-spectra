@@ -105,3 +105,60 @@ architecture = describe(model)
 `architecture` normalizes common Hugging Face configuration names into `n_layers`, `n_heads`,
 `n_kv_heads`, `d_head`, `d_ff`, `hidden_size`, `rope`, and `gqa_factor`. CPU loading is supported
 with `model.device_map: cpu`; Hugging Face sharding strategies such as `auto` are passed through.
+
+## Extracting KV-cache matrices
+
+Step 3 provides a target registry and a shared-forward extraction driver. The built-in
+`kv_cache.K` and `kv_cache.V` targets read post-projection cache tensors from
+`past_key_values` and normalize every layer/head to a detached float32 `[tokens, channels]`
+matrix:
+
+```python
+import torch
+
+from tensorspectra.extraction import capture_targets
+
+input_ids = torch.tensor([[1, 2, 3, 4]])
+bundles = capture_targets(model, input_ids, config)
+keys = bundles["kv_cache.K"]
+```
+
+Each `MatrixRecord` carries explicit axis semantics and RoPE flags. Each `TargetBundle` records
+the layer/unit counts, matrix shape, original runtime dtype, and whether the attention kernel was
+forced. GQA/MQA retains only distinct KV heads by default; set `targets.kv_cache.expand_gqa: true`
+to duplicate each KV head across its query-head group for cross-model comparison.
+
+### Llama 3.1 8B example
+
+[`examples/llama31_8b_kv.py`](examples/llama31_8b_kv.py) loads the gated Llama 3.1 8B model,
+runs a short prompt, and prints architecture metadata plus compact K/V extraction summaries. After
+accepting the model license, authenticate once and run it:
+
+```bash
+hf auth login
+uv run python examples/llama31_8b_kv.py
+```
+
+The example automatically resolves the current `main` revision to its immutable commit SHA and
+prints that value. This keeps the run reproducible without making the first invocation awkward.
+To repeat the exact checkpoint later, pass the printed value with `--revision <commit-sha>`.
+
+The default bf16 checkpoint needs roughly 16 GB just for model weights; additional memory is
+required for inference and the cache. `--device-map auto` allows Accelerate to shard or offload
+when needed, though sufficient GPU memory is strongly recommended.
+
+Smaller presets use the same report code and are friendlier for local experiments:
+
+```bash
+# Gated Meta model, approximately 2 GB in bf16
+uv run python examples/llama32_1b_kv.py
+
+# Open 1.1B model, approximately 2.2 GB in bf16
+uv run python examples/tinyllama_1b_kv.py
+
+# Open 135M model, approximately 270 MB in bf16
+uv run python examples/smollm2_135m_kv.py
+```
+
+Every preset accepts the same options, including `--prompt`, `--max-length`, `--dtype`,
+`--device-map`, `--revision`, and `--expand-gqa`.
