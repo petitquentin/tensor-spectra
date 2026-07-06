@@ -162,3 +162,26 @@ uv run python examples/smollm2_135m_kv.py
 
 Every preset accepts the same options, including `--prompt`, `--max-length`, `--dtype`,
 `--device-map`, `--revision`, and `--expand-gqa`.
+
+## Benchmark data
+
+Step 4 provides deterministic benchmark adapters that emit normalized `BenchmarkSample` records
+containing `input_ids`, requested and actual lengths, task, source index, and metadata.
+
+The synthetic adapter supports `natural`, `repeated`, and `random` modes. With
+`force_exact_length: true`, every mode produces exactly the requested token count. Natural mode
+without forcing stays within 10% below the requested length. Sample selection and random tokens are
+derived from the configured seed and recorded `source_index`, making them reproducible regardless
+of call order.
+
+The real-data adapter uses the pinned
+[`self-long/RULER-llama3-1M`](https://huggingface.co/datasets/self-long/RULER-llama3-1M)
+dataset for the 13 RULER tasks and supported lengths from 4K through 1M. Its download test is
+opt-in:
+
+```bash
+uv run pytest -m slow tests/test_data.py
+```
+
+Runs selecting only `weights.*` targets return no adapter and do not tokenize or load benchmark
+data.

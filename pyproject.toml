@@ -10,6 +10,7 @@ readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
     "accelerate>=1.0",
+    "datasets>=3.0",
     "numpy>=1.26",
     "pydantic>=2.9",
     "pyyaml>=6.0",
@@ -28,8 +29,9 @@ dev = [
 packages = ["src/tensorspectra"]
 
 [tool.pytest.ini_options]
-addopts = "--strict-markers --strict-config"
+addopts = "--strict-markers --strict-config -m 'not slow'"
 testpaths = ["tests"]
+markers = ["slow: opt-in tests that download real datasets or other large artifacts"]
 
 [tool.ruff]
 target-version = "py310"
