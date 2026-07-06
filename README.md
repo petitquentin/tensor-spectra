@@ -5,9 +5,9 @@ populations from Hugging Face Transformer models and computing numerical and spe
 descriptors. The KV cache is the flagship target; queries, hidden states, MLP activations,
 attention maps, and weights are planned as additional targets.
 
-The project is under incremental development following [SPECS.md](SPECS.md). Step 0 provides
-the package scaffold and reproducibility core; model loading and spectral analysis are not yet
-implemented.
+The project is under incremental development following [SPECS.md](SPECS.md). Steps 0–1 provide
+the package scaffold, reproducibility core, and typed configuration system; model loading and
+spectral analysis are not yet implemented.
 
 ## Development setup with uv
 
@@ -46,3 +46,43 @@ digest = config_hash({"seed": 7, "model": {"dtype": "float32"}})
 Bitwise determinism is only promised for the same configuration and pinned environment.
 Different hardware, Python/library versions, or accelerator kernels can produce numerical drift;
 the environment record exists to make those differences explicit.
+
+## Configuration
+
+A run is described by one YAML file matching section 8 of the specification. Configuration is
+strictly typed: unknown fields and unsupported values are rejected instead of being silently
+ignored. In particular, model and tokenizer revisions must be supplied explicitly.
+
+```yaml
+seed: 7
+run_name: tiny-example
+model:
+  hf_id: hf-internal-testing/tiny-random-LlamaForCausalLM
+  revision: 9fb191250dd56d0ba7ec9785a025ed29c03d5998
+  dtype: float32
+  device_map: cpu
+targets:
+  selected: [kv_cache.K, kv_cache.V]
+data:
+  benchmark: synthetic
+  task: repeated-tokens
+  sequence_lengths: [16]
+  n_samples: 2
+```
+
+Load, serialize, and hash a configuration through the public API:
+
+```python
+from tensorspectra.config import config_hash, dump_config, load_config
+
+config = load_config(
+    "config.yaml",
+    overrides=["--model.dtype", "float32", "--targets.selected", "[kv_cache.K]"],
+)
+dump_config(config, "resolved-config.yaml")
+digest = config_hash(config)
+```
+
+Override values use YAML syntax, so booleans, numbers, lists, and `null` retain their types. Both
+`--data.n_samples 4` and `--data.n_samples=4` forms are accepted. A complete test configuration
+is available in [`tests/configs/tiny.yaml`](tests/configs/tiny.yaml).

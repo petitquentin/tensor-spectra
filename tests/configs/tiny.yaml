@@ -1,0 +1,109 @@
+seed: 7
+run_name: tiny-test
+
+output:
+  dir: ./runs
+  verbosity: spectra
+  save_sidecar_npz: true
+  float_precision: 6
+
+model:
+  hf_id: hf-internal-testing/tiny-random-LlamaForCausalLM
+  revision: 9fb191250dd56d0ba7ec9785a025ed29c03d5998
+  dtype: float32
+  device_map: cpu
+  attn_implementation: eager
+  trust_remote_code: false
+
+targets:
+  selected: [kv_cache.K, kv_cache.V]
+  kv_cache:
+    source: past_key_values
+    rope: post
+    expand_gqa: false
+  queries:
+    rope: post
+  hidden_states:
+    include_embeddings: true
+  mlp_activations:
+    point: post_activation
+  attention_probs:
+    max_sequence_length: 128
+    svd: randomized
+    top_k: 16
+  weights:
+    matrices: [q_proj, k_proj, v_proj, o_proj, up_proj, down_proj]
+    per_head_split: true
+
+data:
+  benchmark: synthetic
+  task: repeated-tokens
+  sequence_lengths: [16, 32]
+  n_samples: 2
+  force_exact_length: true
+  synthetic_mode: repeated
+
+extraction:
+  analysis_dtype: float32
+
+analysis:
+  granularity: per_unit
+  compute_singular_vectors: false
+  top_k_vectors: 8
+  numerical_rank_tol_rel: [0.1, 0.01, 0.001]
+  energy_thresholds: [0.9, 0.95, 0.99]
+  decay_fit:
+    type: power_law
+    index_range: [1, null]
+  per_row_norms: true
+  per_col_norms: true
+  cross_unit_principal_angles: true
+  cross_layer_summary: true
+
+cross_layer:
+  enabled: true
+  targets: null
+  measures: [cka, principal_angles, spectral_divergence]
+  granularity: layer
+  top_k_subspace: 8
+  per_unit_matching: hungarian
+  clustering:
+    method: agglomerative
+    metric: cka
+    linkage: average
+    select_k: silhouette
+    fixed_k: null
+
+approximation:
+  enabled: true
+  targets: null
+  low_rank:
+    ranks: [1, 2, 4, 8]
+    error_norms: [frobenius, spectral]
+    whiten: false
+    per_row_error: false
+  quantization:
+    bits: [2, 4, 8]
+    scheme: affine
+    granularity: per_col
+    group_size: 16
+    clip_percentile: null
+  combined:
+    enabled: true
+    budgets_bits_per_value: [1.0, 2.0, 4.0]
+  attention_aware:
+    enabled: false
+
+figures:
+  format: png
+  out_dir: ./figs
+  dpi: 200
+  style: tensorspectra-default
+  fig_size: [6.0, 4.0]
+  only: null
+  filters:
+    targets: null
+    models: null
+    sequence_lengths: null
+    layers: null
+    units: null
