@@ -148,9 +148,9 @@ class AnalysisConfig(ConfigModel):
     granularity: Literal["per_unit", "per_layer", "per_model"] = "per_unit"
     compute_singular_vectors: bool = False
     top_k_vectors: PositiveInt = 16
-    numerical_rank_tol_rel: Annotated[list[PositiveFloat], Field(min_length=1)] = Field(
-        default_factory=lambda: [1.0e-1, 1.0e-2, 1.0e-3]
-    )
+    numerical_rank_tol_rel: Annotated[
+        list[Annotated[float, Field(gt=0, le=1)]], Field(min_length=1)
+    ] = Field(default_factory=lambda: [1.0e-1, 1.0e-2, 1.0e-3])
     energy_thresholds: Annotated[list[Annotated[float, Field(gt=0, le=1)]], Field(min_length=1)] = (
         Field(default_factory=lambda: [0.90, 0.95, 0.99])
     )

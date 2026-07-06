@@ -1,0 +1,171 @@
+import math
+
+import numpy as np
+import pytest
+import torch
+
+from tensorspectra.spectral import SpectralOptions, analyze_matrix, analyze_spectrum
+
+
+def matrix_with_spectrum(spectrum: list[float], rows: int, cols: int) -> torch.Tensor:
+    generator = torch.Generator().manual_seed(1234)
+    left, _ = torch.linalg.qr(torch.randn(rows, min(rows, cols), generator=generator))
+    right, _ = torch.linalg.qr(torch.randn(cols, min(rows, cols), generator=generator))
+    diagonal = torch.diag(torch.tensor(spectrum, dtype=torch.float32))
+    return left @ diagonal @ right.transpose(0, 1)
+
+
+def test_known_spectrum_norms_and_ranks() -> None:
+    expected = [4, 3, 2, 1, 0, 0]
+    matrix = matrix_with_spectrum(expected, rows=8, cols=6)
+    options = SpectralOptions(
+        numerical_rank_tol_rel=(0.2,),
+        energy_thresholds=(1.0,),
+    )
+
+    result = analyze_matrix(matrix, options)
+
+    np.testing.assert_allclose(result["singular_values"], expected, atol=1e-6, rtol=0)
+    assert result["norms"]["nuclear"] == pytest.approx(10, abs=1e-6)
+    assert result["norms"]["frobenius"] == pytest.approx(math.sqrt(30), abs=1e-6)
+    assert result["norms"]["spectral"] == pytest.approx(4, abs=1e-6)
+    assert result["rank"]["stable"] == pytest.approx(30 / 16, abs=1e-6)
+    assert result["rank"]["numerical"]["0.2"] == 4
+    assert result["energy_rank"]["1"] == 4
+    assert math.isinf(result["condition_number"])
+
+
+@pytest.mark.parametrize("size", [1, 4, 10])
+def test_identity_matrix_descriptors(size: int) -> None:
+    result = analyze_matrix(
+        torch.eye(size),
+        SpectralOptions(energy_thresholds=(1.0,)),
+    )
+
+    np.testing.assert_allclose(result["singular_values"], np.ones(size), atol=1e-7)
+    assert result["condition_number"] == pytest.approx(1)
+    assert result["rank"]["stable"] == pytest.approx(size)
+    assert result["rank"]["effective_entropy"] == pytest.approx(size, rel=1e-6)
+    assert result["rank"]["effective_entropy_squared"] == pytest.approx(size, rel=1e-6)
+    assert result["energy_rank"]["1"] == size
+
+
+def test_rank_one_matrix_descriptors() -> None:
+    left = torch.arange(1, 9, dtype=torch.float32).unsqueeze(1)
+    right = torch.arange(1, 6, dtype=torch.float32).unsqueeze(0)
+    result = analyze_matrix(
+        left @ right,
+        SpectralOptions(energy_thresholds=(0.99,)),
+    )
+
+    assert result["rank"]["algebraic"] == 1
+    assert result["rank"]["stable"] == pytest.approx(1, abs=1e-6)
+    assert result["rank"]["effective_entropy"] == pytest.approx(1, abs=1e-5)
+    assert result["energy_rank"]["0.99"] == 1
+
+
+@pytest.mark.parametrize("decay_type", ["power_law", "exponential"])
+def test_decay_fit_recovers_known_coefficient(decay_type: str) -> None:
+    indices = torch.arange(1, 65, dtype=torch.float32)
+    coefficient = 1.7
+    if decay_type == "power_law":
+        spectrum = indices.pow(-coefficient)
+        coefficient_name = "alpha"
+    else:
+        spectrum = torch.exp(-coefficient * indices)
+        coefficient_name = "beta"
+    result = analyze_matrix(
+        torch.diag(spectrum),
+        SpectralOptions(decay_type=decay_type),
+    )
+
+    assert result["decay"][coefficient_name] == pytest.approx(coefficient, rel=1e-4)
+    assert result["decay"]["r2"] == pytest.approx(1, abs=1e-8)
+
+
+@pytest.mark.parametrize("shape", [(100, 7), (7, 100), (13, 13)])
+def test_random_matrix_matches_numpy_and_returns_thin_spectrum(shape: tuple[int, int]) -> None:
+    rng = np.random.default_rng(42)
+    matrix = rng.normal(size=shape).astype(np.float32)
+    result = analyze_matrix(matrix)
+    expected_singular_values = np.linalg.svd(matrix, compute_uv=False)
+
+    assert len(result["singular_values"]) == min(shape)
+    np.testing.assert_allclose(
+        result["singular_values"], expected_singular_values, rtol=2e-5, atol=1e-5
+    )
+    assert result["norms"]["frobenius"] == pytest.approx(np.linalg.norm(matrix, "fro"), rel=2e-6)
+    assert result["norms"]["spectral"] == pytest.approx(np.linalg.norm(matrix, 2), rel=2e-5)
+    assert result["norms"]["nuclear"] == pytest.approx(np.linalg.norm(matrix, "nuc"), rel=2e-5)
+
+
+def test_truncated_spectrum_marks_partial_metrics_and_matches_partial_sums() -> None:
+    result = analyze_spectrum(
+        [4, 3, 2],
+        matrix_shape=(8, 6),
+        options=SpectralOptions(energy_thresholds=(1.0,)),
+        truncated=True,
+    )
+
+    assert result["spectrum"] == "truncated@3"
+    assert result["norms"]["nuclear"] == pytest.approx(9)
+    assert result["norms"]["frobenius"] == pytest.approx(math.sqrt(29))
+    assert result["norms"]["spectral"] == pytest.approx(4)
+    assert result["rank"]["stable"] == pytest.approx(29 / 16)
+    assert result["energy_rank"]["1"] == 3
+    assert result["condition_number"] == pytest.approx(2)
+    assert result["metric_status"]["norms.nuclear"] == "partial_lower_bound"
+    assert result["metric_status"]["condition_number"] == "lower_bound"
+
+
+def test_zero_and_non_finite_inputs_are_flagged_without_crashing() -> None:
+    zero = analyze_matrix(torch.zeros((4, 3)))
+    assert zero["valid"]
+    assert zero["issues"] == ["zero_matrix"]
+    assert zero["rank"]["stable"] == 0
+    assert zero["rank"]["effective_entropy"] == 0
+    assert zero["energy_rank"] == {"0.9": 0, "0.95": 0, "0.99": 0}
+    assert math.isinf(zero["condition_number"])
+
+    for value in (float("nan"), float("inf"), float("-inf")):
+        matrix = torch.zeros((3, 2))
+        matrix[0, 0] = value
+        invalid = analyze_matrix(matrix)
+        assert not invalid["valid"]
+        assert invalid["issues"] == ["non_finite_input"]
+        assert invalid["norms"] is None
+
+
+def test_structural_statistics_and_optional_coherence() -> None:
+    matrix = torch.ones((8, 1)) @ torch.tensor([[1.0, 2.0, 3.0, 20.0]])
+    result = analyze_matrix(
+        matrix,
+        SpectralOptions(compute_singular_vectors=True, top_k_vectors=1),
+    )
+
+    assert set(result["row_norm_stats"]) == {"max", "mean", "p50", "p99"}
+    assert result["col_norm_stats"]["outlier_count"] == 1
+    assert result["column_stats"]["dynamic_range"] == [0, 0, 0, 0]
+    assert result["column_stats"]["excess_kurtosis"] == [0, 0, 0, 0]
+    assert result["coherence"]["value"] == pytest.approx(1, abs=1e-6)
+    assert result["coherence"]["k"] == 1
+    assert result["singular_vectors"]["left"].shape == (8, 1)
+    assert result["singular_vectors"]["right"].shape == (4, 1)
+
+
+def test_full_svd_vectors_are_economy_sized_and_top_k_gated() -> None:
+    matrix = torch.randn((40, 6), generator=torch.Generator().manual_seed(9))
+    result = analyze_matrix(
+        matrix,
+        SpectralOptions(compute_singular_vectors=True, top_k_vectors=3),
+    )
+
+    assert result["singular_vectors"]["left"].shape == (40, 3)
+    assert result["singular_vectors"]["right"].shape == (6, 3)
+
+
+def test_spectrum_validation_rejects_unsorted_or_incomplete_full_input() -> None:
+    with pytest.raises(ValueError, match="non-increasing"):
+        analyze_spectrum([3, 4], (4, 4))
+    with pytest.raises(ValueError, match="full spectrum"):
+        analyze_spectrum([4, 3], (4, 4), truncated=False)

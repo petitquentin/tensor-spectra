@@ -185,3 +185,28 @@ uv run pytest -m slow tests/test_data.py
 
 Runs selecting only `weights.*` targets return no adapter and do not tokenize or load benchmark
 data.
+
+## Core spectral engine
+
+Step 5 provides a pure matrix-to-dictionary engine using an fp32 economy SVD. It computes the
+norms, stable/effective/numerical/energy ranks, condition number, power-law or exponential decay,
+row/column norm summaries, per-column dynamic range and kurtosis, and optional coherence/top-k
+singular vectors described in the specification.
+
+```python
+import torch
+
+from tensorspectra.spectral import SpectralOptions, analyze_matrix
+
+matrix = torch.randn(128, 64)
+metrics = analyze_matrix(
+    matrix,
+    SpectralOptions(compute_singular_vectors=False),
+)
+print(metrics["rank"]["stable"])
+```
+
+Externally computed top-k spectra can be passed to `analyze_spectrum`. Metrics that are not exact
+without the missing tail carry explicit `partial_lower_bound`, `lower_bound`, or
+`partial_top_k_normalization` statuses. NaN/Inf inputs return `valid: false` with an issue flag;
+they do not enter the SVD or crash the analysis run.
