@@ -86,3 +86,22 @@ digest = config_hash(config)
 Override values use YAML syntax, so booleans, numbers, lists, and `null` retain their types. Both
 `--data.n_samples 4` and `--data.n_samples=4` forms are accepted. A complete test configuration
 is available in [`tests/configs/tiny.yaml`](tests/configs/tiny.yaml).
+
+## Loading and inspecting models
+
+Model and tokenizer loading uses the same required 40-character Hugging Face commit revision for
+both artifacts. The configured runtime dtype, device map, attention implementation, and remote-code
+policy are applied during loading; models are returned in evaluation mode.
+
+```python
+from tensorspectra.config import load_config
+from tensorspectra.models import describe, load_model_and_tokenizer
+
+config = load_config("config.yaml")
+model, tokenizer = load_model_and_tokenizer(config)
+architecture = describe(model)
+```
+
+`architecture` normalizes common Hugging Face configuration names into `n_layers`, `n_heads`,
+`n_kv_heads`, `d_head`, `d_ff`, `hidden_size`, `rope`, and `gqa_factor`. CPU loading is supported
+with `model.device_map: cpu`; Hugging Face sharding strategies such as `auto` are passed through.
