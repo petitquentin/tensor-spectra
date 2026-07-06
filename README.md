@@ -228,3 +228,24 @@ threshold. Optional singular vectors enable cross-unit principal angles. Output 
 whether unit, layer, or only model summaries are retained; `summary`, `spectra`, and `full`
 verbosity respectively retain no spectra, singular values, or singular values plus vectors and raw
 matrices.
+
+## JSON and NPZ result logging
+
+Step 7 wraps an analysis tree in the schema-versioned reproducibility envelope and partitions
+activation targets from static model-level targets:
+
+```python
+from tensorspectra.logging import read, write
+
+output_path = write(result, config, sample=sample)
+reloaded = read(output_path)
+```
+
+Documents use schema version `2.0.0` and validate against the JSON Schema bundled with the package.
+The logger records the resolved config and hash, environment, timestamp, selected targets, sample
+identity, optional model metadata, aggregates, and failures. NumPy/PyTorch values are converted
+safely; non-finite JSON numbers become `null` with a neighboring `*_non_finite` flag.
+
+When `output.save_sidecar_npz` is enabled, singular values, singular vectors, and raw matrices are
+written to `result.npz`. JSON keys become `*_ref` URIs with target-namespaced entries, which can be
+loaded with `resolve_array(reference, output_path)`.

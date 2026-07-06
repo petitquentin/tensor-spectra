@@ -1,0 +1,298 @@
+import json
+from copy import deepcopy
+from pathlib import Path
+from typing import Any
+
+import jsonschema
+import numpy as np
+import pytest
+import torch
+
+from tensorspectra.analysis import run
+from tensorspectra.config import TensorSpectraConfig, config_hash, load_config
+from tensorspectra.extraction import MatrixRecord, TargetBundle
+from tensorspectra.logging import (
+    ResultValidationError,
+    load_schema,
+    read,
+    resolve_array,
+    write,
+)
+
+CONFIG_PATH = Path(__file__).parent / "configs" / "tiny.yaml"
+STABLE_ENVIRONMENT = {
+    "python": "3.13.9",
+    "torch": "test",
+    "transformers": "test",
+    "numpy": "test",
+    "cuda": None,
+    "cuda_available": False,
+    "gpu": None,
+    "os": "test-os",
+    "git_sha": "0" * 40,
+}
+
+
+def matrix_record(
+    target: str,
+    layer: int,
+    unit: int | None,
+    matrix: torch.Tensor,
+    axes: dict[str, str],
+) -> MatrixRecord:
+    return MatrixRecord(
+        target=target,
+        layer=layer,
+        unit=unit,
+        matrix=matrix.to(dtype=torch.float32),
+        axes=axes,  # type: ignore[arg-type]
+        flags={"rope_applied": target == "kv_cache.K", "hook_point": None},
+    )
+
+
+def mixed_analysis() -> tuple[dict[str, Any], Any]:
+    config = load_config(CONFIG_PATH)
+    config.targets.selected = ["kv_cache.K", "weights.q_proj"]
+    config.output.verbosity = "full"
+    config.output.save_sidecar_npz = True
+    config.analysis.compute_singular_vectors = True
+    activation = TargetBundle(
+        target="kv_cache.K",
+        static=False,
+        records=[
+            matrix_record(
+                "kv_cache.K",
+                0,
+                0,
+                torch.tensor([[3.0, 0.0], [0.0, 1.0], [0.0, 0.0]]),
+                {"rows": "tokens", "cols": "channels"},
+            )
+        ],
+        meta={
+            "n_layers": 1,
+            "n_units": 1,
+            "R": 3,
+            "C": 2,
+            "runtime_dtype": "float32",
+            "kernel_forced": False,
+        },
+    )
+    static = TargetBundle(
+        target="weights.q_proj",
+        static=True,
+        records=[
+            matrix_record(
+                "weights.q_proj",
+                0,
+                None,
+                torch.tensor([[2.0, 0.0], [0.0, 1.0]]),
+                {"rows": "out_dim", "cols": "in_dim"},
+            )
+        ],
+        meta={
+            "n_layers": 1,
+            "n_units": 1,
+            "R": 2,
+            "C": 2,
+            "runtime_dtype": "float32",
+            "kernel_forced": False,
+        },
+    )
+    return run([activation, static], config), config
+
+
+def unit(document: dict[str, Any], *, static: bool) -> dict[str, Any]:
+    if static:
+        target = document["model_level"]["targets"]["weights.q_proj"]
+    else:
+        target = document["samples"][0]["targets"]["kv_cache.K"]
+    return target["layers"][0]["units"][0]
+
+
+def references(value: Any) -> list[str]:
+    found: list[str] = []
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if key.endswith("_ref"):
+                found.append(item)
+            found.extend(references(item))
+    elif isinstance(value, list):
+        for item in value:
+            found.extend(references(item))
+    return found
+
+
+def test_write_validates_mixed_activation_and_static_document(tmp_path: Path) -> None:
+    analysis, config = mixed_analysis()
+    output_path = tmp_path / "result.json"
+
+    write(
+        analysis,
+        config,
+        output_path=output_path,
+        sample={
+            "sample_id": 4,
+            "task": "synthetic-test",
+            "target_length": 3,
+            "actual_length": 3,
+            "source_index": 17,
+            "metadata": {"mode": "fixture"},
+        },
+        model_metadata={"n_layers": 1, "n_heads": 1},
+        environment=STABLE_ENVIRONMENT,
+        written_at="2026-01-01T00:00:00+00:00",
+    )
+    document = read(output_path)
+
+    jsonschema.validate(document, load_schema())
+    assert document["schema_version"] == "2.0.0"
+    assert set(document["model_level"]["targets"]) == {"weights.q_proj"}
+    assert set(document["samples"][0]["targets"]) == {"kv_cache.K"}
+    assert document["samples"][0]["sample_id"] == 4
+    assert document["run"]["model_metadata"] == {"n_heads": 1, "n_layers": 1}
+    assert isinstance(unit(document, static=False)["norms"]["frobenius"], float)
+
+
+def test_json_contains_no_non_finite_numbers_and_records_flags(tmp_path: Path) -> None:
+    analysis, config = mixed_analysis()
+    analysis["summary"]["unstable_metric"] = float("inf")
+    output_path = write(
+        analysis,
+        config,
+        output_path=tmp_path / "result.json",
+        environment=STABLE_ENVIRONMENT,
+        written_at="fixed",
+    )
+    raw_json = output_path.read_text(encoding="utf-8")
+    document = read(output_path)
+
+    assert "Infinity" not in raw_json
+    assert "NaN" not in raw_json
+    summary = document["aggregates"]["analysis_summary"]
+    assert summary["unstable_metric"] is None
+    assert summary["unstable_metric_non_finite"] is True
+
+
+def test_sidecar_references_resolve_to_original_arrays(tmp_path: Path) -> None:
+    analysis, config = mixed_analysis()
+    output_path = write(
+        analysis,
+        config,
+        output_path=tmp_path / "result.json",
+        environment=STABLE_ENVIRONMENT,
+        written_at="fixed",
+    )
+    document = read(output_path)
+    activation_unit = unit(document, static=False)
+    in_memory_unit = analysis["targets"]["kv_cache.K"]["layers"][0]["units"][0]
+
+    reloaded_spectrum = resolve_array(activation_unit["singular_values_ref"], output_path)
+    assert reloaded_spectrum.dtype == np.float32
+    np.testing.assert_allclose(
+        reloaded_spectrum,
+        in_memory_unit["singular_values"],
+    )
+    np.testing.assert_allclose(
+        resolve_array(activation_unit["matrix_ref"], output_path),
+        in_memory_unit["matrix"].numpy(),
+    )
+    np.testing.assert_allclose(
+        resolve_array(activation_unit["singular_vectors"]["left_ref"], output_path),
+        in_memory_unit["singular_vectors"]["left"].numpy(),
+    )
+    all_references = references(document)
+    assert all_references
+    assert all(
+        "targets/kv_cache.K" in ref or "targets/weights.q_proj" in ref for ref in all_references
+    )
+    assert all(resolve_array(ref, output_path).size > 0 for ref in all_references)
+
+
+def test_repeated_writes_are_equal_after_masking_timestamp(tmp_path: Path) -> None:
+    analysis, config = mixed_analysis()
+    first_path = write(
+        analysis,
+        config,
+        output_path=tmp_path / "first" / "result.json",
+        environment=STABLE_ENVIRONMENT,
+        written_at="first-time",
+    )
+    second_path = write(
+        analysis,
+        config,
+        output_path=tmp_path / "second" / "result.json",
+        environment=STABLE_ENVIRONMENT,
+        written_at="second-time",
+    )
+    first = read(first_path)
+    second = read(second_path)
+    first["run"]["timestamps"] = {}
+    second["run"]["timestamps"] = {}
+
+    assert first == second
+
+
+def test_embedded_config_remains_consistent_with_its_hash_at_low_precision(
+    tmp_path: Path,
+) -> None:
+    analysis, config = mixed_analysis()
+    config.output.float_precision = 1
+    output_path = write(
+        analysis,
+        config,
+        output_path=tmp_path / "result.json",
+        environment=STABLE_ENVIRONMENT,
+        written_at="fixed",
+    )
+    document = read(output_path)
+    reloaded_config = TensorSpectraConfig.model_validate(document["run"]["config"])
+
+    assert config_hash(reloaded_config) == document["run"]["config_hash"]
+
+
+@pytest.mark.parametrize("version", [None, "1.0.0", "3.0.0"])
+def test_read_rejects_missing_or_wrong_schema_version(tmp_path: Path, version: str | None) -> None:
+    analysis, config = mixed_analysis()
+    valid_path = write(
+        analysis,
+        config,
+        output_path=tmp_path / "result.json",
+        environment=STABLE_ENVIRONMENT,
+        written_at="fixed",
+    )
+    document = deepcopy(json.loads(valid_path.read_text(encoding="utf-8")))
+    if version is None:
+        document.pop("schema_version")
+    else:
+        document["schema_version"] = version
+    invalid_path = tmp_path / "invalid.json"
+    invalid_path.write_text(json.dumps(document), encoding="utf-8")
+
+    with pytest.raises(ResultValidationError, match="schema_version"):
+        read(invalid_path)
+
+
+def test_sidecar_can_be_disabled_and_arrays_become_lists(tmp_path: Path) -> None:
+    analysis, config = mixed_analysis()
+    config.output.save_sidecar_npz = False
+    output_path = write(
+        analysis,
+        config,
+        output_path=tmp_path / "result.json",
+        environment=STABLE_ENVIRONMENT,
+        written_at="fixed",
+    )
+    document = read(output_path)
+    activation_unit = unit(document, static=False)
+
+    assert isinstance(activation_unit["singular_values"], list)
+    assert isinstance(activation_unit["matrix"], list)
+    assert not output_path.with_suffix(".npz").exists()
+
+
+def test_read_rejects_non_standard_nan_constant(tmp_path: Path) -> None:
+    path = tmp_path / "invalid.json"
+    path.write_text('{"schema_version": "2.0.0", "value": NaN}', encoding="utf-8")
+
+    with pytest.raises(ResultValidationError, match="non-finite JSON constant"):
+        read(path)
