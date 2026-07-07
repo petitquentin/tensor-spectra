@@ -26,19 +26,32 @@ def _merge_forward_kwargs(destination: dict[str, Any], additions: dict[str, Any]
 
 def capture_targets(
     model: PreTrainedModel,
-    input_ids: torch.Tensor,
+    input_ids: torch.Tensor | None,
     config: TensorSpectraConfig,
     *,
     attention_mask: torch.Tensor | None = None,
     registry: TargetRegistry | None = None,
+    include_static: bool = True,
 ) -> dict[str, TargetBundle]:
-    """Capture all selected activation targets with exactly one model forward pass."""
+    """Capture selected static targets and all activation targets in one shared pass."""
     from tensorspectra.extraction import default_registry
 
     active_registry = registry or default_registry
     selected = tuple(config.targets.selected)
     active_registry.validate(selected, model, config)
     plugin_groups = active_registry.plugins_for(selected)
+    static_groups = tuple(group for group in plugin_groups if group[0].static)
+    activation_groups = tuple(group for group in plugin_groups if not group[0].static)
+
+    bundles: dict[str, TargetBundle] = {}
+    if include_static:
+        for plugin, names in static_groups:
+            extracted = plugin.extract_static(model, names, config)
+            _validate_plugin_result(plugin, names, extracted)
+            bundles.update(extracted)
+
+    if not activation_groups:
+        return bundles
 
     if not isinstance(input_ids, torch.Tensor) or input_ids.ndim != 2:
         raise CaptureError("input_ids must be a two-dimensional torch.Tensor")
@@ -53,21 +66,23 @@ def capture_targets(
     if attention_mask is not None and attention_mask.shape != input_ids.shape:
         raise CaptureError("attention_mask must have the same shape as input_ids")
 
+    for plugin, _ in activation_groups:
+        plugin.validate_input(model, input_ids, config)
+
     forward_kwargs: dict[str, Any] = {"input_ids": input_ids, "return_dict": True}
     if attention_mask is not None:
         forward_kwargs["attention_mask"] = attention_mask
-    for plugin, names in plugin_groups:
+    for plugin, names in activation_groups:
         _merge_forward_kwargs(forward_kwargs, plugin.forward_kwargs(names, config))
 
-    bundles: dict[str, TargetBundle] = {}
     with ExitStack() as stack:
         states = {
             plugin: stack.enter_context(plugin.capture_context(model, names, config))
-            for plugin, names in plugin_groups
+            for plugin, names in activation_groups
         }
         with torch.inference_mode():
             output = model(**forward_kwargs)
-        for plugin, names in plugin_groups:
+        for plugin, names in activation_groups:
             extracted = plugin.extract(
                 output,
                 states[plugin],
@@ -76,12 +91,20 @@ def capture_targets(
                 names,
                 config,
             )
-            unexpected = set(extracted) - set(names)
-            missing = set(names) - set(extracted)
-            if unexpected or missing:
-                raise CaptureError(
-                    f"plugin {type(plugin).__name__} returned wrong targets; "
-                    f"missing={sorted(missing)}, unexpected={sorted(unexpected)}"
-                )
+            _validate_plugin_result(plugin, names, extracted)
             bundles.update(extracted)
     return bundles
+
+
+def _validate_plugin_result(
+    plugin: object,
+    names: tuple[str, ...],
+    extracted: dict[str, TargetBundle],
+) -> None:
+    unexpected = set(extracted) - set(names)
+    missing = set(names) - set(extracted)
+    if unexpected or missing:
+        raise CaptureError(
+            f"plugin {type(plugin).__name__} returned wrong targets; "
+            f"missing={sorted(missing)}, unexpected={sorted(unexpected)}"
+        )

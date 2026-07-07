@@ -1,0 +1,307 @@
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+import torch
+from transformers import LlamaConfig, LlamaForCausalLM
+from transformers.models.llama.modeling_llama import apply_rotary_pos_emb
+
+from tensorspectra.analysis import run as analyze_targets
+from tensorspectra.cli import runner
+from tensorspectra.config import load_config
+from tensorspectra.extraction import (
+    CaptureError,
+    UnsupportedTargetError,
+    capture_targets,
+    default_registry,
+)
+from tensorspectra.logging import read
+from tensorspectra.spectral import randomized_singular_values
+
+CONFIG_PATH = Path(__file__).parent / "configs" / "tiny.yaml"
+
+
+def _config():
+    return load_config(CONFIG_PATH)
+
+
+def _model(*, kv_heads: int = 2) -> LlamaForCausalLM:
+    torch.manual_seed(11)
+    return LlamaForCausalLM(
+        LlamaConfig(
+            vocab_size=64,
+            hidden_size=16,
+            intermediate_size=32,
+            num_hidden_layers=2,
+            num_attention_heads=4,
+            num_key_value_heads=kv_heads,
+            head_dim=4,
+            attn_implementation="sdpa",
+        )
+    ).eval()
+
+
+@pytest.mark.parametrize("kv_heads", [2, 4])
+def test_all_activation_target_shapes_and_semantics_for_gqa_and_mha(kv_heads: int) -> None:
+    config = _config()
+    config.data.sequence_lengths = [5]
+    config.targets.selected = [
+        "kv_cache.K",
+        "kv_cache.V",
+        "queries.Q",
+        "hidden_states",
+        "mlp_activations",
+        "attention_probs",
+    ]
+    model = _model(kv_heads=kv_heads)
+    bundles = capture_targets(model, torch.tensor([[1, 2, 3, 4, 5]]), config)
+
+    assert bundles["kv_cache.K"].meta["n_units"] == kv_heads
+    assert bundles["kv_cache.K"].records[0].matrix.shape == (5, 4)
+    assert bundles["queries.Q"].meta["n_units"] == 4
+    assert bundles["queries.Q"].records[0].matrix.shape == (5, 4)
+    assert bundles["hidden_states"].records[0].matrix.shape == (5, 16)
+    assert bundles["mlp_activations"].records[0].matrix.shape == (5, 32)
+    assert bundles["attention_probs"].records[0].matrix.shape == (5, 5)
+    assert bundles["attention_probs"].records[0].axes == {
+        "rows": "query_tokens",
+        "cols": "key_tokens",
+    }
+    assert all(
+        record.axes == {"rows": "tokens", "cols": "channels"}
+        for name, bundle in bundles.items()
+        if name != "attention_probs" and not bundle.static
+        for record in bundle.records
+    )
+
+
+def test_hidden_states_match_forward_exactly_and_embedding_toggle() -> None:
+    model = _model()
+    config = _config()
+    config.targets.selected = ["hidden_states"]
+    input_ids = torch.tensor([[1, 2, 3, 4]])
+    with torch.inference_mode():
+        reference = model(
+            input_ids=input_ids,
+            output_hidden_states=True,
+            return_dict=True,
+        ).hidden_states
+
+    included = capture_targets(model, input_ids, config)["hidden_states"]
+    assert [record.layer for record in included.records] == [0, 1, 2]
+    for record, expected in zip(included.records, reference, strict=True):
+        torch.testing.assert_close(record.matrix, expected[0], rtol=0, atol=0)
+
+    config.targets.hidden_states.include_embeddings = False
+    excluded = capture_targets(model, input_ids, config)["hidden_states"]
+    assert [record.layer for record in excluded.records] == [1, 2]
+    for record, expected in zip(excluded.records, reference[1:], strict=True):
+        torch.testing.assert_close(record.matrix, expected[0], rtol=0, atol=0)
+
+
+def test_query_and_mlp_hooks_match_projection_recomputation() -> None:
+    model = _model()
+    config = _config()
+    config.targets.selected = ["queries.Q", "mlp_activations"]
+    config.targets.queries.rope = "post"
+    config.targets.mlp_activations.point = "down_proj_in"
+    input_ids = torch.tensor([[1, 2, 3, 4]])
+    layer = model.model.layers[0]
+    captured_inputs: dict[str, Any] = {}
+
+    def attention_input(
+        module: torch.nn.Module, args: tuple[Any, ...], kwargs: dict[str, Any]
+    ) -> None:
+        captured_inputs["attention"] = (args, kwargs)
+
+    def mlp_input(module: torch.nn.Module, args: tuple[Any, ...]) -> None:
+        captured_inputs["mlp"] = args[0]
+
+    attention_handle = layer.self_attn.register_forward_pre_hook(attention_input, with_kwargs=True)
+    mlp_handle = layer.mlp.register_forward_pre_hook(mlp_input)
+    with torch.inference_mode():
+        model(input_ids=input_ids)
+    attention_handle.remove()
+    mlp_handle.remove()
+
+    bundles = capture_targets(model, input_ids, config)
+    args, kwargs = captured_inputs["attention"]
+    hidden = kwargs.get("hidden_states", args[0] if args else None)
+    with torch.inference_mode():
+        query = layer.self_attn.q_proj(hidden).view(1, 4, 4, 4).transpose(1, 2)
+        query, _ = apply_rotary_pos_emb(
+            query,
+            query,
+            *kwargs["position_embeddings"],
+        )
+    for head in range(4):
+        torch.testing.assert_close(
+            bundles["queries.Q"].records[head].matrix,
+            query[0, head],
+            rtol=0,
+            atol=0,
+        )
+    mlp_hidden = captured_inputs["mlp"]
+    with torch.inference_mode():
+        expected_mlp = layer.mlp.act_fn(layer.mlp.gate_proj(mlp_hidden)) * layer.mlp.up_proj(
+            mlp_hidden
+        )
+    torch.testing.assert_close(
+        bundles["mlp_activations"].records[0].matrix,
+        expected_mlp[0],
+        rtol=0,
+        atol=0,
+    )
+    assert bundles["queries.Q"].records[0].flags["hook_point"] == "self_attn.post_rope"
+    assert bundles["mlp_activations"].records[0].flags["hook_point"] == "down_proj_in"
+
+
+def test_attention_probabilities_guard_causality_and_truncated_svd() -> None:
+    model = _model()
+    config = _config()
+    config.targets.selected = ["attention_probs"]
+    config.data.sequence_lengths = [6]
+    config.targets.attention_probs.max_sequence_length = 6
+    config.targets.attention_probs.top_k = 2
+    input_ids = torch.tensor([[1, 2, 3, 4, 5, 6]])
+
+    bundle = capture_targets(model, input_ids, config)["attention_probs"]
+    assert bundle.meta["kernel_forced"] is True
+    for record in bundle.records:
+        torch.testing.assert_close(record.matrix.sum(dim=-1), torch.ones(6), rtol=0, atol=1e-6)
+        assert torch.count_nonzero(torch.triu(record.matrix, diagonal=1)) == 0
+
+    approximate = randomized_singular_values(bundle.records[0].matrix, 2, seed=config.seed)
+    exact = torch.linalg.svdvals(bundle.records[0].matrix)[:2]
+    torch.testing.assert_close(approximate, exact, rtol=1e-5, atol=1e-6)
+    analysis = analyze_targets({"attention_probs": bundle}, config)
+    assert (
+        analysis["targets"]["attention_probs"]["layers"][0]["units"][0]["spectrum"] == "truncated@2"
+    )
+
+    config.data.sequence_lengths = [7]
+    with pytest.raises(UnsupportedTargetError, match="exceeds max_sequence_length"):
+        default_registry.validate(config.targets.selected, model, config)
+    config.data.sequence_lengths = [6]
+    with pytest.raises(CaptureError, match="exceeds max_sequence_length"):
+        capture_targets(model, torch.ones((1, 7), dtype=torch.long), config)
+
+
+def test_weight_capture_is_exact_reversible_and_never_forwards() -> None:
+    model = _model(kv_heads=2)
+    config = _config()
+    config.targets.selected = ["weights.q_proj", "weights.o_proj", "weights.up_proj"]
+    calls = 0
+
+    def count_forward(module: torch.nn.Module, args: tuple[Any, ...]) -> None:
+        nonlocal calls
+        calls += 1
+
+    handle = model.register_forward_pre_hook(count_forward)
+    bundles = capture_targets(model, None, config)
+    handle.remove()
+    assert calls == 0
+
+    layer = model.model.layers[0]
+    q_records = [record.matrix for record in bundles["weights.q_proj"].records if record.layer == 0]
+    o_records = [record.matrix for record in bundles["weights.o_proj"].records if record.layer == 0]
+    torch.testing.assert_close(
+        torch.cat(q_records, dim=0), layer.self_attn.q_proj.weight.float(), rtol=0, atol=0
+    )
+    torch.testing.assert_close(
+        torch.cat(o_records, dim=1), layer.self_attn.o_proj.weight.float(), rtol=0, atol=0
+    )
+    torch.testing.assert_close(
+        bundles["weights.up_proj"].records[0].matrix,
+        layer.mlp.up_proj.weight.float(),
+        rtol=0,
+        atol=0,
+    )
+    assert all(
+        record.axes == {"rows": "out_dim", "cols": "in_dim"}
+        for record in bundles["weights.q_proj"].records
+    )
+
+
+def test_kv_hidden_and_queries_share_one_forward() -> None:
+    model = _model()
+    config = _config()
+    config.targets.selected = ["kv_cache.K", "kv_cache.V", "hidden_states", "queries.Q"]
+    calls = 0
+
+    def count_forward(module: torch.nn.Module, args: tuple[Any, ...]) -> None:
+        nonlocal calls
+        calls += 1
+
+    handle = model.register_forward_pre_hook(count_forward)
+    bundles = capture_targets(model, torch.tensor([[1, 2, 3, 4]]), config)
+    handle.remove()
+    assert calls == 1
+    assert set(bundles) == set(config.targets.selected)
+
+
+def test_weights_only_cli_skips_data_and_forward(tmp_path, monkeypatch) -> None:
+    model = _model()
+    config = _config()
+    config.run_name = "weights-only"
+    config.output.dir = tmp_path
+    config.output.save_sidecar_npz = False
+    config.targets.selected = ["weights.q_proj"]
+    calls = 0
+
+    def count_forward(module: torch.nn.Module, args: tuple[Any, ...]) -> None:
+        nonlocal calls
+        calls += 1
+
+    handle = model.register_forward_pre_hook(count_forward)
+    monkeypatch.setattr(runner, "load_model_and_tokenizer", lambda _config: (model, object()))
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("weights-only runs must not load benchmark data")
+
+    monkeypatch.setattr(runner, "load_benchmark_samples", forbidden)
+    outcome = runner.run_pipeline(config)
+    handle.remove()
+    document = read(outcome.output_path)
+    assert calls == 0
+    assert document["samples"] == []
+    assert set(document["model_level"]["targets"]) == {"weights.q_proj"}
+
+
+def test_attention_length_is_reported_as_unsupported_in_dry_run(monkeypatch) -> None:
+    config = _config()
+    config.targets.selected = ["attention_probs"]
+    config.targets.attention_probs.max_sequence_length = 8
+    config.data.sequence_lengths = [9]
+    monkeypatch.setattr(runner, "load_model_and_tokenizer", lambda _config: (_model(), object()))
+    plan = runner.dry_run_plan(config)
+    assert plan["all_targets_supported"] is False
+    assert plan["target_support"]["attention_probs"]["supported"] is False
+    assert "exceeds max_sequence_length" in plan["target_support"]["attention_probs"]["reason"]
+
+
+def test_cli_mixed_activation_and_static_targets_is_reproducible(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("HF_HOME", "/tmp/tensorspectra-hf")
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    common = [
+        "--output.dir",
+        str(tmp_path),
+        "--output.save_sidecar_npz",
+        "false",
+        "--targets.selected",
+        "[kv_cache.K, hidden_states, weights.q_proj]",
+        "--data.sequence_lengths",
+        "[4]",
+        "--data.n_samples",
+        "1",
+    ]
+    assert runner.main(["run", "--config", str(CONFIG_PATH), *common, "--run_name", "mixed-a"]) == 0
+    assert runner.main(["run", "--config", str(CONFIG_PATH), *common, "--run_name", "mixed-b"]) == 0
+    first = read(tmp_path / "mixed-a" / "result.json")
+    second = read(tmp_path / "mixed-b" / "result.json")
+    assert set(first["model_level"]["targets"]) == {"weights.q_proj"}
+    assert set(first["samples"][0]["targets"]) == {"kv_cache.K", "hidden_states"}
+    assert first["model_level"] == second["model_level"]
+    assert first["samples"] == second["samples"]

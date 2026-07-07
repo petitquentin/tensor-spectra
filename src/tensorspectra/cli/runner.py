@@ -12,6 +12,7 @@ from typing import Any
 
 import torch
 
+from tensorspectra.analysis import cross_target_agreement
 from tensorspectra.analysis import run as analyze_targets
 from tensorspectra.config import TensorSpectraConfig, load_config
 from tensorspectra.data import load_benchmark_samples
@@ -31,13 +32,16 @@ class RunOutcome:
 
 
 def _model_metadata(config: TensorSpectraConfig, architecture: dict[str, Any]) -> dict[str, Any]:
-    return {
+    metadata = {
         "hf_id": config.model.hf_id,
         "revision": config.model.revision,
         "dtype": config.model.dtype,
         "attn_implementation": config.model.attn_implementation,
         "architecture": architecture,
     }
+    if "attention_probs" in config.targets.selected:
+        metadata["effective_attn_implementation"] = "eager"
+    return metadata
 
 
 def dry_run_plan(config: TensorSpectraConfig) -> dict[str, Any]:
@@ -55,18 +59,32 @@ def dry_run_plan(config: TensorSpectraConfig) -> dict[str, Any]:
         }
         all_supported = all_supported and status.supported
 
-    grid = [
-        {
-            "target": target,
-            "task": config.data.task,
-            "sequence_length": length,
-            "sample": sample_index,
-            "architecture_support": support[target],
-        }
-        for target in config.targets.selected
-        for length in config.data.sequence_lengths
-        for sample_index in range(config.data.n_samples)
-    ]
+    grid: list[dict[str, Any]] = []
+    for target in config.targets.selected:
+        if default_registry.resolve(target).static:
+            grid.append(
+                {
+                    "target": target,
+                    "task": None,
+                    "sequence_length": None,
+                    "sample": None,
+                    "static": True,
+                    "architecture_support": support[target],
+                }
+            )
+            continue
+        grid.extend(
+            {
+                "target": target,
+                "task": config.data.task,
+                "sequence_length": length,
+                "sample": sample_index,
+                "static": False,
+                "architecture_support": support[target],
+            }
+            for length in config.data.sequence_lengths
+            for sample_index in range(config.data.n_samples)
+        )
     return {
         "dry_run": True,
         "model": _model_metadata(config, architecture),
@@ -88,14 +106,57 @@ def run_pipeline(config: TensorSpectraConfig, *, skip_existing: bool = False) ->
     model, tokenizer = load_model_and_tokenizer(config)
     architecture = describe(model)
     default_registry.validate(config.targets.selected, model, config)
-    samples = load_benchmark_samples(config, tokenizer)
+    static_only = all(default_registry.resolve(target).static for target in config.targets.selected)
+    samples = [] if static_only else load_benchmark_samples(config, tokenizer)
     device = input_device(model)
 
     successes: list[LoggedSample] = []
+    successful_sample_count = 0
     failures: list[dict[str, Any]] = []
     total = len(samples)
+    if not samples:
+        try:
+            bundles = capture_targets(model, None, config)
+        except Exception as exc:
+            error = f"{type(exc).__name__}: {exc}"
+            failures.extend(
+                {
+                    "sample_id": None,
+                    "target": target,
+                    "stage": "extraction",
+                    "error": error,
+                }
+                for target in config.targets.selected
+            )
+            bundles = {}
+        analyzed_targets, matrix_count = _analyze_bundles(bundles, config, failures, sample_id=None)
+        if analyzed_targets:
+            if any(not default_registry.resolve(target).static for target in analyzed_targets):
+                successful_sample_count += 1
+            successes.append(
+                LoggedSample(
+                    0,
+                    {
+                        "targets": analyzed_targets,
+                        "summary": {
+                            "target_count": len(analyzed_targets),
+                            "matrix_count": matrix_count,
+                            "cross_target": cross_target_agreement(analyzed_targets),
+                        },
+                    },
+                    None,
+                )
+            )
+
+    static_captured = False
     for sample_id, sample in enumerate(samples):
         print(f"Analyzing sample {sample_id + 1}/{total}")
+        include_static = not static_captured
+        attempted_targets = [
+            target
+            for target in config.targets.selected
+            if include_static or not default_registry.resolve(target).static
+        ]
         try:
             sample_input_ids = sample.input_ids.to(device)
             attention_mask = torch.ones_like(sample_input_ids, device=device)
@@ -104,10 +165,11 @@ def run_pipeline(config: TensorSpectraConfig, *, skip_existing: bool = False) ->
                 sample_input_ids,
                 config,
                 attention_mask=attention_mask,
+                include_static=include_static,
             )
         except Exception as exc:  # Per-sample isolation is an explicit CLI contract.
             error = f"{type(exc).__name__}: {exc}"
-            for target in config.targets.selected:
+            for target in attempted_targets:
                 failures.append(
                     {
                         "sample_id": sample_id,
@@ -118,26 +180,15 @@ def run_pipeline(config: TensorSpectraConfig, *, skip_existing: bool = False) ->
                 )
             print(f"Sample {sample_id} failed: {error}", file=sys.stderr)
             continue
-
-        analyzed_targets: dict[str, Any] = {}
-        matrix_count = 0
-        for target in config.targets.selected:
-            try:
-                target_result = analyze_targets({target: bundles[target]}, config)
-                analyzed_targets.update(target_result["targets"])
-                matrix_count += int(target_result["summary"]["matrix_count"])
-            except Exception as exc:
-                error = f"{type(exc).__name__}: {exc}"
-                failures.append(
-                    {
-                        "sample_id": sample_id,
-                        "target": target,
-                        "stage": "analysis",
-                        "error": error,
-                    }
-                )
-                print(f"Sample {sample_id}, target {target} failed: {error}", file=sys.stderr)
+        static_captured = static_captured or any(
+            default_registry.resolve(target).static for target in bundles
+        )
+        analyzed_targets, matrix_count = _analyze_bundles(
+            bundles, config, failures, sample_id=sample_id
+        )
         if analyzed_targets:
+            if any(not default_registry.resolve(target).static for target in analyzed_targets):
+                successful_sample_count += 1
             successes.append(
                 LoggedSample(
                     sample_id,
@@ -146,6 +197,7 @@ def run_pipeline(config: TensorSpectraConfig, *, skip_existing: bool = False) ->
                         "summary": {
                             "target_count": len(analyzed_targets),
                             "matrix_count": matrix_count,
+                            "cross_target": cross_target_agreement(analyzed_targets),
                         },
                     },
                     sample,
@@ -159,10 +211,38 @@ def run_pipeline(config: TensorSpectraConfig, *, skip_existing: bool = False) ->
         model_metadata=_model_metadata(config, architecture),
     )
     print(
-        f"Wrote {written_path} ({len(successes)} successful samples, "
+        f"Wrote {written_path} ({successful_sample_count} successful samples, "
         f"{len(failures)} target failures)"
     )
-    return RunOutcome(written_path, len(successes), len(failures))
+    return RunOutcome(written_path, successful_sample_count, len(failures))
+
+
+def _analyze_bundles(
+    bundles: dict[str, Any],
+    config: TensorSpectraConfig,
+    failures: list[dict[str, Any]],
+    *,
+    sample_id: int | None,
+) -> tuple[dict[str, Any], int]:
+    analyzed_targets: dict[str, Any] = {}
+    matrix_count = 0
+    for target, bundle in bundles.items():
+        try:
+            target_result = analyze_targets({target: bundle}, config)
+            analyzed_targets.update(target_result["targets"])
+            matrix_count += int(target_result["summary"]["matrix_count"])
+        except Exception as exc:
+            error = f"{type(exc).__name__}: {exc}"
+            failures.append(
+                {
+                    "sample_id": sample_id,
+                    "target": target,
+                    "stage": "analysis",
+                    "error": error,
+                }
+            )
+            print(f"Sample {sample_id}, target {target} failed: {error}", file=sys.stderr)
+    return analyzed_targets, matrix_count
 
 
 def _parser() -> argparse.ArgumentParser:

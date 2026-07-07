@@ -122,7 +122,10 @@ def build_document(
         },
         "model_level": {"targets": static_targets},
         "samples": samples,
-        "aggregates": {"analysis_summary": analysis_result.get("summary", {})},
+        "aggregates": {
+            "analysis_summary": analysis_result.get("summary", {}),
+            "cross_target": analysis_result.get("cross_target", {}),
+        },
         "failures": list(analysis_result.get("failures", [])),
     }
 
@@ -174,7 +177,15 @@ def build_run_document(
                 }
             )
         summary = result.analysis_result.get("summary", {})
-        analysis_summaries.append({"sample_id": result.sample_id, **summary})
+        analysis_summaries.append(
+            {
+                "sample_id": result.sample_id,
+                **summary,
+                "cross_target": result.analysis_result.get(
+                    "cross_target", summary.get("cross_target", {})
+                ),
+            }
+        )
         matrix_count += int(summary.get("matrix_count", 0))
 
     recorded_failures = list(failures or [])

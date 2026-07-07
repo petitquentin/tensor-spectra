@@ -13,8 +13,14 @@ import torch
 
 from tensorspectra.config import TensorSpectraConfig
 from tensorspectra.extraction import MatrixRecord, TargetBundle
-from tensorspectra.spectral import SpectralOptions, analyze_matrix
+from tensorspectra.spectral import (
+    SpectralOptions,
+    analyze_matrix,
+    analyze_spectrum,
+    randomized_singular_values,
+)
 
+from .crosslayer import analyze_cross_layer, cross_target_agreement
 from .subspaces import principal_angles
 
 
@@ -160,7 +166,23 @@ def _analyze_target(
         bundle.records,
         key=lambda item: (item.layer, -1 if item.unit is None else item.unit),
     ):
-        metrics = analyze_matrix(record.matrix, options)
+        if (
+            bundle.target == "attention_probs"
+            and config.targets.attention_probs.svd == "randomized"
+        ):
+            singular_values = randomized_singular_values(
+                record.matrix,
+                config.targets.attention_probs.top_k,
+                seed=config.seed + 1_000_003 * record.layer + (record.unit or 0),
+            )
+            metrics = analyze_spectrum(
+                singular_values,
+                tuple(record.matrix.shape),
+                options,
+                truncated=True,
+            )
+        else:
+            metrics = analyze_matrix(record.matrix, options)
         if config.output.verbosity == "summary":
             metrics.pop("singular_values", None)
         records_by_layer[record.layer].append((record, metrics))
@@ -180,6 +202,7 @@ def _analyze_target(
         if config.analysis.cross_layer_summary
         else {},
         "cross_unit_principal_angles": _cross_unit_angles(records_by_layer, config),
+        "inter_layer_similarity": analyze_cross_layer(bundle, config),
     }
 
     if config.analysis.granularity != "per_model":
@@ -214,6 +237,7 @@ def run(
     targets = {bundle.target: _analyze_target(bundle, config, options) for bundle in normalized}
     return {
         "targets": targets,
+        "cross_target": cross_target_agreement(targets),
         "summary": {
             "target_count": len(normalized),
             "matrix_count": sum(len(bundle.records) for bundle in normalized),

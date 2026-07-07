@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from abc import ABC, abstractmethod
+from abc import ABC
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from enum import Enum
@@ -64,7 +64,15 @@ class TargetPlugin(ABC):
     ) -> AbstractContextManager[Any]:
         return nullcontext(None)
 
-    @abstractmethod
+    def validate_input(
+        self,
+        model: PreTrainedModel,
+        input_ids: torch.Tensor,
+        config: TensorSpectraConfig,
+    ) -> None:
+        """Reject an input before allocating capture tensors or running a forward pass."""
+        return None
+
     def extract(
         self,
         output: ModelOutput,
@@ -75,6 +83,16 @@ class TargetPlugin(ABC):
         config: TensorSpectraConfig,
     ) -> dict[str, TargetBundle]:
         """Normalize this plugin's captured tensors after the shared forward."""
+        raise NotImplementedError(f"{type(self).__name__} does not implement activation capture")
+
+    def extract_static(
+        self,
+        model: PreTrainedModel,
+        selected_names: tuple[str, ...],
+        config: TensorSpectraConfig,
+    ) -> dict[str, TargetBundle]:
+        """Normalize checkpoint tensors without running a model forward pass."""
+        raise NotImplementedError(f"{type(self).__name__} does not implement static capture")
 
 
 class TargetRegistry:

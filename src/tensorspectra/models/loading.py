@@ -57,6 +57,9 @@ def load_model_and_tokenizer(
     The model is returned in evaluation mode. Both artifacts receive the same
     immutable commit revision and ``trust_remote_code`` policy.
     """
+    force_eager_attention = (
+        isinstance(config, TensorSpectraConfig) and "attention_probs" in config.targets.selected
+    )
     model_config, seed = _split_config(config)
     if seed is not None:
         set_global_seed(seed)
@@ -73,7 +76,9 @@ def load_model_and_tokenizer(
         )
         model = AutoModelForCausalLM.from_pretrained(
             model_config.hf_id,
-            attn_implementation=model_config.attn_implementation,
+            attn_implementation=(
+                "eager" if force_eager_attention else model_config.attn_implementation
+            ),
             **common_arguments,
             **_dtype_loading_argument(_DTYPES[model_config.dtype]),
             **load_arguments,

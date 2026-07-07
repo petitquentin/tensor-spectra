@@ -7,6 +7,7 @@ from tensorspectra.spectral.engine import (
     analyze_spectrum,
 )
 from tensorspectra.spectral.options import SpectralOptions
+from tensorspectra.spectral.randomized import randomized_singular_values
 
 __all__ = [
     "OUTLIER_IQR_MULTIPLIER",
@@ -14,4 +15,5 @@ __all__ = [
     "SpectralOptions",
     "analyze_matrix",
     "analyze_spectrum",
+    "randomized_singular_values",
 ]

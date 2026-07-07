@@ -2,11 +2,11 @@
 
 TensorSpectra is a reproducible Python framework for extracting user-selected tensor
 populations from Hugging Face Transformer models and computing numerical and spectral
-descriptors. The KV cache is the flagship target; queries, hidden states, MLP activations,
-attention maps, and weights are planned as additional targets.
+descriptors. The KV cache is the flagship target, accompanied by queries, hidden states, MLP
+activations, attention maps, and decoder projection weights.
 
-The project is under incremental development following [SPECS.md](SPECS.md). Steps 0–8 provide
-the reproducible KV-cache pipeline from typed configuration and benchmark generation through
+The project is under incremental development following [SPECS.md](SPECS.md). Steps 0–9 provide
+the reproducible multi-target pipeline from typed configuration and benchmark generation through
 extraction, spectral analysis, schema-versioned logging, and the end-to-end CLI.
 
 ## Development setup with uv
@@ -127,6 +127,26 @@ Each `MatrixRecord` carries explicit axis semantics and RoPE flags. Each `Target
 the layer/unit counts, matrix shape, original runtime dtype, and whether the attention kernel was
 forced. GQA/MQA retains only distinct KV heads by default; set `targets.kv_cache.expand_gqa: true`
 to duplicate each KV head across its query-head group for cross-model comparison.
+
+### Additional built-in targets
+
+Step 9 extends the same registry and normalized `TargetBundle` interface:
+
+- `queries.Q` captures per-head pre- or post-RoPE query matrices through architecture-checked
+  attention hooks.
+- `hidden_states` uses `output_hidden_states=True`; embedding output is optional and recorded as
+  layer 0 when included.
+- `mlp_activations` captures `pre_activation`, `post_activation`, or `down_proj_in` matrices and
+  records the selected hook point.
+- `attention_probs` forces eager attention, enforces `max_sequence_length`, and supports
+  deterministic randomized top-k spectra marked as `truncated@k`.
+- `weights.q_proj`, `weights.k_proj`, `weights.v_proj`, `weights.o_proj`, `weights.up_proj`,
+  `weights.gate_proj`, and `weights.down_proj` read static checkpoint weights. Attention
+  projections can be split per head without losing exact reconstruction of the original matrix.
+
+All selected activation targets share one model forward per sample. Static targets run without a
+benchmark or model forward and serialize under `model_level`; mixed runs analyze static weights
+once while activation targets remain per-sample.
 
 ### Llama 3.1 8B example
 

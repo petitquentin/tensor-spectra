@@ -139,6 +139,32 @@ def test_loader_pins_both_artifacts_and_applies_runtime_settings(
     )
 
 
+def test_loader_forces_eager_when_attention_probabilities_are_selected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: dict[str, object] = {}
+    fake_model = FakeModel(SimpleNamespace())
+    monkeypatch.setattr(
+        "tensorspectra.models.loading.AutoTokenizer.from_pretrained",
+        lambda *_args, **_kwargs: object(),
+    )
+
+    def fake_model_load(*_args: object, **kwargs: object) -> FakeModel:
+        calls.update(kwargs)
+        return fake_model
+
+    monkeypatch.setattr(
+        "tensorspectra.models.loading.AutoModelForCausalLM.from_pretrained", fake_model_load
+    )
+    config = load_config(CONFIG_PATH)
+    config.model.attn_implementation = "sdpa"
+    config.targets.selected = ["attention_probs"]
+
+    load_model_and_tokenizer(config)
+
+    assert calls["attn_implementation"] == "eager"
+
+
 def test_tiny_pinned_model_tokenizer_introspection_and_determinism() -> None:
     config = load_config(CONFIG_PATH)
     model_a, tokenizer_a = load_model_and_tokenizer(config)
