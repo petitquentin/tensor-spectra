@@ -5,9 +5,9 @@ populations from Hugging Face Transformer models and computing numerical and spe
 descriptors. The KV cache is the flagship target; queries, hidden states, MLP activations,
 attention maps, and weights are planned as additional targets.
 
-The project is under incremental development following [SPECS.md](SPECS.md). Steps 0–1 provide
-the package scaffold, reproducibility core, and typed configuration system; model loading and
-spectral analysis are not yet implemented.
+The project is under incremental development following [SPECS.md](SPECS.md). Steps 0–8 provide
+the reproducible KV-cache pipeline from typed configuration and benchmark generation through
+extraction, spectral analysis, schema-versioned logging, and the end-to-end CLI.
 
 ## Development setup with uv
 
@@ -249,3 +249,40 @@ safely; non-finite JSON numbers become `null` with a neighboring `*_non_finite` 
 When `output.save_sidecar_npz` is enabled, singular values, singular vectors, and raw matrices are
 written to `result.npz`. JSON keys become `*_ref` URIs with target-namespaced entries, which can be
 loaded with `resolve_array(reference, output_path)`.
+
+## End-to-end CLI
+
+Run the complete model → data → extraction → analysis → logging pipeline with:
+
+```bash
+uv run python -m tensorspectra run --config tests/configs/tiny.yaml
+```
+
+The canonical result is written to `<output.dir>/<run_name>/result.json`, with an optional
+`result.npz` sidecar. Dotted overrides follow the same YAML parsing rules as the configuration API:
+
+```bash
+uv run python -m tensorspectra run \
+  --config tests/configs/tiny.yaml \
+  --analysis.compute_singular_vectors true \
+  --data.n_samples 4 \
+  --output.dir ./my-runs
+```
+
+Validate the configuration, load and inspect the model, check target support, and print the full
+target × task × sequence-length × sample plan without loading benchmark samples or running analysis:
+
+```bash
+uv run python -m tensorspectra run --config tests/configs/tiny.yaml --dry-run
+```
+
+Use `--skip-existing` for idempotent jobs. It exits successfully without loading the model when the
+canonical `result.json` already exists:
+
+```bash
+uv run python -m tensorspectra run --config tests/configs/tiny.yaml --skip-existing
+```
+
+Failures during one sample are recorded once per selected target under `failures`; later samples
+continue normally. `aggregates.run_summary` reports successful samples, failed samples, target
+failures, and the total analyzed matrix count.

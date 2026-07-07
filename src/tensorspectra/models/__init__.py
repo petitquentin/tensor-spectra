@@ -5,6 +5,7 @@ from tensorspectra.models.introspection import (
     ModelIntrospectionError,
     describe,
     first_model_device,
+    input_device,
 )
 from tensorspectra.models.loading import ModelLoadError, load_model_and_tokenizer
 
@@ -14,5 +15,6 @@ __all__ = [
     "ModelLoadError",
     "describe",
     "first_model_device",
+    "input_device",
     "load_model_and_tokenizer",
 ]

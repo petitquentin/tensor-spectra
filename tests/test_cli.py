@@ -1,0 +1,137 @@
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import torch
+
+from tensorspectra.cli import runner
+from tensorspectra.config import load_config
+from tensorspectra.data import BenchmarkSample
+from tensorspectra.logging import read, validate_document
+
+CONFIG_PATH = "tests/configs/tiny.yaml"
+
+
+def _base_overrides(output_dir: str, run_name: str) -> list[str]:
+    return [
+        "--output.dir",
+        output_dir,
+        "--run_name",
+        run_name,
+        "--output.save_sidecar_npz",
+        "false",
+        "--data.sequence_lengths",
+        "[8]",
+        "--data.n_samples",
+        "1",
+    ]
+
+
+def test_end_to_end_reproducibility_override_and_skip_existing(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("HF_HOME", "/tmp/tensorspectra-hf")
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    output_dir = str(tmp_path)
+
+    false_a = [
+        *_base_overrides(output_dir, "false-a"),
+        "--analysis.compute_singular_vectors",
+        "false",
+    ]
+    false_b = [
+        *_base_overrides(output_dir, "false-b"),
+        "--analysis.compute_singular_vectors",
+        "false",
+    ]
+    true_run = [
+        *_base_overrides(output_dir, "vectors-enabled"),
+        "--analysis.compute_singular_vectors",
+        "true",
+    ]
+
+    assert runner.main(["run", "--config", CONFIG_PATH, *false_a]) == 0
+    assert runner.main(["run", "--config", CONFIG_PATH, *false_b]) == 0
+    assert runner.main(["run", "--config", CONFIG_PATH, *true_run]) == 0
+
+    document_a = read(tmp_path / "false-a" / "result.json")
+    document_b = read(tmp_path / "false-b" / "result.json")
+    document_true = read(tmp_path / "vectors-enabled" / "result.json")
+    validate_document(document_a)
+    assert document_a["samples"] == document_b["samples"]
+    assert document_a["aggregates"] == document_b["aggregates"]
+    assert (
+        document_a["samples"][0]["targets"]["kv_cache.K"]["cross_unit_principal_angles"]["enabled"]
+        is False
+    )
+    assert (
+        document_true["samples"][0]["targets"]["kv_cache.K"]["cross_unit_principal_angles"][
+            "enabled"
+        ]
+        is True
+    )
+
+    config = load_config(CONFIG_PATH, false_a)
+    monkeypatch.setattr(
+        runner,
+        "load_model_and_tokenizer",
+        lambda _config: (_ for _ in ()).throw(AssertionError("model must not load")),
+    )
+    outcome = runner.run_pipeline(config, skip_existing=True)
+    assert outcome.skipped is True
+
+
+def test_malformed_sample_is_recorded_and_run_continues(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("HF_HOME", "/tmp/tensorspectra-hf")
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    overrides = _base_overrides(str(tmp_path), "fault-tolerant")
+    config = load_config(CONFIG_PATH, overrides)
+    valid = BenchmarkSample(
+        input_ids=torch.tensor([[1, 2, 3, 4]], dtype=torch.int64),
+        target_length=4,
+        actual_length=4,
+        task="injected",
+        source_index=1,
+        metadata={"kind": "valid"},
+    )
+    malformed = SimpleNamespace(input_ids="not-a-tensor")
+    monkeypatch.setattr(runner, "load_benchmark_samples", lambda *_args: [malformed, valid])
+
+    outcome = runner.run_pipeline(config)
+    document = read(outcome.output_path)
+
+    assert outcome.successful_sample_count == 1
+    assert outcome.failure_count == len(config.targets.selected)
+    assert len(document["samples"]) == 1
+    assert {failure["target"] for failure in document["failures"]} == set(config.targets.selected)
+    assert document["aggregates"]["run_summary"]["failure_count"] == 2
+    assert document["aggregates"]["run_summary"]["failed_sample_count"] == 1
+
+
+def test_dry_run_reports_grid_and_does_not_load_data_or_analyze(monkeypatch) -> None:
+    monkeypatch.setenv("HF_HOME", "/tmp/tensorspectra-hf")
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    config = load_config(CONFIG_PATH)
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("dry-run must not load samples, extract tensors, or analyze")
+
+    monkeypatch.setattr(runner, "load_benchmark_samples", forbidden)
+    monkeypatch.setattr(runner, "capture_targets", forbidden)
+    monkeypatch.setattr(runner, "analyze_targets", forbidden)
+
+    plan = runner.dry_run_plan(config)
+
+    expected_count = (
+        len(config.targets.selected) * len(config.data.sequence_lengths) * config.data.n_samples
+    )
+    assert plan["grid_count"] == expected_count
+    assert plan["all_targets_supported"] is True
+    assert all(entry["architecture_support"]["supported"] for entry in plan["grid"])
+    assert {
+        (entry["target"], entry["task"], entry["sequence_length"], entry["sample"])
+        for entry in plan["grid"]
+    } == {
+        (target, config.data.task, length, sample)
+        for target in config.targets.selected
+        for length in config.data.sequence_lengths
+        for sample in range(config.data.n_samples)
+    }

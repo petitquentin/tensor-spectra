@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any, TypedDict
 
+import torch
 from torch import nn
 from transformers import PreTrainedModel
 
@@ -122,3 +123,17 @@ def first_model_device(model: nn.Module) -> str:
         return str(next(model.parameters()).device)
     except StopIteration:
         return "cpu"
+
+
+def input_device(model: nn.Module) -> torch.device:
+    """Return the device on which the model expects token IDs."""
+    get_embeddings = getattr(model, "get_input_embeddings", None)
+    if callable(get_embeddings):
+        embeddings = get_embeddings()
+        weight = getattr(embeddings, "weight", None)
+        if isinstance(weight, torch.Tensor) and weight.device.type != "meta":
+            return weight.device
+    try:
+        return next(model.parameters()).device
+    except StopIteration:
+        return torch.device("cpu")

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from importlib.resources import files
 from pathlib import Path
@@ -24,6 +25,15 @@ class ResultValidationError(ValueError):
     """Raised when a result is missing, incompatible, or schema-invalid."""
 
 
+@dataclass(frozen=True, slots=True)
+class LoggedSample:
+    """One successfully analyzed sample and its stable run-local identifier."""
+
+    sample_id: int
+    analysis_result: dict[str, Any]
+    sample: Any
+
+
 def load_schema() -> dict[str, Any]:
     schema_path = files("tensorspectra.logging").joinpath("result.schema.json")
     return json.loads(schema_path.read_text(encoding="utf-8"))
@@ -42,11 +52,16 @@ def validate_document(document: dict[str, Any]) -> None:
         raise ResultValidationError(f"result schema error at {location}: {exc.message}") from exc
 
 
-def _sample_fields(config: TensorSpectraConfig, sample: Any | None) -> dict[str, Any]:
+def _sample_fields(
+    config: TensorSpectraConfig,
+    sample: Any | None,
+    *,
+    sample_id: int | None = None,
+) -> dict[str, Any]:
     if sample is None:
         target_length = config.data.sequence_lengths[0]
         return {
-            "sample_id": 0,
+            "sample_id": 0 if sample_id is None else sample_id,
             "task": config.data.task,
             "sequence_length": target_length,
             "token_length_actual": target_length,
@@ -62,7 +77,7 @@ def _sample_fields(config: TensorSpectraConfig, sample: Any | None) -> dict[str,
 
     target_length = getter("target_length", config.data.sequence_lengths[0])
     return {
-        "sample_id": getter("sample_id", 0),
+        "sample_id": getter("sample_id", 0) if sample_id is None else sample_id,
         "task": getter("task", config.data.task),
         "sequence_length": target_length,
         "token_length_actual": getter("actual_length", target_length),
@@ -116,28 +131,88 @@ def _default_output_path(config: TensorSpectraConfig) -> Path:
     return config.output.dir / config.run_name / "result.json"
 
 
-def write(
-    analysis_result: dict[str, Any],
+def result_path(config: TensorSpectraConfig) -> Path:
+    """Return the canonical output path for a validated configuration."""
+    return _default_output_path(config)
+
+
+def build_run_document(
+    results: list[LoggedSample],
     config: TensorSpectraConfig,
     *,
-    output_path: str | Path | None = None,
-    sample: Any | None = None,
+    failures: list[dict[str, Any]] | None = None,
     model_metadata: dict[str, Any] | None = None,
     environment: dict[str, Any] | None = None,
     written_at: str | None = None,
-) -> Path:
-    """Write schema-valid JSON and an optional namespaced NPZ sidecar."""
-    path = Path(output_path) if output_path is not None else _default_output_path(config)
+) -> dict[str, Any]:
+    """Build one result envelope from all successful samples in a CLI run."""
+    model_targets: dict[str, Any] = {}
+    samples: list[dict[str, Any]] = []
+    analysis_summaries: list[dict[str, Any]] = []
+    matrix_count = 0
+
+    for result in results:
+        targets = result.analysis_result.get("targets")
+        if not isinstance(targets, dict):
+            raise SerializationError("analysis_result must contain a targets mapping")
+        static_targets = {
+            name: target for name, target in targets.items() if target.get("static") is True
+        }
+        activation_targets = {
+            name: target for name, target in targets.items() if target.get("static") is not True
+        }
+        for name, target in static_targets.items():
+            existing = model_targets.get(name)
+            if existing is not None and existing != target:
+                raise SerializationError(f"static target '{name}' changed between samples")
+            model_targets[name] = target
+        if activation_targets:
+            samples.append(
+                {
+                    **_sample_fields(config, result.sample, sample_id=result.sample_id),
+                    "targets": activation_targets,
+                }
+            )
+        summary = result.analysis_result.get("summary", {})
+        analysis_summaries.append({"sample_id": result.sample_id, **summary})
+        matrix_count += int(summary.get("matrix_count", 0))
+
+    recorded_failures = list(failures or [])
+    failed_sample_ids = {
+        item.get("sample_id")
+        for item in recorded_failures
+        if isinstance(item.get("sample_id"), int)
+    }
+    timestamp = written_at or datetime.now(timezone.utc).isoformat()
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "run": {
+            "run_name": config.run_name,
+            "config_hash": config_hash(config),
+            "config": config.model_dump(mode="json"),
+            "targets_selected": list(config.targets.selected),
+            "model_metadata": model_metadata or {},
+            "environment": environment or collect_environment(),
+            "timestamps": {"written_at": timestamp},
+        },
+        "model_level": {"targets": model_targets},
+        "samples": samples,
+        "aggregates": {
+            "analysis_summaries": analysis_summaries,
+            "run_summary": {
+                "successful_sample_count": len(samples),
+                "failed_sample_count": len(failed_sample_ids),
+                "failure_count": len(recorded_failures),
+                "matrix_count": matrix_count,
+            },
+        },
+        "failures": recorded_failures,
+    }
+
+
+def _write_document(document: dict[str, Any], config: TensorSpectraConfig, path: Path) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     sidecar_path = path.with_suffix(".npz")
-    document = build_document(
-        analysis_result,
-        config,
-        sample=sample,
-        model_metadata=model_metadata,
-        environment=environment,
-        written_at=written_at,
-    )
     arrays: dict[str, np.ndarray] = {}
     serialized, _ = serialize_value(
         document,
@@ -158,6 +233,52 @@ def write(
         sidecar_path.unlink()
     os.replace(temporary_json, path)
     return path
+
+
+def write(
+    analysis_result: dict[str, Any],
+    config: TensorSpectraConfig,
+    *,
+    output_path: str | Path | None = None,
+    sample: Any | None = None,
+    model_metadata: dict[str, Any] | None = None,
+    environment: dict[str, Any] | None = None,
+    written_at: str | None = None,
+) -> Path:
+    """Write schema-valid JSON and an optional namespaced NPZ sidecar."""
+    path = Path(output_path) if output_path is not None else _default_output_path(config)
+    document = build_document(
+        analysis_result,
+        config,
+        sample=sample,
+        model_metadata=model_metadata,
+        environment=environment,
+        written_at=written_at,
+    )
+    return _write_document(document, config, path)
+
+
+def write_many(
+    results: list[LoggedSample],
+    config: TensorSpectraConfig,
+    *,
+    output_path: str | Path | None = None,
+    failures: list[dict[str, Any]] | None = None,
+    model_metadata: dict[str, Any] | None = None,
+    environment: dict[str, Any] | None = None,
+    written_at: str | None = None,
+) -> Path:
+    """Write all successful samples and failures from an end-to-end run."""
+    path = Path(output_path) if output_path is not None else _default_output_path(config)
+    document = build_run_document(
+        results,
+        config,
+        failures=failures,
+        model_metadata=model_metadata,
+        environment=environment,
+        written_at=written_at,
+    )
+    return _write_document(document, config, path)
 
 
 def read(path: str | Path) -> dict[str, Any]:
