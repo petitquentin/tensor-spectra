@@ -113,5 +113,6 @@ def analyze_bundle_approximation(
         "low_rank": low_rank_aggregate,
         "quantization": quantization_aggregate,
         "combined": combined_aggregate,
+        "attention_aware": {"enabled": False, "reason": "computed jointly across Q/K/V"},
         "records": records,
     }

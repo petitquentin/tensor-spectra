@@ -56,7 +56,9 @@ def test_truncated_svd_beats_random_rank_projection() -> None:
     matrix = _known_spectrum().double()
     optimal = truncated_svd(matrix, 2)
     generator = torch.Generator().manual_seed(3)
-    random_basis = torch.linalg.qr(torch.randn((matrix.shape[1], 2), generator=generator)).Q
+    random_basis = torch.linalg.qr(
+        torch.randn((matrix.shape[1], 2), generator=generator, dtype=torch.float64)
+    ).Q
     random_reconstruction = matrix @ random_basis @ random_basis.T
     assert torch.linalg.matrix_norm(matrix - optimal) <= torch.linalg.matrix_norm(
         matrix - random_reconstruction
@@ -71,7 +73,8 @@ def test_uniform_quantization_matches_mse_anchor_and_sqnr_scaling() -> None:
         assert mse == pytest.approx(step**2 / 12, rel=0.03)
     assert curve["frobenius_error"] == sorted(curve["frobenius_error"], reverse=True)
     improvements = [
-        second - first for first, second in zip(curve["sqnr_db"], curve["sqnr_db"][1:], strict=True)
+        second - first
+        for first, second in zip(curve["sqnr_db"][:-1], curve["sqnr_db"][1:], strict=True)
     ]
     assert sum(improvements) / len(improvements) == pytest.approx(6.0, abs=0.3)
 

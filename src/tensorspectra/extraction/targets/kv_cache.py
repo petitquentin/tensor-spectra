@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 import torch
@@ -18,6 +19,8 @@ from tensorspectra.extraction.registry import (
     TargetPlugin,
 )
 from tensorspectra.models import describe
+
+from .common import apply_rotary, attention_module, decoder_layers
 
 
 def _cache_layers(cache: Any) -> Iterator[tuple[torch.Tensor, torch.Tensor]]:
@@ -83,11 +86,25 @@ class KVCachePlugin(TargetPlugin):
     architecture_support = ArchitectureSupport.UNIVERSAL
 
     def support(self, model: PreTrainedModel, config: TensorSpectraConfig) -> SupportStatus:
-        if config.targets.kv_cache.source != "past_key_values":
+        if config.targets.kv_cache.source == "hooks":
+            layers = decoder_layers(model)
+            supported = bool(
+                layers
+                and all(
+                    (module := attention_module(layer)) is not None
+                    and hasattr(module, "k_proj")
+                    and hasattr(module, "v_proj")
+                    for layer in layers
+                )
+            )
             return SupportStatus(
-                supported=False,
+                supported=supported,
                 level=ArchitectureSupport.PER_FAMILY,
-                reason="Step 3 implements source='past_key_values'; hook capture lands in Step 12",
+                reason=(
+                    None
+                    if supported
+                    else "KV hooks require decoder attention modules with k_proj and v_proj"
+                ),
             )
         try:
             describe(model)
@@ -102,7 +119,56 @@ class KVCachePlugin(TargetPlugin):
     def forward_kwargs(
         self, selected_names: tuple[str, ...], config: TensorSpectraConfig
     ) -> dict[str, Any]:
-        return {"use_cache": True}
+        return {"use_cache": True} if config.targets.kv_cache.source == "past_key_values" else {}
+
+    @contextmanager
+    def capture_context(
+        self,
+        model: PreTrainedModel,
+        selected_names: tuple[str, ...],
+        config: TensorSpectraConfig,
+    ) -> Iterator[list[tuple[torch.Tensor, torch.Tensor] | None] | None]:
+        if config.targets.kv_cache.source == "past_key_values":
+            yield None
+            return
+        layers = decoder_layers(model)
+        if layers is None:
+            raise CaptureError("KV hooks could not locate decoder layers")
+        metadata = describe(model)
+        captured: list[tuple[torch.Tensor, torch.Tensor] | None] = [None] * len(layers)
+        handles = []
+
+        def hook_for(layer_index: int):
+            def hook(
+                module: torch.nn.Module, args: tuple[Any, ...], kwargs: dict[str, Any]
+            ) -> None:
+                hidden_states = kwargs.get("hidden_states", args[0] if args else None)
+                if not isinstance(hidden_states, torch.Tensor):
+                    raise CaptureError("KV hook did not receive hidden states")
+                shape = (
+                    hidden_states.shape[0],
+                    hidden_states.shape[1],
+                    metadata["n_kv_heads"],
+                    metadata["d_head"],
+                )
+                keys = module.k_proj(hidden_states).view(shape).transpose(1, 2)
+                values = module.v_proj(hidden_states).view(shape).transpose(1, 2)
+                if config.targets.kv_cache.rope == "post":
+                    keys = apply_rotary(keys, kwargs.get("position_embeddings"))
+                captured[layer_index] = (keys, values)
+
+            return hook
+
+        try:
+            for index, layer in enumerate(layers):
+                module = attention_module(layer)
+                if module is None:
+                    raise CaptureError(f"layer {index} has no supported attention module")
+                handles.append(module.register_forward_pre_hook(hook_for(index), with_kwargs=True))
+            yield captured
+        finally:
+            for handle in handles:
+                handle.remove()
 
     def extract(
         self,
@@ -115,8 +181,13 @@ class KVCachePlugin(TargetPlugin):
     ) -> dict[str, TargetBundle]:
         metadata = describe(model)
         sequence_length = input_ids.shape[-1]
-        cache = getattr(output, "past_key_values", None)
-        layers = list(_cache_layers(cache))
+        if config.targets.kv_cache.source == "hooks":
+            if not isinstance(state, list) or any(layer is None for layer in state):
+                raise CaptureError("KV hooks did not capture every decoder layer")
+            layers = list(state)
+        else:
+            cache = getattr(output, "past_key_values", None)
+            layers = list(_cache_layers(cache))
         if len(layers) != metadata["n_layers"]:
             raise CaptureError(
                 f"cache returned {len(layers)} layers; model metadata declares "
@@ -169,8 +240,16 @@ class KVCachePlugin(TargetPlugin):
                             matrix=matrix,
                             axes={"rows": "tokens", "cols": "channels"},
                             flags={
-                                "rope_applied": metadata["rope"] if is_key else False,
-                                "hook_point": None,
+                                "rope_applied": (
+                                    metadata["rope"] and config.targets.kv_cache.rope == "post"
+                                    if is_key
+                                    else False
+                                ),
+                                "hook_point": (
+                                    f"self_attn.{config.targets.kv_cache.rope}_rope"
+                                    if config.targets.kv_cache.source == "hooks"
+                                    else None
+                                ),
                             },
                         )
                     )

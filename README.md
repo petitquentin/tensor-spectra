@@ -5,7 +5,7 @@ populations from Hugging Face Transformer models and computing numerical and spe
 descriptors. The KV cache is the flagship target, accompanied by queries, hidden states, MLP
 activations, attention maps, and decoder projection weights.
 
-The project is under incremental development following [SPECS.md](SPECS.md). Steps 0–9 provide
+The project is under incremental development following [SPECS.md](SPECS.md). Steps 0–13 provide
 the reproducible multi-target pipeline from typed configuration and benchmark generation through
 extraction, spectral analysis, schema-versioned logging, and the end-to-end CLI.
 
@@ -248,6 +248,97 @@ threshold. Optional singular vectors enable cross-unit principal angles. Output 
 whether unit, layer, or only model summaries are retained; `summary`, `spectra`, and `full`
 verbosity respectively retain no spectra, singular values, or singular values plus vectors and raw
 matrices.
+
+## Cross-layer similarity and clustering
+
+Step 10 compares layer representations with linear CKA, principal-angle/Grassmann similarity,
+spectral-profile divergence, and optional Procrustes or raw Frobenius measures. Activation units
+are concatenated on their shared token axis; static weights use input/output singular subspaces,
+where token-anchored CKA is explicitly disabled. Results include symmetric similarity matrices,
+adjacent-layer trajectories, deterministic clustering labels/linkage, silhouette scores, and
+cross-target adjusted Rand agreement.
+
+`cross_layer.granularity: per_unit` enables identity or Hungarian unit matching. Set
+`cross_layer.enabled: false` to skip this heavier analysis.
+
+## Reconstruction approximation
+
+Step 11 adds target-agnostic low-rank, quantization, and combined approximation curves under each
+target's `approximation` block. The public pure-function API is also available directly:
+
+```python
+from tensorspectra.approx import combined_pareto, low_rank_curve, quantization_curve
+
+low_rank = low_rank_curve(matrix, [1, 2, 4, 8], whiten=False)
+quantized = quantization_curve(matrix, [2, 4, 8], granularity="per_col")
+pareto = combined_pareto(matrix, [1, 2, 4], [2, 4, 8], [1.0, 2.0, 4.0])
+```
+
+Absolute and fractional ranks are supported. Quantization implements affine or symmetric scales
+per tensor, row, column, or flattened group, with optional percentile clipping. Combined analysis
+quantizes the truncated-SVD factors and records factor bits, scale/zero-point overhead, bytes,
+bits per original value, the complete surface, and budget-selected Pareto points. Weighted
+(`low_rank.whiten`) mode minimizes an activation/covariance-weighted reconstruction norm.
+
+## Attention-aware approximation and RoPE comparison
+
+Step 12 measures how KV approximation changes attention logits and causal attention outputs.
+Enable it with queries and keys selected; values add the attention-output metric:
+
+```yaml
+targets:
+  selected: [queries.Q, kv_cache.K, kv_cache.V]
+approximation:
+  attention_aware:
+    enabled: true
+```
+
+Low-rank and quantization functional curves are matched by `(layer, head)`, including automatic
+GQA/MQA query-to-KV head mapping. Full rank and the explicit 32-bit quantization point are exact
+zero-error baselines.
+
+Pre- and post-RoPE keys can be captured through architecture-checked hooks and compared directly:
+
+```python
+from tensorspectra.approx import compare_rope_spectra
+
+config.targets.kv_cache.source = "hooks"
+config.targets.kv_cache.rope = "pre"
+pre = capture_targets(model, input_ids, config)["kv_cache.K"]
+config.targets.kv_cache.rope = "post"
+post = capture_targets(model, input_ids, config)["kv_cache.K"]
+comparison = compare_rope_spectra(pre, post)
+```
+
+## Static figures
+
+Step 13 renders schema-valid result files without loading models. The catalogue includes spectra
+and cumulative energy, rank by depth and sequence length, layer×unit heatmaps, norm summaries,
+inter-layer similarity/trajectory/linkage, and low-rank/quantization/Pareto views.
+
+```bash
+uv run python -m tensorspectra figures \
+  --input runs/experiment/result.json \
+  --format png \
+  --out figures
+```
+
+Inputs may be individual JSON files or directories. Figures can be narrowed by catalogue entry and
+by target, model, sequence length, layer, or unit:
+
+```bash
+uv run python -m tensorspectra figures \
+  --input runs/ \
+  --format pgf \
+  --out paper/figures \
+  --only inter_layer,approximation \
+  --targets kv_cache.K,hidden_states \
+  --sequence-lengths 4096 16384
+```
+
+PNG output uses the headless Agg backend with fixed metadata and styling. PGF output is deterministic
+and TeX-engine-independent, containing an inputable `pgfpicture`. Missing spectra or sidecars emit a
+warning and skip only the affected figure; summary and aggregate figures continue rendering.
 
 ## JSON and NPZ result logging
 

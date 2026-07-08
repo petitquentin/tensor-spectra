@@ -1,0 +1,140 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+import torch
+from transformers import LlamaConfig, LlamaForCausalLM
+
+from tensorspectra.analysis import run
+from tensorspectra.approx import analyze_attention_aware, compare_rope_spectra
+from tensorspectra.config import ConfigError, load_config
+from tensorspectra.extraction import MatrixRecord, TargetBundle, capture_targets
+
+CONFIG_PATH = Path(__file__).parent / "configs" / "tiny.yaml"
+
+
+def _bundle(target: str, matrices: list[list[torch.Tensor]]) -> TargetBundle:
+    records = [
+        MatrixRecord(
+            target=target,
+            layer=layer,
+            unit=unit,
+            matrix=matrix.float(),
+            axes={"rows": "tokens", "cols": "channels"},
+            flags={"rope_applied": target != "kv_cache.V", "hook_point": None},
+        )
+        for layer, layer_matrices in enumerate(matrices)
+        for unit, matrix in enumerate(layer_matrices)
+    ]
+    first = records[0].matrix
+    return TargetBundle(
+        target=target,
+        static=False,
+        records=records,
+        meta={
+            "n_layers": len(matrices),
+            "n_units": len(matrices[0]),
+            "R": first.shape[0],
+            "C": first.shape[1],
+            "runtime_dtype": "float32",
+            "kernel_forced": False,
+        },
+    )
+
+
+def _functional_config():
+    config = load_config(CONFIG_PATH)
+    config.targets.selected = ["queries.Q", "kv_cache.K", "kv_cache.V"]
+    config.approximation.low_rank.ranks = [1, 2, 4]
+    config.approximation.quantization.bits = [2, 4, 8, 32]
+    config.approximation.quantization.granularity = "per_tensor"
+    config.approximation.attention_aware.enabled = True
+    config.cross_layer.enabled = False
+    return config
+
+
+def test_attention_aware_errors_are_monotonic_and_zero_at_full_fidelity() -> None:
+    generator = torch.Generator().manual_seed(51)
+    queries = [[torch.randn((8, 4), generator=generator) for _ in range(2)]]
+    keys = [[torch.randn((8, 4), generator=generator) for _ in range(2)]]
+    values = [[torch.randn((8, 4), generator=generator) for _ in range(2)]]
+    bundles = {
+        "queries.Q": _bundle("queries.Q", queries),
+        "kv_cache.K": _bundle("kv_cache.K", keys),
+        "kv_cache.V": _bundle("kv_cache.V", values),
+    }
+    config = _functional_config()
+    result = analyze_attention_aware(bundles, config)
+
+    assert result["enabled"] is True
+    for section in ("low_rank", "quantization"):
+        for metric in ("logit_error", "attention_output_error"):
+            curve = result[section][metric]
+            assert curve == sorted(curve, reverse=True)
+            assert curve[-1] == pytest.approx(0.0, abs=1e-12)
+
+    analyzed = run(list(bundles.values()), config)
+    for target in ("kv_cache.K", "kv_cache.V"):
+        attached = analyzed["targets"][target]["approximation"]["attention_aware"]
+        assert attached["enabled"] is True
+        assert attached["low_rank"] == result["low_rank"]
+
+
+def test_attention_aware_maps_gqa_query_heads_to_distinct_kv_heads() -> None:
+    generator = torch.Generator().manual_seed(61)
+    queries = [[torch.randn((6, 4), generator=generator) for _ in range(4)]]
+    keys = [[torch.randn((6, 4), generator=generator) for _ in range(2)]]
+    values = [[torch.randn((6, 4), generator=generator) for _ in range(2)]]
+    bundles = {
+        "queries.Q": _bundle("queries.Q", queries),
+        "kv_cache.K": _bundle("kv_cache.K", keys),
+        "kv_cache.V": _bundle("kv_cache.V", values),
+    }
+    result = analyze_attention_aware(bundles, _functional_config())
+    assert [record["kv_unit"] for record in result["records"]] == [0, 0, 1, 1]
+
+
+def test_attention_aware_configuration_requires_queries() -> None:
+    with pytest.raises(ConfigError, match=r"requires 'queries\.Q'"):
+        load_config(
+            CONFIG_PATH,
+            [
+                "--targets.selected",
+                "[kv_cache.K]",
+                "--approximation.attention_aware.enabled",
+                "true",
+            ],
+        )
+
+
+def test_pre_and_post_rope_hook_captures_report_different_spectra() -> None:
+    torch.manual_seed(71)
+    model = LlamaForCausalLM(
+        LlamaConfig(
+            vocab_size=64,
+            hidden_size=16,
+            intermediate_size=32,
+            num_hidden_layers=2,
+            num_attention_heads=4,
+            num_key_value_heads=2,
+            head_dim=4,
+        )
+    ).eval()
+    config = load_config(CONFIG_PATH)
+    config.targets.selected = ["kv_cache.K"]
+    config.targets.kv_cache.source = "hooks"
+    config.data.sequence_lengths = [8]
+    input_ids = torch.tensor([[1, 2, 3, 4, 5, 6, 7, 8]])
+
+    config.targets.kv_cache.rope = "pre"
+    pre_rope = capture_targets(model, input_ids, config)["kv_cache.K"]
+    config.targets.kv_cache.rope = "post"
+    post_rope = capture_targets(model, input_ids, config)["kv_cache.K"]
+    comparison = compare_rope_spectra(pre_rope, post_rope)
+
+    assert all(record.flags["rope_applied"] is False for record in pre_rope.records)
+    assert all(record.flags["rope_applied"] is True for record in post_rope.records)
+    assert comparison["enabled"] is True
+    assert comparison["spectra_differ"] is True
+    assert any(record["spectra_differ"] for record in comparison["records"])

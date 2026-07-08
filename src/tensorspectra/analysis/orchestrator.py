@@ -11,7 +11,7 @@ from typing import Any
 import numpy as np
 import torch
 
-from tensorspectra.approx import analyze_bundle_approximation
+from tensorspectra.approx import analyze_attention_aware, analyze_bundle_approximation
 from tensorspectra.config import TensorSpectraConfig
 from tensorspectra.extraction import MatrixRecord, TargetBundle
 from tensorspectra.spectral import (
@@ -237,6 +237,10 @@ def run(
     normalized = _normalize_bundles(bundles)
     options = SpectralOptions.from_analysis_config(config.analysis)
     targets = {bundle.target: _analyze_target(bundle, config, options) for bundle in normalized}
+    functional = analyze_attention_aware({bundle.target: bundle for bundle in normalized}, config)
+    for target in ("kv_cache.K", "kv_cache.V"):
+        if target in targets and targets[target]["approximation"].get("enabled"):
+            targets[target]["approximation"]["attention_aware"] = functional
     return {
         "targets": targets,
         "cross_target": cross_target_agreement(targets),

@@ -115,8 +115,9 @@ def test_registry_resolves_kv_and_rejects_unknown_or_unsupported_targets() -> No
         registry.validate(("unsupported.target",), model, config)
 
     config.targets.kv_cache.source = "hooks"
-    with pytest.raises(UnsupportedTargetError, match="source='past_key_values'"):
-        default_registry.validate(("kv_cache.K",), model, config)
+    hook_support = default_registry.validate(("kv_cache.K",), model, config)
+    assert hook_support["kv_cache.K"].supported is True
+    assert hook_support["kv_cache.K"].level is ArchitectureSupport.PER_FAMILY
 
 
 def test_tiny_model_kv_capture_shapes_semantics_and_determinism() -> None:

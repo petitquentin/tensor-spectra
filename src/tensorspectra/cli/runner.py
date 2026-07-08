@@ -14,11 +14,13 @@ import torch
 
 from tensorspectra.analysis import cross_target_agreement
 from tensorspectra.analysis import run as analyze_targets
+from tensorspectra.approx import analyze_attention_aware
 from tensorspectra.config import TensorSpectraConfig, load_config
 from tensorspectra.data import load_benchmark_samples
 from tensorspectra.extraction import capture_targets, default_registry
 from tensorspectra.logging import LoggedSample, result_path, write_many
 from tensorspectra.models import describe, input_device, load_model_and_tokenizer
+from tensorspectra.viz import ViewFilters, load_results, render_figures
 
 
 @dataclass(frozen=True, slots=True)
@@ -242,6 +244,11 @@ def _analyze_bundles(
                 }
             )
             print(f"Sample {sample_id}, target {target} failed: {error}", file=sys.stderr)
+    functional = analyze_attention_aware(bundles, config)
+    for target in ("kv_cache.K", "kv_cache.V"):
+        approximation = analyzed_targets.get(target, {}).get("approximation")
+        if isinstance(approximation, dict) and approximation.get("enabled"):
+            approximation["attention_aware"] = functional
     return analyzed_targets, matrix_count
 
 
@@ -260,7 +267,28 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="return successfully when the canonical result already exists",
     )
+    figures_parser = subparsers.add_parser(
+        "figures", help="render static figures from result JSON files"
+    )
+    figures_parser.add_argument(
+        "--input", nargs="+", required=True, help="result JSON file(s) or directories"
+    )
+    figures_parser.add_argument("--format", choices=("png", "pgf"), default="png")
+    figures_parser.add_argument("--out", required=True, help="output directory")
+    figures_parser.add_argument("--only", nargs="+", help="figure names (space/comma separated)")
+    figures_parser.add_argument("--targets", nargs="+", help="target names")
+    figures_parser.add_argument("--models", nargs="+", help="model IDs")
+    figures_parser.add_argument("--sequence-lengths", nargs="+", type=int)
+    figures_parser.add_argument("--layers", nargs="+", type=int)
+    figures_parser.add_argument("--units", nargs="+", type=int)
+    figures_parser.add_argument("--dpi", type=int, default=200)
     return parser
+
+
+def _split_values(values: Sequence[str] | None) -> list[str] | None:
+    if values is None:
+        return None
+    return [part for value in values for part in value.split(",") if part]
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -268,6 +296,31 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = _parser()
     try:
         args, overrides = parser.parse_known_args(argv)
+        if args.command == "figures":
+            if overrides:
+                parser.error(f"unrecognized figure arguments: {' '.join(overrides)}")
+            only = _split_values(args.only)
+            targets = _split_values(args.targets)
+            models = _split_values(args.models)
+            filters = ViewFilters(
+                targets=frozenset(targets) if targets else None,
+                models=frozenset(models) if models else None,
+                sequence_lengths=frozenset(args.sequence_lengths)
+                if args.sequence_lengths
+                else None,
+                layers=frozenset(args.layers) if args.layers else None,
+                units=frozenset(args.units) if args.units else None,
+            )
+            paths = render_figures(
+                load_results(args.input),
+                args.out,
+                format=args.format,
+                only=only,
+                filters=filters,
+                dpi=args.dpi,
+            )
+            print(f"Wrote {len(paths)} figure(s) to {Path(args.out)}")
+            return 0
         if args.command != "run":
             parser.error(f"unsupported command: {args.command}")
         config = load_config(args.config, overrides)

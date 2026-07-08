@@ -66,6 +66,8 @@ def quantize_dequantize(
         raise ApproximationError("group_size must be positive")
     if clip_percentile is not None and not 0 < clip_percentile <= 100:
         raise ApproximationError("clip_percentile must be in (0, 100]")
+    if bits == 32:
+        return QuantizedTensor(value.clone(), 0)
     if granularity == "per_tensor":
         return QuantizedTensor(_quantize_block(value, bits, scheme, clip_percentile), 1)
     output = torch.empty_like(value)
