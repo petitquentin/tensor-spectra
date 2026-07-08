@@ -205,9 +205,7 @@ def _records_by_layer(bundle: TargetBundle) -> dict[int, list[MatrixRecord]]:
     }
 
 
-def _layer_matrix(
-    records: Sequence[MatrixRecord], *, static: bool, target: str
-) -> torch.Tensor:
+def _layer_matrix(records: Sequence[MatrixRecord], *, static: bool, target: str) -> torch.Tensor:
     matrices = [record.matrix for record in records]
     if len(matrices) == 1:
         return matrices[0]

@@ -11,6 +11,7 @@ from typing import Any
 import numpy as np
 import torch
 
+from tensorspectra.approx import analyze_bundle_approximation
 from tensorspectra.config import TensorSpectraConfig
 from tensorspectra.extraction import MatrixRecord, TargetBundle
 from tensorspectra.spectral import (
@@ -203,6 +204,7 @@ def _analyze_target(
         else {},
         "cross_unit_principal_angles": _cross_unit_angles(records_by_layer, config),
         "inter_layer_similarity": analyze_cross_layer(bundle, config),
+        "approximation": analyze_bundle_approximation(bundle, config),
     }
 
     if config.analysis.granularity != "per_model":
