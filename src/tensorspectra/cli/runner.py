@@ -21,6 +21,7 @@ from tensorspectra.extraction import capture_targets, default_registry
 from tensorspectra.logging import LoggedSample, result_path, write_many
 from tensorspectra.models import describe, input_device, load_model_and_tokenizer
 from tensorspectra.viz import ViewFilters, load_results, render_figures
+from tensorspectra.web import run_server as launch_explorer
 
 
 @dataclass(frozen=True, slots=True)
@@ -282,6 +283,11 @@ def _parser() -> argparse.ArgumentParser:
     figures_parser.add_argument("--layers", nargs="+", type=int)
     figures_parser.add_argument("--units", nargs="+", type=int)
     figures_parser.add_argument("--dpi", type=int, default=200)
+    explore_parser = subparsers.add_parser("explore", help="launch the interactive web explorer")
+    explore_parser.add_argument("--input", help="optional initial result JSON or directory")
+    explore_parser.add_argument("--host", default="127.0.0.1")
+    explore_parser.add_argument("--port", type=int, default=8050)
+    explore_parser.add_argument("--debug", action="store_true")
     return parser
 
 
@@ -296,6 +302,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = _parser()
     try:
         args, overrides = parser.parse_known_args(argv)
+        if args.command == "explore":
+            if overrides:
+                parser.error(f"unrecognized explorer arguments: {' '.join(overrides)}")
+            launch_explorer(args.input, host=args.host, port=args.port, debug=args.debug)
+            return 0
         if args.command == "figures":
             if overrides:
                 parser.error(f"unrecognized figure arguments: {' '.join(overrides)}")

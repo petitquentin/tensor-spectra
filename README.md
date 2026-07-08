@@ -5,7 +5,7 @@ populations from Hugging Face Transformer models and computing numerical and spe
 descriptors. The KV cache is the flagship target, accompanied by queries, hidden states, MLP
 activations, attention maps, and decoder projection weights.
 
-The project is under incremental development following [SPECS.md](SPECS.md). Steps 0–13 provide
+The project is under incremental development following [SPECS.md](SPECS.md). Steps 0–14 provide
 the reproducible multi-target pipeline from typed configuration and benchmark generation through
 extraction, spectral analysis, schema-versioned logging, and the end-to-end CLI.
 
@@ -339,6 +339,28 @@ uv run python -m tensorspectra figures \
 PNG output uses the headless Agg backend with fixed metadata and styling. PGF output is deterministic
 and TeX-engine-independent, containing an inputable `pgfpicture`. Missing spectra or sidecars emit a
 warning and skip only the affected figure; summary and aggregate figures continue rendering.
+
+## Interactive web explorer
+
+Step 14 provides a local Plotly Dash explorer backed by the same pure selectors as the static
+figures. Launch it with an optional initial result:
+
+```bash
+uv run python -m tensorspectra explore \
+  --input runs/experiment/result.json \
+  --port 8050
+```
+
+Open `http://127.0.0.1:8050` in a browser. A result can also be loaded later through the path field
+or upload control. Loading by path allows the server to resolve adjacent NPZ sidecars; uploaded
+summary-only JSON remains fully usable for aggregate views.
+
+The explorer offers reactive target, view, metric, sequence-length, layer, unit, and visible-series
+controls. It covers spectra, depth/length rank plots, heatmaps, norms, inter-layer structure, and
+approximation curves. The current plot can be exported as PNG or SVG. Result and view state stay in
+memory and do not depend on browser storage.
+
+Use `--host 0.0.0.0` only when intentionally exposing the explorer beyond the local machine.
 
 ## JSON and NPZ result logging
 
