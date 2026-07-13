@@ -4,10 +4,10 @@ from types import SimpleNamespace
 
 import torch
 
-from tensorspectra.cli import runner
-from tensorspectra.config import load_config
-from tensorspectra.data import BenchmarkSample
-from tensorspectra.logging import read, validate_document
+from tensor_spectra.cli import runner
+from tensor_spectra.config import load_config
+from tensor_spectra.data import BenchmarkSample
+from tensor_spectra.logging import read, validate_document
 
 CONFIG_PATH = "tests/configs/tiny.yaml"
 
@@ -28,7 +28,7 @@ def _base_overrides(output_dir: str, run_name: str) -> list[str]:
 
 
 def test_end_to_end_reproducibility_override_and_skip_existing(tmp_path, monkeypatch) -> None:
-    monkeypatch.setenv("HF_HOME", "/tmp/tensorspectra-hf")
+    monkeypatch.setenv("HF_HOME", "/tmp/tensor_spectra-hf")
     monkeypatch.setenv("HF_HUB_OFFLINE", "1")
     output_dir = str(tmp_path)
 
@@ -80,7 +80,7 @@ def test_end_to_end_reproducibility_override_and_skip_existing(tmp_path, monkeyp
 
 
 def test_malformed_sample_is_recorded_and_run_continues(tmp_path, monkeypatch) -> None:
-    monkeypatch.setenv("HF_HOME", "/tmp/tensorspectra-hf")
+    monkeypatch.setenv("HF_HOME", "/tmp/tensor_spectra-hf")
     monkeypatch.setenv("HF_HUB_OFFLINE", "1")
     overrides = _base_overrides(str(tmp_path), "fault-tolerant")
     config = load_config(CONFIG_PATH, overrides)
@@ -107,7 +107,7 @@ def test_malformed_sample_is_recorded_and_run_continues(tmp_path, monkeypatch) -
 
 
 def test_dry_run_reports_grid_and_does_not_load_data_or_analyze(monkeypatch) -> None:
-    monkeypatch.setenv("HF_HOME", "/tmp/tensorspectra-hf")
+    monkeypatch.setenv("HF_HOME", "/tmp/tensor_spectra-hf")
     monkeypatch.setenv("HF_HUB_OFFLINE", "1")
     config = load_config(CONFIG_PATH)
 

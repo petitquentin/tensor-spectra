@@ -6,15 +6,15 @@ from pathlib import Path
 import pytest
 import torch
 
-from tensorspectra.analysis import run
-from tensorspectra.approx import (
+from tensor_spectra.analysis import run
+from tensor_spectra.approx import (
     combined_pareto,
     low_rank_curve,
     quantization_curve,
     truncated_svd,
 )
-from tensorspectra.config import load_config
-from tensorspectra.extraction import MatrixRecord, TargetBundle
+from tensor_spectra.config import load_config
+from tensor_spectra.extraction import MatrixRecord, TargetBundle
 
 CONFIG_PATH = Path(__file__).parent / "configs" / "tiny.yaml"
 

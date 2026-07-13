@@ -8,10 +8,10 @@ import numpy as np
 import pytest
 import torch
 
-from tensorspectra.analysis import run
-from tensorspectra.config import TensorSpectraConfig, config_hash, load_config
-from tensorspectra.extraction import MatrixRecord, TargetBundle
-from tensorspectra.logging import (
+from tensor_spectra.analysis import run
+from tensor_spectra.config import TensorSpectraConfig, config_hash, load_config
+from tensor_spectra.extraction import MatrixRecord, TargetBundle
+from tensor_spectra.logging import (
     ResultValidationError,
     load_schema,
     read,

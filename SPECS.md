@@ -1,6 +1,6 @@
 # TensorSpectra — Requirements & Implementation Plan
 
-**Name:** TensorSpectra (repo: `tensor-spectra`, package: `tensorspectra`, cli: `tensorspectra`)
+**Name:** TensorSpectra (repo: `tensor-spectra`, package: `tensor_spectra`, cli: `tensor_spectra`)
 **Status:** Draft v4 (design document, pre-implementation) — *v4 generalizes the unit of analysis from "KV cache matrices" to user-selected **targets** (KV cache, queries, hidden states, MLP activations, attention maps, weight matrices), keeping the KV cache as the flagship default; v3 added visualization (static PNG/PGF figures, interactive web explorer); v2 added inter-layer similarity/clustering and approximation-error measurement.*
 **Scope:** A reproducible Python framework to extract **user-selected tensor populations ("targets")** from HuggingFace Transformer models across benchmarks and sequence lengths, and to compute a rich catalogue of numerical and spectral descriptors — per-matrix, **across depth** (how a target's matrices relate and cluster from layer to layer), and **under approximation** (the error of low-rank and quantized representations) — serialized to JSON, then rendered as static figures (PNG/PGF) and explored through an interactive web viewer.
 
@@ -116,7 +116,7 @@ For the flagship target, a causal-LM forward pass over a prompt of length $S$ ca
 - **FR10** Compute **inter-layer similarity** within each selected target: a layer×layer similarity matrix (linear CKA by default for token-anchored targets; subspace/spectral measures for static targets), the adjacent-layer trajectory, principal-angle/Grassmann distances, spectral-profile divergence, and clustering (agglomerative + silhouette) with serialized linkage and labels.
 - **FR11** Compute **approximation-error curves** for any selected target: (a) low-rank reconstruction error vs retained rank $k$ (relative Frobenius and spectral), (b) quantization error vs bit-width $b$ under configurable granularity (per-tensor / per-row / per-column / per-group) and scheme (symmetric / affine), and (c) the **combined** low-rank-then-quantize error as an error-vs-memory Pareto surface. An optional **attention-aware** mode (KV-cache targets, requires `queries.Q`) reports the error in the attention output (and logits) rather than in the raw matrix.
 - **FR12** Serialize results to schema-versioned JSON (§11), keyed by target; optionally write full singular-value spectra and/or raw matrices to a `.npz` sidecar referenced from the JSON. Static targets serialize at model level (outside the per-sample tree).
-- **FR13** Provide a single CLI: `python -m tensorspectra run --config <cfg.yaml> [--dotted.override value ...]`.
+- **FR13** Provide a single CLI: `python -m tensor_spectra run --config <cfg.yaml> [--dotted.override value ...]`.
 - **FR14** Handle per-sample and per-target failures gracefully: record the failure, continue the run, and report a failure count in the summary.
 - **FR15** Support `--dry-run` (validate config + load model + report the planned target × task × length × sample grid, including per-target architecture support, without running analysis) and `--skip-existing` (idempotent re-runs).
 - **FR16** Provide a **static figure module** that consumes one or more `result.json` files (resolving `.npz` sidecars), renders the figure catalogue via matplotlib, and writes **PNG or PGF** (selectable by parameter) to an output directory, with filtering by target/model/length/layer/unit and a selectable figure subset.
@@ -132,7 +132,7 @@ For the flagship target, a causal-LM forward pass over a prompt of length $S$ ca
 - **NFR-R2** Determinism flags are set: `torch.use_deterministic_algorithms(True)`, `torch.backends.cudnn.deterministic=True`, `cudnn.benchmark=False`, and `CUBLAS_WORKSPACE_CONFIG=:4096:8` for deterministic CUDA GEMMs.
 - **NFR-R3** Models are pinned by **commit revision**; tokenizer revision pinned; dtype explicit.
 - **NFR-R4** Benchmark sample selection is driven by a seed-derived RNG; **selected `source_index` values are recorded** in the output so the exact inputs are recoverable. Randomized SVD (where used, e.g. `attention_probs`) draws from the same seeded RNG and records its parameters.
-- **NFR-R5** Every run logs an **environment block**: Python, `torch`, `transformers`, `numpy`, CUDA version, GPU name, OS, and the **git SHA of `tensorspectra` itself**.
+- **NFR-R5** Every run logs an **environment block**: Python, `torch`, `transformers`, `numpy`, CUDA version, GPU name, OS, and the **git SHA of `tensor_spectra` itself**.
 - **NFR-R6** Each run records a **`config_hash`** (stable hash of the canonicalized config). Two runs with the same hash and the same environment block must produce identical metrics.
 - **NFR-R7** *Honest caveat documented in output and README:* bitwise determinism is **not** guaranteed across different hardware or library versions. The contract is *same config + same pinned environment → same numbers*. Cross-environment drift is expected and is why the environment block is logged.
 
@@ -304,7 +304,7 @@ figures:                       # static rendering (Step 13)
   format: png                  # png | pgf
   out_dir: ./figs
   dpi: 200                     # raster (png) resolution
-  style: tensorspectra-default  # shared rcParams / palette
+  style: tensor_spectra-default  # shared rcParams / palette
   fig_size: [6.0, 4.0]         # inches
   only: null                   # null = all; else a list of figure names
   filters:
@@ -531,7 +531,7 @@ Each step is self-contained, builds on the previous, and may not be considered c
 ### Step 0 — Scaffolding & reproducibility core
 **Build:** package layout, `pyproject`, lint config, CI skeleton; `repro.set_global_seed`, `repro.collect_environment`, `repro.config_hash`.
 **Definition of Done / tests:**
-- `pytest` runs; `import tensorspectra` succeeds.
+- `pytest` runs; `import tensor_spectra` succeeds.
 - Two calls to `set_global_seed(7)` each followed by `torch.randn(1000)` and `np.random.rand(1000)` yield **identical** arrays.
 - `collect_environment()` returns a non-empty dict containing torch/transformers/numpy/python/git_sha keys.
 - Determinism flags set without error on a CPU-only box.
@@ -608,7 +608,7 @@ Each step is self-contained, builds on the previous, and may not be considered c
 - Missing/wrong `schema_version` is detected on read.
 
 ### Step 8 — End-to-end CLI runner *(KV milestone)*
-**Build:** `python -m tensorspectra run --config ... [overrides]`; `--dry-run`, `--skip-existing`; wiring + progress + error handling. Default targets: `kv_cache.K, kv_cache.V`.
+**Build:** `python -m tensor_spectra run --config ... [overrides]`; `--dry-run`, `--skip-existing`; wiring + progress + error handling. Default targets: `kv_cache.K, kv_cache.V`.
 **Definition of Done / tests:**
 - `run --config tests/configs/tiny.yaml` exits 0 and writes a schema-valid log.
 - **E2E reproducibility:** two full runs → identical metrics (volatile fields masked).
@@ -660,7 +660,7 @@ Each step is self-contained, builds on the previous, and may not be considered c
 > Steps 10–12 are gated by `cross_layer.enabled` / `approximation.enabled`; they need singular **vectors** (and, for functional error, `queries.Q`), so they are heavier than the scalar engine and off the critical path for a minimal run.
 
 ### Step 13 — Static figure module (matplotlib → PNG/PGF)
-**Build:** `viz/` — a config/CLI-driven figure catalogue that consumes one or more `result.json` files (resolving `.npz` sidecars for full spectra) and renders via matplotlib. A pure `viz/data.py` layer turns JSON(+sidecar) into tidy series **keyed by target**; `viz/figures.py` draws; `viz/style.py` sets a shared, reproducible style (rcParams, colorblind-safe palette, fixed sizes/DPI). Output is **PNG** (standalone raster) or **PGF** (LaTeX-native vector, `\input{}`-able and font-matched to the paper), selectable by parameter. CLI: `python -m tensorspectra figures --input <json|dir> --format pgf --out figs/ [--only ...] [--targets ...]`.
+**Build:** `viz/` — a config/CLI-driven figure catalogue that consumes one or more `result.json` files (resolving `.npz` sidecars for full spectra) and renders via matplotlib. A pure `viz/data.py` layer turns JSON(+sidecar) into tidy series **keyed by target**; `viz/figures.py` draws; `viz/style.py` sets a shared, reproducible style (rcParams, colorblind-safe palette, fixed sizes/DPI). Output is **PNG** (standalone raster) or **PGF** (LaTeX-native vector, `\input{}`-able and font-matched to the paper), selectable by parameter. CLI: `python -m tensor_spectra figures --input <json|dir> --format pgf --out figs/ [--only ...] [--targets ...]`.
 
 The catalogue (each filterable by target/model/length/layer/unit; axis labels derived from the recorded `axes` semantics):
 - **Spectra:** σ vs index (log-y) with the fitted decay overlay; cumulative energy $E(k)$ curves.
@@ -681,7 +681,7 @@ The catalogue (each filterable by target/model/length/layer/unit; axis labels de
 - **Schema check:** an incompatible `schema_version` is refused with a clear message.
 
 ### Step 14 — Interactive web explorer
-**Build:** `web/` — a local viewer to load a `result.json` and explore it dynamically. *Primary:* a Plotly **Dash** app launched by `python -m tensorspectra explore [--port ...]` that (a) loads a JSON via an upload widget or a path field, (b) reuses the same pure `viz/data.py` layer (and can read the `.npz` sidecar server-side, so spectra views work without embedding), (c) exposes widgets — **target selector**, metric, layer/unit selectors, sequence-length selector/overlay, per-series visibility toggles — that update plots reactively, and (d) **saves the current plot** via Plotly's native PNG/SVG export plus a format-choice download button. A fully client-side single-file **HTML + Plotly.js** build (no server; loads JSON via the browser File API; summary+aggregate level, and spectra when embedded) is offered as a zero-install, shareable alternative. *No browser-storage dependency:* view state lives in memory; an optional "view preset" can be exported/imported as a small JSON.
+**Build:** `web/` — a local viewer to load a `result.json` and explore it dynamically. *Primary:* a Plotly **Dash** app launched by `python -m tensor_spectra explore [--port ...]` that (a) loads a JSON via an upload widget or a path field, (b) reuses the same pure `viz/data.py` layer (and can read the `.npz` sidecar server-side, so spectra views work without embedding), (c) exposes widgets — **target selector**, metric, layer/unit selectors, sequence-length selector/overlay, per-series visibility toggles — that update plots reactively, and (d) **saves the current plot** via Plotly's native PNG/SVG export plus a format-choice download button. A fully client-side single-file **HTML + Plotly.js** build (no server; loads JSON via the browser File API; summary+aggregate level, and spectra when embedded) is offered as a zero-install, shareable alternative. *No browser-storage dependency:* view state lives in memory; an optional "view preset" can be exported/imported as a small JSON.
 
 Controls / views: pick run/model (overlay multiple runs or lengths), **target** (overlay several, e.g. K vs V vs hidden states), metric, layer & unit (sliders / multiselect), sequence length; toggle individual series; choose line-vs-heatmap where applicable; set thresholds. Views mirror the static catalogue (rank-by-depth, rank-vs-length, layer×unit heatmap, inter-layer similarity heatmap + dendrogram, approximation curves and Pareto). "Download plot" exports PNG / SVG / PDF of the current view.
 
@@ -742,40 +742,40 @@ Controls / views: pick run/model (overlay multiple runs or lengths), **target** 
 
 ```bash
 # validate + plan only (reports the target × task × length × sample grid)
-python -m tensorspectra run --config configs/llama32_ruler.yaml --dry-run
+python -m tensor_spectra run --config configs/llama32_ruler.yaml --dry-run
 
 # full run with overrides (KV default)
-python -m tensorspectra run --config configs/llama32_ruler.yaml \
+python -m tensor_spectra run --config configs/llama32_ruler.yaml \
     --data.sequence_lengths "[1024,4096,16384,32768]" \
     --data.n_samples 100 \
     --output.verbosity spectra
 
 # analyze the residual stream and the cache together
-python -m tensorspectra run --config configs/llama32_ruler.yaml \
+python -m tensor_spectra run --config configs/llama32_ruler.yaml \
     --targets.selected "[kv_cache.K,kv_cache.V,hidden_states]"
 
 # static, model-only analysis of the weight matrices (no benchmark, no forward pass)
-python -m tensorspectra run --config configs/llama32_weights.yaml \
+python -m tensor_spectra run --config configs/llama32_weights.yaml \
     --targets.selected "[weights.q_proj,weights.k_proj,weights.v_proj,weights.o_proj]"
 
 # idempotent re-run (skips completed grid cells)
-python -m tensorspectra run --config configs/llama32_ruler.yaml --skip-existing
+python -m tensor_spectra run --config configs/llama32_ruler.yaml --skip-existing
 
 # render the static figure catalogue as LaTeX-ready PGF (filtered)
-python -m tensorspectra figures --input runs/ --format pgf --out figs/ \
+python -m tensor_spectra figures --input runs/ --format pgf --out figs/ \
     --only inter_layer,approximation --targets kv_cache.K,hidden_states
 
 # render only PNGs for a single run
-python -m tensorspectra figures --input runs/llama32-1b_ruler_niah/result.json --format png
+python -m tensor_spectra figures --input runs/llama32-1b_ruler_niah/result.json --format png
 
 # launch the interactive web explorer (load a JSON, save plots from the UI)
-python -m tensorspectra explore --port 8050
+python -m tensor_spectra explore --port 8050
 ```
 
 ## Appendix B — Suggested repository layout
 
 ```
-tensorspectra/
+tensor_spectra/
   __init__.py
   config/        schema.py  loader.py  hashing.py
   repro/         seeding.py  environment.py

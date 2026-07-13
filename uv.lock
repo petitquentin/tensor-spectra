@@ -3422,7 +3422,7 @@ wheels = [
 ]
 
 [[package]]
-name = "tensorspectra"
+name = "tensor-spectra"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

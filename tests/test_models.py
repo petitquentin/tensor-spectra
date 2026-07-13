@@ -6,8 +6,8 @@ import torch
 from torch import nn
 from transformers import LlamaConfig, LlamaForCausalLM
 
-from tensorspectra.config import ModelConfig, load_config
-from tensorspectra.models import (
+from tensor_spectra.config import ModelConfig, load_config
+from tensor_spectra.models import (
     ModelIntrospectionError,
     describe,
     first_model_device,
@@ -105,10 +105,10 @@ def test_loader_pins_both_artifacts_and_applies_runtime_settings(
         return fake_model
 
     monkeypatch.setattr(
-        "tensorspectra.models.loading.AutoTokenizer.from_pretrained", fake_tokenizer_load
+        "tensor_spectra.models.loading.AutoTokenizer.from_pretrained", fake_tokenizer_load
     )
     monkeypatch.setattr(
-        "tensorspectra.models.loading.AutoModelForCausalLM.from_pretrained", fake_model_load
+        "tensor_spectra.models.loading.AutoModelForCausalLM.from_pretrained", fake_model_load
     )
     config = ModelConfig(
         hf_id="organization/model",
@@ -145,7 +145,7 @@ def test_loader_forces_eager_when_attention_probabilities_are_selected(
     calls: dict[str, object] = {}
     fake_model = FakeModel(SimpleNamespace())
     monkeypatch.setattr(
-        "tensorspectra.models.loading.AutoTokenizer.from_pretrained",
+        "tensor_spectra.models.loading.AutoTokenizer.from_pretrained",
         lambda *_args, **_kwargs: object(),
     )
 
@@ -154,7 +154,7 @@ def test_loader_forces_eager_when_attention_probabilities_are_selected(
         return fake_model
 
     monkeypatch.setattr(
-        "tensorspectra.models.loading.AutoModelForCausalLM.from_pretrained", fake_model_load
+        "tensor_spectra.models.loading.AutoModelForCausalLM.from_pretrained", fake_model_load
     )
     config = load_config(CONFIG_PATH)
     config.model.attn_implementation = "sdpa"

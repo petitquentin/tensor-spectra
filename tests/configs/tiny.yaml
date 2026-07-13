@@ -98,7 +98,7 @@ figures:
   format: png
   out_dir: ./figs
   dpi: 200
-  style: tensorspectra-default
+  style: tensor_spectra-default
   fig_size: [6.0, 4.0]
   only: null
   filters:

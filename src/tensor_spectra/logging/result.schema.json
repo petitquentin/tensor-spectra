@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tensor_spectra.dev/schemas/result-2.0.0.json",
+  "title": "TensorSpectra result",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "run",
+    "model_level",
+    "samples",
+    "aggregates",
+    "failures"
+  ],
+  "properties": {
+    "schema_version": { "const": "2.0.0" },
+    "run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run_name",
+        "config_hash",
+        "config",
+        "targets_selected",
+        "model_metadata",
+        "environment",
+        "timestamps"
+      ],
+      "properties": {
+        "run_name": { "type": "string", "minLength": 1 },
+        "config_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "config": { "type": "object" },
+        "targets_selected": {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "model_metadata": { "type": "object" },
+        "environment": {
+          "type": "object",
+          "required": [
+            "python",
+            "torch",
+            "transformers",
+            "numpy",
+            "cuda",
+            "cuda_available",
+            "gpu",
+            "os",
+            "git_sha"
+          ]
+        },
+        "timestamps": {
+          "type": "object",
+          "required": ["written_at"],
+          "properties": { "written_at": { "type": "string", "minLength": 1 } }
+        }
+      }
+    },
+    "model_level": { "$ref": "#/$defs/targetContainer" },
+    "samples": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sample_id",
+          "task",
+          "sequence_length",
+          "token_length_actual",
+          "source_index",
+          "metadata",
+          "targets"
+        ],
+        "properties": {
+          "sample_id": { "type": "integer", "minimum": 0 },
+          "task": { "type": "string", "minLength": 1 },
+          "sequence_length": { "type": "integer", "minimum": 1 },
+          "token_length_actual": { "type": "integer", "minimum": 1 },
+          "source_index": { "type": ["integer", "null"], "minimum": 0 },
+          "metadata": { "type": "object" },
+          "targets": { "$ref": "#/$defs/targets" }
+        }
+      }
+    },
+    "aggregates": { "type": "object" },
+    "failures": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["stage", "error"],
+        "properties": {
+          "sample_id": { "type": ["integer", "null"] },
+          "target": { "type": ["string", "null"] },
+          "stage": { "type": "string" },
+          "error": { "type": "string" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "targetContainer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["targets"],
+      "properties": { "targets": { "$ref": "#/$defs/targets" } }
+    },
+    "targets": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["static", "axes", "meta", "granularity", "model_summary"]
+      }
+    }
+  }
+}

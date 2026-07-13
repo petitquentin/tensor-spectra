@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tensorspectra.config import ConfigError, config_hash, dump_config, load_config
+from tensor_spectra.config import ConfigError, config_hash, dump_config, load_config
 
 CONFIG_PATH = Path(__file__).parent / "configs" / "tiny.yaml"
 

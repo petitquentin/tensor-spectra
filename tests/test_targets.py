@@ -8,17 +8,17 @@ import torch
 from transformers import LlamaConfig, LlamaForCausalLM
 from transformers.models.llama.modeling_llama import apply_rotary_pos_emb
 
-from tensorspectra.analysis import run as analyze_targets
-from tensorspectra.cli import runner
-from tensorspectra.config import load_config
-from tensorspectra.extraction import (
+from tensor_spectra.analysis import run as analyze_targets
+from tensor_spectra.cli import runner
+from tensor_spectra.config import load_config
+from tensor_spectra.extraction import (
     CaptureError,
     UnsupportedTargetError,
     capture_targets,
     default_registry,
 )
-from tensorspectra.logging import read
-from tensorspectra.spectral import randomized_singular_values
+from tensor_spectra.logging import read
+from tensor_spectra.spectral import randomized_singular_values
 
 CONFIG_PATH = Path(__file__).parent / "configs" / "tiny.yaml"
 
@@ -283,7 +283,7 @@ def test_attention_length_is_reported_as_unsupported_in_dry_run(monkeypatch) -> 
 
 
 def test_cli_mixed_activation_and_static_targets_is_reproducible(tmp_path, monkeypatch) -> None:
-    monkeypatch.setenv("HF_HOME", "/tmp/tensorspectra-hf")
+    monkeypatch.setenv("HF_HOME", "/tmp/tensor_spectra-hf")
     monkeypatch.setenv("HF_HUB_OFFLINE", "1")
     common = [
         "--output.dir",

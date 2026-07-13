@@ -8,14 +8,14 @@ import numpy as np
 import pytest
 import torch
 
-from tensorspectra.analysis import run
-from tensorspectra.cli import runner
-from tensorspectra.config import load_config
-from tensorspectra.extraction import MatrixRecord, TargetBundle
-from tensorspectra.logging import ResultValidationError, write
-from tensorspectra.viz import ViewFilters, load_results, render_figures, select_targets
-from tensorspectra.viz.data import VisualizationWarning, spectrum_series
-from tensorspectra.viz.figures import build_figure
+from tensor_spectra.analysis import run
+from tensor_spectra.cli import runner
+from tensor_spectra.config import load_config
+from tensor_spectra.extraction import MatrixRecord, TargetBundle
+from tensor_spectra.logging import ResultValidationError, write
+from tensor_spectra.viz import ViewFilters, load_results, render_figures, select_targets
+from tensor_spectra.viz.data import VisualizationWarning, spectrum_series
+from tensor_spectra.viz.figures import build_figure
 
 CONFIG_PATH = Path(__file__).parent / "configs" / "tiny.yaml"
 STABLE_ENVIRONMENT = {

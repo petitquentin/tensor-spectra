@@ -27,9 +27,9 @@ from typing import Any
 
 from huggingface_hub import HfApi
 
-from tensorspectra.cli.runner import dry_run_plan, run_pipeline
-from tensorspectra.config import TensorSpectraConfig, config_hash, dump_config
-from tensorspectra.viz import ViewFilters, load_results, render_figures
+from tensor_spectra.cli.runner import dry_run_plan, run_pipeline
+from tensor_spectra.config import TensorSpectraConfig, config_hash, dump_config
+from tensor_spectra.viz import ViewFilters, load_results, render_figures
 
 DEFAULT_MODEL = "TinyLlama/TinyLlama-1.1B-Chat-v1.0"
 DEFAULT_TARGETS = "kv_cache.K,kv_cache.V,queries.Q,hidden_states"
@@ -172,7 +172,7 @@ def build_config(args: argparse.Namespace, revision: str) -> TensorSpectraConfig
                 "format": "png",
                 "out_dir": str(args.figure_dir),
                 "dpi": args.dpi,
-                "style": "tensorspectra-default",
+                "style": "tensor_spectra-default",
                 "fig_size": [8.0, 4.0],
                 "only": figures,
             },

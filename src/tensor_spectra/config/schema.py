@@ -1,0 +1,288 @@
+"""Typed configuration schema described in section 8 of the specification."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, PositiveFloat, PositiveInt, model_validator
+
+TargetName = Literal[
+    "kv_cache.K",
+    "kv_cache.V",
+    "queries.Q",
+    "hidden_states",
+    "mlp_activations",
+    "attention_probs",
+    "weights.q_proj",
+    "weights.k_proj",
+    "weights.v_proj",
+    "weights.o_proj",
+    "weights.up_proj",
+    "weights.gate_proj",
+    "weights.down_proj",
+]
+WeightMatrixName = Literal[
+    "q_proj",
+    "k_proj",
+    "v_proj",
+    "o_proj",
+    "up_proj",
+    "gate_proj",
+    "down_proj",
+]
+
+
+class ConfigModel(BaseModel):
+    """Strict base model shared by every configuration section."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, validate_assignment=True)
+
+
+class OutputConfig(ConfigModel):
+    dir: Path = Path("./runs")
+    verbosity: Literal["summary", "spectra", "full"] = "summary"
+    save_sidecar_npz: bool = True
+    float_precision: Annotated[int, Field(ge=0)] = 6
+
+
+class ModelConfig(ConfigModel):
+    hf_id: Annotated[str, Field(min_length=1)]
+    revision: Annotated[str, Field(pattern=r"^[0-9a-fA-F]{40}$")]
+    dtype: Literal["bfloat16", "float16", "float32"] = "bfloat16"
+    device_map: str | dict[str, int | str] = "auto"
+    attn_implementation: Literal["eager", "sdpa", "flash_attention_2"] = "sdpa"
+    trust_remote_code: bool = False
+
+
+class KVCacheTargetConfig(ConfigModel):
+    source: Literal["past_key_values", "hooks"] = "past_key_values"
+    rope: Literal["post", "pre"] = "post"
+    expand_gqa: bool = False
+
+    @model_validator(mode="after")
+    def validate_capture_mode(self) -> KVCacheTargetConfig:
+        if self.rope == "pre" and self.source != "hooks":
+            raise ValueError("targets.kv_cache.rope='pre' requires source='hooks'")
+        return self
+
+
+class QueriesTargetConfig(ConfigModel):
+    rope: Literal["post", "pre"] = "post"
+
+
+class HiddenStatesTargetConfig(ConfigModel):
+    include_embeddings: bool = True
+
+
+class MLPActivationsTargetConfig(ConfigModel):
+    point: Literal["pre_activation", "post_activation", "down_proj_in"] = "post_activation"
+
+
+class AttentionProbsTargetConfig(ConfigModel):
+    max_sequence_length: PositiveInt = 4096
+    svd: Literal["randomized", "full"] = "randomized"
+    top_k: PositiveInt = 64
+
+
+class WeightsTargetConfig(ConfigModel):
+    matrices: Annotated[list[WeightMatrixName], Field(min_length=1)] = Field(
+        default_factory=lambda: [
+            "q_proj",
+            "k_proj",
+            "v_proj",
+            "o_proj",
+            "up_proj",
+            "down_proj",
+        ]
+    )
+    per_head_split: bool = True
+
+
+class TargetsConfig(ConfigModel):
+    selected: Annotated[list[TargetName], Field(min_length=1)] = Field(
+        default_factory=lambda: ["kv_cache.K", "kv_cache.V"]
+    )
+    kv_cache: KVCacheTargetConfig = Field(default_factory=KVCacheTargetConfig)
+    queries: QueriesTargetConfig = Field(default_factory=QueriesTargetConfig)
+    hidden_states: HiddenStatesTargetConfig = Field(default_factory=HiddenStatesTargetConfig)
+    mlp_activations: MLPActivationsTargetConfig = Field(default_factory=MLPActivationsTargetConfig)
+    attention_probs: AttentionProbsTargetConfig = Field(default_factory=AttentionProbsTargetConfig)
+    weights: WeightsTargetConfig = Field(default_factory=WeightsTargetConfig)
+
+    @model_validator(mode="after")
+    def selected_targets_are_unique(self) -> TargetsConfig:
+        if len(self.selected) != len(set(self.selected)):
+            raise ValueError("targets.selected must not contain duplicates")
+        return self
+
+
+class DataConfig(ConfigModel):
+    benchmark: Literal["ruler", "longbench", "synthetic"] = "synthetic"
+    task: Annotated[str, Field(min_length=1)] = "default"
+    sequence_lengths: Annotated[list[PositiveInt], Field(min_length=1)] = Field(
+        default_factory=lambda: [1024]
+    )
+    n_samples: PositiveInt = 1
+    force_exact_length: bool = False
+    synthetic_mode: Literal["natural", "repeated", "random"] = "natural"
+
+
+class ExtractionConfig(ConfigModel):
+    analysis_dtype: Literal["float32"] = "float32"
+
+
+class DecayFitConfig(ConfigModel):
+    type: Literal["power_law", "exponential"] = "power_law"
+    index_range: tuple[PositiveInt, PositiveInt | None] = (1, None)
+
+    @model_validator(mode="after")
+    def validate_index_range(self) -> DecayFitConfig:
+        start, end = self.index_range
+        if end is not None and end < start:
+            raise ValueError("analysis.decay_fit.index_range end must be >= start")
+        return self
+
+
+class AnalysisConfig(ConfigModel):
+    granularity: Literal["per_unit", "per_layer", "per_model"] = "per_unit"
+    compute_singular_vectors: bool = False
+    top_k_vectors: PositiveInt = 16
+    numerical_rank_tol_rel: Annotated[
+        list[Annotated[float, Field(gt=0, le=1)]], Field(min_length=1)
+    ] = Field(default_factory=lambda: [1.0e-1, 1.0e-2, 1.0e-3])
+    energy_thresholds: Annotated[list[Annotated[float, Field(gt=0, le=1)]], Field(min_length=1)] = (
+        Field(default_factory=lambda: [0.90, 0.95, 0.99])
+    )
+    decay_fit: DecayFitConfig = Field(default_factory=DecayFitConfig)
+    per_row_norms: bool = True
+    per_col_norms: bool = True
+    cross_unit_principal_angles: bool = True
+    cross_layer_summary: bool = True
+
+
+class ClusteringConfig(ConfigModel):
+    method: Literal["agglomerative", "spectral", "none"] = "agglomerative"
+    metric: Literal["cka", "principal_angles", "spectral_divergence", "procrustes", "raw"] = "cka"
+    linkage: Literal["single", "complete", "average", "ward"] = "average"
+    select_k: Literal["silhouette", "fixed", "none"] = "silhouette"
+    fixed_k: Annotated[int, Field(ge=2)] | None = None
+
+    @model_validator(mode="after")
+    def fixed_cluster_count_is_present(self) -> ClusteringConfig:
+        if self.select_k == "fixed" and self.fixed_k is None:
+            raise ValueError("cross_layer.clustering.fixed_k is required when select_k='fixed'")
+        return self
+
+
+class CrossLayerConfig(ConfigModel):
+    enabled: bool = True
+    targets: list[TargetName] | None = None
+    measures: Annotated[
+        list[Literal["cka", "principal_angles", "spectral_divergence", "procrustes", "raw"]],
+        Field(min_length=1),
+    ] = Field(default_factory=lambda: ["cka", "principal_angles", "spectral_divergence"])
+    granularity: Literal["layer", "per_unit"] = "layer"
+    top_k_subspace: PositiveInt = 16
+    per_unit_matching: Literal["hungarian", "identity"] = "hungarian"
+    clustering: ClusteringConfig = Field(default_factory=ClusteringConfig)
+
+
+RankValue = PositiveInt | Annotated[float, Field(gt=0, lt=1)]
+
+
+class LowRankConfig(ConfigModel):
+    ranks: Annotated[list[RankValue], Field(min_length=1)] = Field(
+        default_factory=lambda: [1, 2, 4, 8, 16, 32, 64]
+    )
+    error_norms: Annotated[list[Literal["frobenius", "spectral"]], Field(min_length=1)] = Field(
+        default_factory=lambda: ["frobenius", "spectral"]
+    )
+    whiten: bool = False
+    per_row_error: bool = False
+
+
+class QuantizationConfig(ConfigModel):
+    bits: Annotated[list[PositiveInt], Field(min_length=1)] = Field(
+        default_factory=lambda: [2, 3, 4, 8]
+    )
+    scheme: Literal["affine", "symmetric"] = "affine"
+    granularity: Literal["per_tensor", "per_row", "per_col", "per_group"] = "per_col"
+    group_size: PositiveInt = 128
+    clip_percentile: Annotated[float, Field(gt=0, le=100)] | None = None
+
+
+class CombinedApproximationConfig(ConfigModel):
+    enabled: bool = True
+    budgets_bits_per_value: Annotated[list[PositiveFloat], Field(min_length=1)] = Field(
+        default_factory=lambda: [1.0, 2.0, 4.0]
+    )
+
+
+class AttentionAwareConfig(ConfigModel):
+    enabled: bool = False
+
+
+class ApproximationConfig(ConfigModel):
+    enabled: bool = True
+    targets: list[TargetName] | None = None
+    low_rank: LowRankConfig = Field(default_factory=LowRankConfig)
+    quantization: QuantizationConfig = Field(default_factory=QuantizationConfig)
+    combined: CombinedApproximationConfig = Field(default_factory=CombinedApproximationConfig)
+    attention_aware: AttentionAwareConfig = Field(default_factory=AttentionAwareConfig)
+
+
+class FigureFiltersConfig(ConfigModel):
+    targets: list[TargetName] | None = None
+    models: list[str] | None = None
+    sequence_lengths: list[PositiveInt] | None = None
+    layers: list[Annotated[int, Field(ge=0)]] | None = None
+    units: list[Annotated[int, Field(ge=0)]] | None = None
+
+
+class FiguresConfig(ConfigModel):
+    format: Literal["png", "pgf"] = "png"
+    out_dir: Path = Path("./figs")
+    dpi: PositiveInt = 200
+    style: Annotated[str, Field(min_length=1)] = "tensor_spectra-default"
+    fig_size: tuple[PositiveFloat, PositiveFloat] = (6.0, 4.0)
+    only: list[str] | None = None
+    filters: FigureFiltersConfig = Field(default_factory=FigureFiltersConfig)
+
+
+class TensorSpectraConfig(ConfigModel):
+    seed: Annotated[int, Field(ge=0)] = 1234
+    run_name: Annotated[str, Field(min_length=1)] = "tensor_spectra-run"
+    output: OutputConfig = Field(default_factory=OutputConfig)
+    model: ModelConfig
+    targets: TargetsConfig = Field(default_factory=TargetsConfig)
+    data: DataConfig = Field(default_factory=DataConfig)
+    extraction: ExtractionConfig = Field(default_factory=ExtractionConfig)
+    analysis: AnalysisConfig = Field(default_factory=AnalysisConfig)
+    cross_layer: CrossLayerConfig = Field(default_factory=CrossLayerConfig)
+    approximation: ApproximationConfig = Field(default_factory=ApproximationConfig)
+    figures: FiguresConfig = Field(default_factory=FiguresConfig)
+
+    @model_validator(mode="after")
+    def validate_target_dependencies(self) -> TensorSpectraConfig:
+        selected = set(self.targets.selected)
+        for section_name, configured_targets in (
+            ("cross_layer.targets", self.cross_layer.targets),
+            ("approximation.targets", self.approximation.targets),
+        ):
+            if configured_targets is not None:
+                missing = set(configured_targets) - selected
+                if missing:
+                    names = ", ".join(sorted(missing))
+                    raise ValueError(f"{section_name} contains unselected targets: {names}")
+
+        if self.approximation.attention_aware.enabled:
+            if "queries.Q" not in selected:
+                raise ValueError(
+                    "approximation.attention_aware requires 'queries.Q' in targets.selected"
+                )
+            if not selected.intersection({"kv_cache.K", "kv_cache.V"}):
+                raise ValueError(
+                    "approximation.attention_aware requires a KV-cache target in targets.selected"
+                )
+        return self

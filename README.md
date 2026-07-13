@@ -32,7 +32,7 @@ After changing dependencies, run `uv lock` and commit the updated `uv.lock`.
 ## Reproducibility core
 
 ```python
-from tensorspectra.repro import collect_environment, config_hash, set_global_seed
+from tensor_spectra.repro import collect_environment, config_hash, set_global_seed
 
 set_global_seed(7)
 environment = collect_environment()
@@ -73,7 +73,7 @@ data:
 Load, serialize, and hash a configuration through the public API:
 
 ```python
-from tensorspectra.config import config_hash, dump_config, load_config
+from tensor_spectra.config import config_hash, dump_config, load_config
 
 config = load_config(
     "config.yaml",
@@ -94,8 +94,8 @@ both artifacts. The configured runtime dtype, device map, attention implementati
 policy are applied during loading; models are returned in evaluation mode.
 
 ```python
-from tensorspectra.config import load_config
-from tensorspectra.models import describe, load_model_and_tokenizer
+from tensor_spectra.config import load_config
+from tensor_spectra.models import describe, load_model_and_tokenizer
 
 config = load_config("config.yaml")
 model, tokenizer = load_model_and_tokenizer(config)
@@ -116,7 +116,7 @@ matrix:
 ```python
 import torch
 
-from tensorspectra.extraction import capture_targets
+from tensor_spectra.extraction import capture_targets
 
 input_ids = torch.tensor([[1, 2, 3, 4]])
 bundles = capture_targets(model, input_ids, config)
@@ -216,7 +216,7 @@ singular vectors described in the specification.
 ```python
 import torch
 
-from tensorspectra.spectral import SpectralOptions, analyze_matrix
+from tensor_spectra.spectral import SpectralOptions, analyze_matrix
 
 matrix = torch.randn(128, 64)
 metrics = analyze_matrix(
@@ -237,7 +237,7 @@ Step 6 applies the spectral engine over every normalized `(target, layer, unit)`
 target-specific assumptions:
 
 ```python
-from tensorspectra.analysis import run
+from tensor_spectra.analysis import run
 
 result = run(bundles, config)
 ```
@@ -267,7 +267,7 @@ Step 11 adds target-agnostic low-rank, quantization, and combined approximation 
 target's `approximation` block. The public pure-function API is also available directly:
 
 ```python
-from tensorspectra.approx import combined_pareto, low_rank_curve, quantization_curve
+from tensor_spectra.approx import combined_pareto, low_rank_curve, quantization_curve
 
 low_rank = low_rank_curve(matrix, [1, 2, 4, 8], whiten=False)
 quantized = quantization_curve(matrix, [2, 4, 8], granularity="per_col")
@@ -300,7 +300,7 @@ zero-error baselines.
 Pre- and post-RoPE keys can be captured through architecture-checked hooks and compared directly:
 
 ```python
-from tensorspectra.approx import compare_rope_spectra
+from tensor_spectra.approx import compare_rope_spectra
 
 config.targets.kv_cache.source = "hooks"
 config.targets.kv_cache.rope = "pre"
@@ -317,7 +317,7 @@ and cumulative energy, rank by depth and sequence length, layer×unit heatmaps, 
 inter-layer similarity/trajectory/linkage, and low-rank/quantization/Pareto views.
 
 ```bash
-uv run python -m tensorspectra figures \
+uv run python -m tensor_spectra figures \
   --input runs/experiment/result.json \
   --format png \
   --out figures
@@ -327,7 +327,7 @@ Inputs may be individual JSON files or directories. Figures can be narrowed by c
 by target, model, sequence length, layer, or unit:
 
 ```bash
-uv run python -m tensorspectra figures \
+uv run python -m tensor_spectra figures \
   --input runs/ \
   --format pgf \
   --out paper/figures \
@@ -346,7 +346,7 @@ Step 14 provides a local Plotly Dash explorer backed by the same pure selectors 
 figures. Launch it with an optional initial result:
 
 ```bash
-uv run python -m tensorspectra explore \
+uv run python -m tensor_spectra explore \
   --input runs/experiment/result.json \
   --port 8050
 ```
@@ -368,7 +368,7 @@ Step 7 wraps an analysis tree in the schema-versioned reproducibility envelope a
 activation targets from static model-level targets:
 
 ```python
-from tensorspectra.logging import read, write
+from tensor_spectra.logging import read, write
 
 output_path = write(result, config, sample=sample)
 reloaded = read(output_path)
@@ -388,14 +388,14 @@ loaded with `resolve_array(reference, output_path)`.
 Run the complete model → data → extraction → analysis → logging pipeline with:
 
 ```bash
-uv run python -m tensorspectra run --config tests/configs/tiny.yaml
+uv run python -m tensor_spectra run --config tests/configs/tiny.yaml
 ```
 
 The canonical result is written to `<output.dir>/<run_name>/result.json`, with an optional
 `result.npz` sidecar. Dotted overrides follow the same YAML parsing rules as the configuration API:
 
 ```bash
-uv run python -m tensorspectra run \
+uv run python -m tensor_spectra run \
   --config tests/configs/tiny.yaml \
   --analysis.compute_singular_vectors true \
   --data.n_samples 4 \
@@ -406,14 +406,14 @@ Validate the configuration, load and inspect the model, check target support, an
 target × task × sequence-length × sample plan without loading benchmark samples or running analysis:
 
 ```bash
-uv run python -m tensorspectra run --config tests/configs/tiny.yaml --dry-run
+uv run python -m tensor_spectra run --config tests/configs/tiny.yaml --dry-run
 ```
 
 Use `--skip-existing` for idempotent jobs. It exits successfully without loading the model when the
 canonical `result.json` already exists:
 
 ```bash
-uv run python -m tensorspectra run --config tests/configs/tiny.yaml --skip-existing
+uv run python -m tensor_spectra run --config tests/configs/tiny.yaml --skip-existing
 ```
 
 Failures during one sample are recorded once per selected target under `failures`; later samples

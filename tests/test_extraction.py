@@ -6,8 +6,8 @@ import torch
 from transformers import LlamaConfig, LlamaForCausalLM, PreTrainedModel
 from transformers.utils import ModelOutput
 
-from tensorspectra.config import TensorSpectraConfig, load_config
-from tensorspectra.extraction import (
+from tensor_spectra.config import TensorSpectraConfig, load_config
+from tensor_spectra.extraction import (
     ArchitectureSupport,
     MatrixRecord,
     RecordValidationError,
@@ -20,7 +20,7 @@ from tensorspectra.extraction import (
     capture_targets,
     default_registry,
 )
-from tensorspectra.models import describe, load_model_and_tokenizer
+from tensor_spectra.models import describe, load_model_and_tokenizer
 
 CONFIG_PATH = Path(__file__).parent / "configs" / "tiny.yaml"
 

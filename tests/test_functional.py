@@ -6,10 +6,10 @@ import pytest
 import torch
 from transformers import LlamaConfig, LlamaForCausalLM
 
-from tensorspectra.analysis import run
-from tensorspectra.approx import analyze_attention_aware, compare_rope_spectra
-from tensorspectra.config import ConfigError, load_config
-from tensorspectra.extraction import MatrixRecord, TargetBundle, capture_targets
+from tensor_spectra.analysis import run
+from tensor_spectra.approx import analyze_attention_aware, compare_rope_spectra
+from tensor_spectra.config import ConfigError, load_config
+from tensor_spectra.extraction import MatrixRecord, TargetBundle, capture_targets
 
 CONFIG_PATH = Path(__file__).parent / "configs" / "tiny.yaml"
 

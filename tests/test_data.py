@@ -4,8 +4,8 @@ from typing import ClassVar
 import pytest
 import torch
 
-from tensorspectra.config import TensorSpectraConfig, load_config
-from tensorspectra.data import (
+from tensor_spectra.config import TensorSpectraConfig, load_config
+from tensor_spectra.data import (
     NATURAL_LENGTH_TOLERANCE,
     BenchmarkSample,
     RulerAdapter,

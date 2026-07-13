@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 import torch
 
-from tensorspectra.spectral import SpectralOptions, analyze_matrix, analyze_spectrum
+from tensor_spectra.spectral import SpectralOptions, analyze_matrix, analyze_spectrum
 
 
 def matrix_with_spectrum(spectrum: list[float], rows: int, cols: int) -> torch.Tensor:

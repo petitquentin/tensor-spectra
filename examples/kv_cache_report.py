@@ -9,9 +9,9 @@ from typing import Any
 import torch
 from huggingface_hub import HfApi
 
-from tensorspectra.config import ModelConfig, TargetsConfig, TensorSpectraConfig
-from tensorspectra.extraction import TargetBundle, capture_targets
-from tensorspectra.models import describe, load_model_and_tokenizer
+from tensor_spectra.config import ModelConfig, TargetsConfig, TensorSpectraConfig
+from tensor_spectra.extraction import TargetBundle, capture_targets
+from tensor_spectra.models import describe, load_model_and_tokenizer
 
 
 def parse_args(default_model: str, default_prompt: str) -> argparse.Namespace:

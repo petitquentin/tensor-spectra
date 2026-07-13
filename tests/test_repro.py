@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 import torch
 
-from tensorspectra.repro import collect_environment, config_hash, set_global_seed
+from tensor_spectra.repro import collect_environment, config_hash, set_global_seed
 
 
 def _random_values() -> tuple[float, np.ndarray, torch.Tensor]:

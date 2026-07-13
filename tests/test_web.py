@@ -7,10 +7,10 @@ from typing import Any
 
 import pytest
 
-from tensorspectra.cli import runner
-from tensorspectra.logging import ResultValidationError, validate_document
-from tensorspectra.viz.data import ResultRun
-from tensorspectra.web import (
+from tensor_spectra.cli import runner
+from tensor_spectra.logging import ResultValidationError, validate_document
+from tensor_spectra.viz.data import ResultRun
+from tensor_spectra.web import (
     VIEW_NAMES,
     build_figure,
     control_options,
@@ -19,7 +19,7 @@ from tensorspectra.web import (
     run_from_store,
     run_to_store,
 )
-from tensorspectra.web.data import target_selector_style
+from tensor_spectra.web.data import target_selector_style
 
 
 def _unit(layer: int, *, spectra: bool) -> dict[str, Any]:

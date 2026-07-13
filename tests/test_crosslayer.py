@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import torch
 
-from tensorspectra.analysis import (
+from tensor_spectra.analysis import (
     CrossLayerError,
     adjusted_rand_index,
     analyze_cross_layer,
@@ -17,8 +17,8 @@ from tensorspectra.analysis import (
     run,
     similarity_matrix,
 )
-from tensorspectra.config import load_config
-from tensorspectra.extraction import MatrixRecord, TargetBundle
+from tensor_spectra.config import load_config
+from tensor_spectra.extraction import MatrixRecord, TargetBundle
 
 CONFIG_PATH = Path(__file__).parent / "configs" / "tiny.yaml"
 

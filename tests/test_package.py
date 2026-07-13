@@ -1,4 +1,4 @@
 def test_import() -> None:
-    import tensorspectra
+    import tensor_spectra
 
-    assert tensorspectra.__version__
+    assert tensor_spectra.__version__

@@ -5,10 +5,10 @@ import numpy as np
 import pytest
 import torch
 
-from tensorspectra.analysis import estimate_result_bytes, principal_angles, run
-from tensorspectra.config import load_config
-from tensorspectra.extraction import MatrixRecord, TargetBundle, capture_targets
-from tensorspectra.models import describe, load_model_and_tokenizer
+from tensor_spectra.analysis import estimate_result_bytes, principal_angles, run
+from tensor_spectra.config import load_config
+from tensor_spectra.extraction import MatrixRecord, TargetBundle, capture_targets
+from tensor_spectra.models import describe, load_model_and_tokenizer
 
 CONFIG_PATH = Path(__file__).parent / "configs" / "tiny.yaml"
 

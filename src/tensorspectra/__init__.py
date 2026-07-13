@@ -1,12 +1,14 @@
-"""TensorSpectra: reproducible spectral analysis for Transformer tensors."""
+"""Backward-compatible import alias for :mod:`tensor_spectra`."""
 
-from importlib.metadata import PackageNotFoundError, version
+from importlib import import_module
 
-try:
-    __version__ = version("tensorspectra")
-except PackageNotFoundError:  # pragma: no cover - only used from an unpackaged source tree
-    __version__ = "0.1.0"
+_module = import_module("tensor_spectra")
 
-from tensorspectra.repro import collect_environment, config_hash, set_global_seed
+__all__ = getattr(_module, "__all__", [])
+__doc__ = _module.__doc__
+__path__ = _module.__path__
 
-__all__ = ["__version__", "collect_environment", "config_hash", "set_global_seed"]
+for _name in __all__:
+    globals()[_name] = getattr(_module, _name)
+
+__version__ = _module.__version__

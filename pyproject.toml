@@ -3,7 +3,7 @@ requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
-name = "tensorspectra"
+name = "tensor-spectra"
 version = "0.1.0"
 description = "Reproducible spectral analysis of tensors from Transformer models"
 readme = "README.md"
@@ -30,7 +30,7 @@ dev = [
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/tensorspectra"]
+packages = ["src/tensor_spectra", "src/tensorspectra"]
 
 [tool.pytest.ini_options]
 addopts = "--strict-markers --strict-config -m 'not slow'"
