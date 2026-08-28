@@ -192,6 +192,22 @@ def test_verbosity_controls_spectra_vectors_and_matrices() -> None:
     assert "matrix" in full
 
 
+def test_optional_axis_value_statistics_flow_through_orchestration() -> None:
+    config = load_config(CONFIG_PATH)
+    config.analysis.per_row_value_stats = True
+    config.analysis.per_col_value_stats = True
+    matrices = bundle(
+        "synthetic",
+        [record("synthetic", 0, 0, torch.tensor([[1.0, -1.0], [0.0, 2.0]]))],
+    )
+
+    unit = first_unit(run([matrices], config), "synthetic")
+
+    assert unit["row_value_stats"]["positive_count"].tolist() == [1, 1]
+    assert unit["row_value_stats"]["negative_count"].tolist() == [1, 0]
+    assert unit["col_value_stats"]["zero_count"].tolist() == [1, 0]
+
+
 def test_layer_and_model_granularity_collapse_unit_detail() -> None:
     config = load_config(CONFIG_PATH)
     matrices = bundle(

@@ -17,6 +17,8 @@ class SpectralOptions:
     top_k_vectors: int = 16
     per_row_norms: bool = True
     per_col_norms: bool = True
+    per_row_value_stats: bool = False
+    per_col_value_stats: bool = False
 
     def __post_init__(self) -> None:
         if not self.numerical_rank_tol_rel or any(
@@ -46,6 +48,8 @@ class SpectralOptions:
             top_k_vectors=config.top_k_vectors,
             per_row_norms=config.per_row_norms,
             per_col_norms=config.per_col_norms,
+            per_row_value_stats=config.per_row_value_stats,
+            per_col_value_stats=config.per_col_value_stats,
         )
 
 

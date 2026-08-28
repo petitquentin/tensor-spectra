@@ -134,6 +134,22 @@ def _column_statistics(matrix: torch.Tensor) -> dict[str, list[float]]:
     }
 
 
+def _axis_value_statistics(matrix: torch.Tensor, dim: int) -> dict[str, torch.Tensor]:
+    return {
+        "min": matrix.min(dim=dim).values.detach().cpu(),
+        "max": matrix.max(dim=dim).values.detach().cpu(),
+        "positive_count": (matrix > 0).sum(dim=dim).detach().cpu(),
+        "negative_count": (matrix < 0).sum(dim=dim).detach().cpu(),
+        "zero_count": (matrix == 0).sum(dim=dim).detach().cpu(),
+        "mean": matrix.mean(dim=dim).detach().cpu(),
+        "median": matrix.median(dim=dim).values.detach().cpu(),
+        "variance": matrix.var(dim=dim, unbiased=False).detach().cpu(),
+        "std": matrix.std(dim=dim, unbiased=False).detach().cpu(),
+        "q25": torch.quantile(matrix, 0.25, dim=dim).detach().cpu(),
+        "q75": torch.quantile(matrix, 0.75, dim=dim).detach().cpu(),
+    }
+
+
 def _spectrum_metrics(
     singular_values: torch.Tensor,
     shape: tuple[int, int],
@@ -214,6 +230,8 @@ def _invalid_result(shape: tuple[int, int], issue: str) -> dict[str, Any]:
         "row_norm_stats": None,
         "col_norm_stats": None,
         "column_stats": None,
+        "row_value_stats": None,
+        "col_value_stats": None,
         "coherence": None,
         "singular_vectors": None,
     }
@@ -256,6 +274,13 @@ def analyze_matrix(
     else:
         result["col_norm_stats"] = None
         result["column_stats"] = None
+
+    result["row_value_stats"] = (
+        _axis_value_statistics(tensor, dim=1) if resolved.per_row_value_stats else None
+    )
+    result["col_value_stats"] = (
+        _axis_value_statistics(tensor, dim=0) if resolved.per_col_value_stats else None
+    )
 
     if left is not None and right_h is not None:
         algebraic_rank = result["rank"]["algebraic"]
@@ -307,6 +332,8 @@ def analyze_spectrum(
             "row_norm_stats": None,
             "col_norm_stats": None,
             "column_stats": None,
+            "row_value_stats": None,
+            "col_value_stats": None,
             "coherence": None,
             "singular_vectors": None,
         }

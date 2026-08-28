@@ -183,6 +183,20 @@ uv run python examples/smollm2_135m_kv.py
 Every preset accepts the same options, including `--prompt`, `--max-length`, `--dtype`,
 `--device-map`, `--revision`, and `--expand-gqa`.
 
+Maximum-information Qwen2.5 Instruct examples are available as shell wrappers around the
+end-to-end spectra runner:
+
+```bash
+bash examples/run_qwen25_3b_instruct_max_analysis.sh
+bash examples/run_qwen25_7b_instruct_max_analysis.sh
+```
+
+They select KV cache, queries, hidden states, MLP activations, attention probabilities, static
+weights, singular vectors, row/column value-statistic vectors, cross-layer analysis, and
+approximation curves. These presets are intentionally heavy; use environment variables such as
+`SEQUENCE_LENGTHS`, `N_SAMPLES`, `OUTPUT_VERBOSITY`, `TARGETS`, `NO_FIGURES=1`, or `DRY_RUN=1` to
+scale them to available hardware.
+
 ## Benchmark data
 
 Step 4 provides deterministic benchmark adapters that emit normalized `BenchmarkSample` records
@@ -248,6 +262,13 @@ threshold. Optional singular vectors enable cross-unit principal angles. Output 
 whether unit, layer, or only model summaries are retained; `summary`, `spectra`, and `full`
 verbosity respectively retain no spectra, singular values, or singular values plus vectors and raw
 matrices.
+
+Set `analysis.per_row_value_stats` or `analysis.per_col_value_stats` to retain optional per-row or
+per-column vectors for value minima, maxima, sign counts, mean, median, variance, standard
+deviation, and quartiles.
+
+See [Model Analysis Output](docs/model-analysis-output.md) for the complete list of fields and
+metrics currently calculated during analysis.
 
 ## Cross-layer similarity and clustering
 

@@ -153,6 +153,59 @@ def test_structural_statistics_and_optional_coherence() -> None:
     assert result["singular_vectors"]["right"].shape == (4, 1)
 
 
+def test_optional_row_and_column_value_statistics_are_vectorized() -> None:
+    matrix = torch.tensor(
+        [
+            [1.0, -2.0, 0.0],
+            [4.0, 5.0, -6.0],
+            [-1.0, 2.0, 3.0],
+        ]
+    )
+
+    disabled = analyze_matrix(matrix)
+    assert disabled["row_value_stats"] is None
+    assert disabled["col_value_stats"] is None
+
+    result = analyze_matrix(
+        matrix,
+        SpectralOptions(per_row_value_stats=True, per_col_value_stats=True),
+    )
+    row_stats = result["row_value_stats"]
+    col_stats = result["col_value_stats"]
+
+    assert set(row_stats) == {
+        "min",
+        "max",
+        "positive_count",
+        "negative_count",
+        "zero_count",
+        "mean",
+        "median",
+        "variance",
+        "std",
+        "q25",
+        "q75",
+    }
+    torch.testing.assert_close(row_stats["min"], torch.tensor([-2.0, -6.0, -1.0]))
+    torch.testing.assert_close(row_stats["max"], torch.tensor([1.0, 5.0, 3.0]))
+    torch.testing.assert_close(row_stats["positive_count"], torch.tensor([1, 2, 2]))
+    torch.testing.assert_close(row_stats["negative_count"], torch.tensor([1, 1, 1]))
+    torch.testing.assert_close(row_stats["zero_count"], torch.tensor([1, 0, 0]))
+    torch.testing.assert_close(row_stats["mean"], matrix.mean(dim=1))
+    torch.testing.assert_close(row_stats["median"], matrix.median(dim=1).values)
+    torch.testing.assert_close(row_stats["variance"], matrix.var(dim=1, unbiased=False))
+    torch.testing.assert_close(row_stats["std"], matrix.std(dim=1, unbiased=False))
+    torch.testing.assert_close(row_stats["q25"], torch.quantile(matrix, 0.25, dim=1))
+    torch.testing.assert_close(row_stats["q75"], torch.quantile(matrix, 0.75, dim=1))
+
+    torch.testing.assert_close(col_stats["min"], torch.tensor([-1.0, -2.0, -6.0]))
+    torch.testing.assert_close(col_stats["max"], torch.tensor([4.0, 5.0, 3.0]))
+    torch.testing.assert_close(col_stats["positive_count"], torch.tensor([2, 2, 1]))
+    torch.testing.assert_close(col_stats["negative_count"], torch.tensor([1, 1, 1]))
+    torch.testing.assert_close(col_stats["zero_count"], torch.tensor([0, 0, 1]))
+    torch.testing.assert_close(col_stats["mean"], matrix.mean(dim=0))
+
+
 def test_full_svd_vectors_are_economy_sized_and_top_k_gated() -> None:
     matrix = torch.randn((40, 6), generator=torch.Generator().manual_seed(9))
     result = analyze_matrix(

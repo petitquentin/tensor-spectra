@@ -157,6 +157,8 @@ class AnalysisConfig(ConfigModel):
     decay_fit: DecayFitConfig = Field(default_factory=DecayFitConfig)
     per_row_norms: bool = True
     per_col_norms: bool = True
+    per_row_value_stats: bool = False
+    per_col_value_stats: bool = False
     cross_unit_principal_angles: bool = True
     cross_layer_summary: bool = True
 
