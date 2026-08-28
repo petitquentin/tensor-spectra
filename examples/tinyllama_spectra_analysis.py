@@ -84,7 +84,7 @@ def build_config(args: argparse.Namespace, revision: str) -> TensorSpectraConfig
             "run_name": args.run_name,
             "output": {
                 "dir": str(args.output_dir),
-                "verbosity": "spectra",
+                "verbosity": args.output_verbosity,
                 "save_sidecar_npz": True,
                 "float_precision": 6,
             },
@@ -105,7 +105,7 @@ def build_config(args: argparse.Namespace, revision: str) -> TensorSpectraConfig
                 },
                 "queries": {"rope": "post"},
                 "hidden_states": {"include_embeddings": args.include_embeddings},
-                "mlp_activations": {"point": "post_activation"},
+                "mlp_activations": {"point": args.mlp_point},
                 "attention_probs": {
                     "max_sequence_length": max(sequence_lengths),
                     "svd": "randomized",
@@ -123,14 +123,16 @@ def build_config(args: argparse.Namespace, revision: str) -> TensorSpectraConfig
             },
             "analysis": {
                 "granularity": args.granularity,
-                "compute_singular_vectors": False,
-                "top_k_vectors": 16,
+                "compute_singular_vectors": args.compute_singular_vectors,
+                "top_k_vectors": args.top_k_vectors,
                 "numerical_rank_tol_rel": [1.0e-1, 1.0e-2, 1.0e-3],
                 "energy_thresholds": [0.90, 0.95, 0.99],
                 "decay_fit": {"type": "power_law", "index_range": [1, None]},
                 "per_row_norms": True,
                 "per_col_norms": True,
-                "cross_unit_principal_angles": False,
+                "per_row_value_stats": args.per_row_value_stats,
+                "per_col_value_stats": args.per_col_value_stats,
+                "cross_unit_principal_angles": args.cross_unit_principal_angles,
                 "cross_layer_summary": True,
             },
             "cross_layer": {
@@ -165,8 +167,11 @@ def build_config(args: argparse.Namespace, revision: str) -> TensorSpectraConfig
                     "group_size": 128,
                     "clip_percentile": None,
                 },
-                "combined": {"enabled": False, "budgets_bits_per_value": [2.0, 4.0]},
-                "attention_aware": {"enabled": False},
+                "combined": {
+                    "enabled": args.combined_approximation,
+                    "budgets_bits_per_value": [1.0, 2.0, 4.0],
+                },
+                "attention_aware": {"enabled": args.attention_aware},
             },
             "figures": {
                 "format": "png",
@@ -253,14 +258,32 @@ def parser() -> argparse.ArgumentParser:
         default="per_unit",
         help="Use per_unit for head-level figures; coarser modes reduce output size.",
     )
+    parser.add_argument(
+        "--output-verbosity",
+        choices=("summary", "spectra", "full"),
+        default="spectra",
+        help="Use full to retain raw matrices and singular vectors in the NPZ sidecar.",
+    )
+    parser.add_argument(
+        "--mlp-point",
+        choices=("pre_activation", "post_activation", "down_proj_in"),
+        default="post_activation",
+    )
     parser.add_argument("--attention-top-k", type=int, default=32)
+    parser.add_argument("--top-k-vectors", type=int, default=16)
     parser.add_argument("--dpi", type=int, default=200)
     parser.add_argument("--expand-gqa", action="store_true")
+    parser.add_argument("--compute-singular-vectors", action="store_true")
+    parser.add_argument("--cross-unit-principal-angles", action="store_true")
+    parser.add_argument("--per-row-value-stats", action="store_true")
+    parser.add_argument("--per-col-value-stats", action="store_true")
     parser.add_argument("--no-embeddings", dest="include_embeddings", action="store_false")
     parser.set_defaults(include_embeddings=True)
     parser.add_argument("--no-cross-layer", dest="cross_layer", action="store_false")
     parser.set_defaults(cross_layer=True)
     parser.add_argument("--approximation", action="store_true")
+    parser.add_argument("--combined-approximation", action="store_true")
+    parser.add_argument("--attention-aware", action="store_true")
     parser.add_argument("--dry-run", action="store_true", help="Load/inspect only; do not analyze.")
     parser.add_argument("--skip-existing", action="store_true")
     parser.add_argument("--no-figures", action="store_true")
@@ -273,6 +296,10 @@ def main() -> int:
         raise SystemExit("--n-samples must be positive")
     if args.attention_top_k <= 0:
         raise SystemExit("--attention-top-k must be positive")
+    if args.top_k_vectors <= 0:
+        raise SystemExit("--top-k-vectors must be positive")
+    if args.cross_unit_principal_angles and not args.compute_singular_vectors:
+        raise SystemExit("--cross-unit-principal-angles requires --compute-singular-vectors")
 
     revision = resolve_revision(args.model, args.revision)
     config = build_config(args, revision)
