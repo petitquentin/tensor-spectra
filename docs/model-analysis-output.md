@@ -1,0 +1,375 @@
+# Model Analysis Output
+
+This document lists the information currently calculated during a TensorSpectra
+model analysis run. The runtime output is a schema-versioned `result.json`
+document, with optional large arrays stored in a neighboring `result.npz`
+sidecar when `output.save_sidecar_npz` is enabled.
+
+## Result Document
+
+Top-level result files use `schema_version: "2.0.0"` and contain these sections:
+
+- `run`: reproducibility metadata for the full run.
+- `model_level.targets`: analysis results for static model targets such as
+  `weights.*`.
+- `samples`: per-sample analysis results for activation targets such as
+  `kv_cache.*`, `queries.Q`, `hidden_states`, `mlp_activations`, and
+  `attention_probs`.
+- `aggregates`: run-level summaries and, for single-sample writes, cross-target
+  comparisons.
+- `failures`: non-fatal extraction or analysis failures recorded during the run.
+
+## Run Metadata
+
+The `run` section records:
+
+- `run_name`: configured run name.
+- `config_hash`: stable SHA-256 hash of the resolved configuration.
+- `config`: full resolved configuration serialized to JSON-compatible values.
+- `targets_selected`: selected target names from the configuration.
+- `model_metadata`: model identity and architecture information supplied by the
+  runner.
+- `environment`: Python, PyTorch, Transformers, NumPy, CUDA, GPU, operating
+  system, and Git revision metadata.
+- `timestamps.written_at`: UTC write timestamp.
+
+The CLI runner currently adds these model metadata fields:
+
+- `hf_id`: Hugging Face model ID.
+- `revision`: pinned model revision.
+- `dtype`: configured model runtime dtype.
+- `attn_implementation`: configured attention implementation.
+- `effective_attn_implementation`: `eager` when attention probabilities force
+  eager attention.
+- Architecture fields from model introspection: `n_layers`, `n_heads`,
+  `n_kv_heads`, `d_head`, `d_ff`, `hidden_size`, `rope`, and `gqa_factor`.
+
+## Sample Metadata
+
+Each entry in `samples` records:
+
+- `sample_id`: stable run-local sample index.
+- `task`: benchmark task name.
+- `sequence_length`: requested target sequence length.
+- `token_length_actual`: actual token count analyzed.
+- `source_index`: source dataset/sample index, or `null` when unavailable.
+- `metadata`: benchmark-specific sample metadata.
+- `targets`: analyzed activation targets for that sample.
+
+Static targets are stored once under `model_level.targets` and do not create
+sample entries by themselves.
+
+## Target Result
+
+Every target result contains:
+
+- `static`: whether the target comes from checkpoint weights rather than a model
+  forward.
+- `axes`: row and column axis semantics for the target.
+- `meta`: extraction metadata.
+- `granularity`: retained analysis granularity: `per_unit`, `per_layer`, or
+  `per_model`.
+- `model_summary`: aggregate statistics across all matrices in the target.
+- `cross_layer_trends`: selected depth trends when enabled.
+- `cross_unit_principal_angles`: same-layer unit-to-unit subspace comparisons
+  when enabled and singular vectors are available.
+- `inter_layer_similarity`: cross-layer similarity, distance, and clustering
+  output when cross-layer analysis is enabled.
+- `approximation`: reconstruction approximation curves when approximation
+  analysis is enabled.
+- `layers`: per-layer output when `analysis.granularity` is `per_unit` or
+  `per_layer`.
+
+The `meta` block records:
+
+- `n_layers`: number of layers represented in the target.
+- `n_units`: number of units per layer.
+- `R`: matrix row count for activation targets.
+- `C`: matrix column count for activation targets.
+- `runtime_dtype`: dtype before conversion to the analysis dtype.
+- `kernel_forced`: whether extraction forced a different attention kernel.
+
+## Per-Matrix Spectral Metrics
+
+For each matrix retained at `per_unit` granularity, TensorSpectra calculates:
+
+- `unit`: unit/head index, or `null` for targets with one matrix per layer.
+- `axes`: row and column semantics for the matrix.
+- `flags.rope_applied`: whether RoPE has been applied when known.
+- `flags.hook_point`: extraction hook point when relevant.
+- `shape`: matrix shape as `[rows, columns]`.
+- `analysis_dtype`: currently always `float32`.
+- `valid`: whether numerical analysis succeeded for this matrix.
+- `issues`: issue flags such as `zero_matrix`, `non_finite_input`, or
+  `invalid_spectrum`.
+- `spectrum`: `full`, `truncated@k`, or `unavailable`.
+- `singular_values`: singular values unless hidden by summary verbosity or moved
+  to an NPZ sidecar.
+- `norms.frobenius`: Frobenius norm.
+- `norms.spectral`: largest singular value.
+- `norms.nuclear`: sum of singular values.
+- `rank.algebraic`: rank after the fp32 tolerance cutoff.
+- `rank.stable`: stable rank, `||A||_F^2 / ||A||_2^2`.
+- `rank.effective_entropy`: entropy effective rank over singular values.
+- `rank.effective_entropy_squared`: entropy effective rank over squared singular
+  values.
+- `rank.numerical`: numerical rank for each configured relative tolerance.
+- `energy_rank`: minimum rank needed to retain each configured energy threshold.
+- `condition_number`: spectral condition number, or lower bound for truncated
+  spectra.
+- `decay`: fitted singular-value decay model.
+- `row_norm_stats`: row norm summary when `analysis.per_row_norms` is enabled.
+- `col_norm_stats`: column norm summary and outlier count when
+  `analysis.per_col_norms` is enabled.
+- `column_stats`: per-column dynamic range and excess kurtosis when
+  `analysis.per_col_norms` is enabled.
+- `row_value_stats`: per-row value-statistic vectors when
+  `analysis.per_row_value_stats` is enabled.
+- `col_value_stats`: per-column value-statistic vectors when
+  `analysis.per_col_value_stats` is enabled.
+- `coherence`: top-left-singular-vector coherence when singular vectors are
+  computed.
+- `singular_vectors`: retained left and right singular vectors when enabled and
+  output verbosity is `full`.
+- `matrix`: raw matrix only when output verbosity is `full`.
+
+The `decay` block records:
+
+- `type`: `power_law` or `exponential`.
+- `alpha`: fitted power-law coefficient, when `type` is `power_law`.
+- `beta`: fitted exponential coefficient, when `type` is `exponential`.
+- `r2`: coefficient of determination for the log-linear fit.
+- `index_range`: configured singular-value index range.
+- `n_points`: number of singular values used by the fit.
+
+The norm summaries contain `max`, `mean`, `p50`, and `p99`. Column norm summaries
+also contain `outlier_count` and `outlier_threshold`.
+
+The optional `row_value_stats` and `col_value_stats` blocks contain one vector per
+statistic, aligned with the row or column index of the analyzed matrix:
+
+- `min`: minimum value.
+- `max`: maximum value.
+- `positive_count`: number of values greater than zero.
+- `negative_count`: number of values less than zero.
+- `zero_count`: number of values exactly equal to zero.
+- `mean`: arithmetic mean.
+- `median`: median value.
+- `variance`: population variance.
+- `std`: population standard deviation.
+- `q25`: first quartile.
+- `q75`: third quartile.
+
+For truncated spectra, `metric_status` marks metrics as exact, partial lower
+bounds, lower bounds, partial top-k normalizations, or partial top-k fits.
+
+## Layer And Model Summaries
+
+TensorSpectra aggregates every scalar metric path with:
+
+- `mean`: mean over finite values.
+- `p99`: 99th percentile over finite values.
+- `count`: number of finite values.
+- `non_finite_count`: number of non-finite values omitted from finite aggregates.
+
+These summaries appear in:
+
+- `layers[].layer_summary`: aggregate over units in one layer.
+- `model_summary`: aggregate over all matrices in the target.
+
+When `analysis.cross_layer_summary` is enabled, `cross_layer_trends` contains:
+
+- `stable_rank`: per-layer trend for `rank.stable`.
+- `effective_entropy`: per-layer trend for `rank.effective_entropy`.
+- `energy_rank`: per-layer trend for each configured energy threshold.
+
+## Cross-Unit Principal Angles
+
+`cross_unit_principal_angles` is enabled only when
+`analysis.cross_unit_principal_angles` and
+`analysis.compute_singular_vectors` are both enabled. It records:
+
+- `enabled`: whether the calculation ran.
+- `reason`: explanation when disabled.
+- `top_k`: configured number of singular vectors.
+- `by_layer`: per-layer pairwise comparisons.
+
+Each layer entry records:
+
+- `layer`: layer index.
+- `mean`: mean pair angle for the layer.
+- `pair_count`: number of compared unit pairs.
+- `pairs`: retained only at `per_unit` granularity.
+
+Each pair records `unit_a`, `unit_b`, `angles`, and `mean`.
+
+## Inter-Layer Similarity
+
+`inter_layer_similarity` is controlled by the `cross_layer` configuration. When
+enabled, it records:
+
+- `enabled`: whether cross-layer analysis ran.
+- `granularity`: `layer` or `per_unit`.
+- `measures`: one result per configured measure.
+- `clustering`: clustering over a selected similarity measure.
+- `measure`, `layers`, `matrix`, and `adjacent_curve`: convenience copy of the
+  first successful measure.
+
+Supported measures are:
+
+- `cka`: centered linear CKA over a shared token/sample axis. This is disabled
+  for static weight targets.
+- `principal_angles`: subspace comparison with angles, mean angle, chordal
+  distance, normalized chordal distance, effective `top_k`, and subspace side.
+- `spectral_divergence`: normalized singular-spectrum comparison with cosine
+  similarity, Jensen-Shannon divergence, and normalized Jensen-Shannon distance.
+- `procrustes`: relative Frobenius distance after optimal orthogonal alignment
+  for shape-matched matrices.
+- `raw`: relative Frobenius distance for shape-matched matrices.
+
+Each successful measure records:
+
+- `measure`: measure name.
+- `layers`: layer indices.
+- `matrix`: symmetric similarity matrix.
+- `distance_matrix`: symmetric distance matrix.
+- `adjacent_curve`: similarity between adjacent layers.
+- `pair_details`: measure-specific pair details when available.
+
+When `cross_layer.granularity` is `per_unit`, unit matching uses either
+`hungarian` or `identity` matching and pair details include matched unit pairs.
+
+Clustering records:
+
+- `enabled`: whether clustering ran.
+- `measure`: source similarity measure.
+- `method`: `agglomerative`, `spectral`, or `none`.
+- `n_clusters`: selected cluster count.
+- `labels`: cluster label for each layer.
+- `linkage`: agglomerative linkage rows when applicable.
+- `silhouette`: silhouette score.
+
+Cross-target cluster agreement is calculated for targets with identical layer
+sets. Single-sample writes store it under
+`aggregates.cross_target.cluster_label_agreement`; CLI multi-sample writes store
+the per-sample values in `aggregates.analysis_summaries[].cross_target`. Each
+target pair records `adjusted_rand_index` and `layers`.
+
+## Approximation Analysis
+
+`approximation` is controlled by the `approximation` configuration. When disabled
+or filtered out, the block records `enabled: false` and a `reason`.
+
+When enabled, target-level approximation output contains:
+
+- `enabled`: `true`.
+- `low_rank`: aggregate low-rank reconstruction curves.
+- `quantization`: aggregate quantization curves.
+- `combined`: aggregate low-rank factor quantization/Pareto curves.
+- `attention_aware`: attention-aware functional error block for `kv_cache.K` and
+  `kv_cache.V` when Q/K/V requirements are satisfied.
+- `records`: per-matrix approximation records.
+
+Target-level low-rank output records:
+
+- `ranks`: resolved integer ranks.
+- `whitened`: whether weighted reconstruction was used.
+- `k_0.95_mean`: target-level mean of `k_0.95`.
+- `frobenius_error`: relative Frobenius reconstruction error curve when enabled.
+- `spectral_error`: relative spectral reconstruction error curve when enabled.
+- `energy_retained`: retained energy curve.
+
+Per-record low-rank output also records `k_0.95` and, when enabled,
+`per_row_error`.
+
+Target-level quantization output records:
+
+- `bits`: tested bit widths.
+- `scheme`: `affine` or `symmetric`.
+- `granularity`: `per_tensor`, `per_row`, `per_col`, or `per_group`.
+- `frobenius_error`: relative Frobenius quantization error curve.
+- `mse`: mean squared error curve.
+- `sqnr_db`: signal-to-quantization-noise ratio in dB.
+
+Per-record quantization output also records `group_size`, `clip_percentile`, and
+`scale_count`.
+
+Target-level combined approximation output records:
+
+- `enabled: false` when combined approximation is disabled.
+- `budgets_bits_per_value`: configured memory budgets.
+- `best_error`: mean best relative Frobenius error under each budget.
+- `chosen_rank`: selected rank under each budget, copied from the first record.
+- `chosen_bits`: selected bit width under each budget, copied from the first
+  record.
+
+Per-record combined approximation output records:
+
+- `dense_baseline_bits`: 32-bit dense baseline memory.
+- `surface`: complete rank-by-bit search surface.
+- `pareto`: non-dominated points sorted by memory.
+- `budgets_bits_per_value`: configured memory budgets.
+- `best_error`: best relative Frobenius error under each budget.
+- `chosen_rank`: rank selected under each budget.
+- `chosen_bits`: bit width selected under each budget.
+- `budget_selection`: full selected point details for each budget.
+
+Each combined surface point records `rank`, `bits`, `frobenius_error`,
+`factor_bits`, `scale_zero_point_bits`, `total_bits`, `total_bytes`, and
+`bits_per_value`.
+
+Each per-matrix approximation record contains `layer`, `unit`, `axes`,
+`low_rank`, `quantization`, and `combined`.
+
+## Attention-Aware Approximation
+
+Attention-aware approximation is attached to `kv_cache.K` and `kv_cache.V`
+approximation blocks when `approximation.attention_aware.enabled` is true and
+the run includes `queries.Q` plus `kv_cache.K`. Including `kv_cache.V` adds
+attention-output error metrics.
+
+The block records:
+
+- `enabled`: whether the calculation ran.
+- `reason`: explanation when disabled.
+- `has_values`: whether value-cache matrices were available.
+- `low_rank.ranks`: resolved low-rank curve ranks.
+- `low_rank.logit_error`: mean relative attention-logit error curve.
+- `low_rank.attention_output_error`: mean relative causal attention-output error
+  curve, or `null` values when `kv_cache.V` is absent.
+- `quantization.bits`: tested quantization bit widths.
+- `quantization.logit_error`: mean relative attention-logit error curve.
+- `quantization.attention_output_error`: mean relative causal attention-output
+  error curve, or `null` values when `kv_cache.V` is absent.
+- `records`: per-layer and per-query-head functional approximation records.
+
+Each attention-aware record contains `layer`, `query_unit`, `kv_unit`,
+`low_rank`, and `quantization`.
+
+## Failures
+
+Failures are collected without necessarily aborting the whole run. Each failure
+entry records:
+
+- `sample_id`: sample index, or `null` for model-level failures.
+- `target`: target name, or `null` when not target-specific.
+- `stage`: failing stage, such as `extraction` or `analysis`.
+- `error`: error message.
+
+Run-level aggregate failure counts are available in
+`aggregates.run_summary.failure_count`, `failed_sample_count`, and related
+summary fields.
+
+## Output Verbosity And Sidecars
+
+`output.verbosity` controls retained detail:
+
+- `summary`: removes singular values and singular vectors from per-unit output.
+- `spectra`: keeps singular values but removes singular vectors and raw matrices.
+- `full`: keeps singular values, singular vectors, and raw matrices.
+
+When `output.save_sidecar_npz` is enabled, large arrays such as singular values,
+singular vectors, raw matrices, and optional row/column value-statistic vectors
+are moved from JSON into `result.npz`. The JSON stores `*_ref` references that
+can be loaded with
+`tensor_spectra.logging.resolve_array`.
