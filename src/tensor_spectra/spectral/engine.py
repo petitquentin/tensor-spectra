@@ -28,7 +28,7 @@ def _matrix_tensor(matrix: torch.Tensor | np.ndarray | Sequence[Sequence[float]]
         raise SpectralInputError("matrix must be non-empty and two-dimensional")
     if tensor.is_complex():
         raise SpectralInputError("complex matrices are not supported")
-    return tensor.detach().to(dtype=torch.float32)
+    return tensor.detach().to(dtype=torch.float32, device="cpu")
 
 
 def _rank_tolerance(singular_values: torch.Tensor, shape: tuple[int, int]) -> float:
