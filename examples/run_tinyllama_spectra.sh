@@ -21,9 +21,9 @@ FIGURE_DIR="${FIGURE_DIR:-figures/tinyllama-spectra-e2e}"
 # harmless outside the sandbox and can be overridden by setting UV_CACHE_DIR.
 export UV_CACHE_DIR="${UV_CACHE_DIR:-/tmp/uv-cache}"
 
-# Two short lengths are enough to exercise depth and length-trend plots without
-# making the example painfully slow. Increase them after the pipeline works.
-SEQUENCE_LENGTHS="${SEQUENCE_LENGTHS:-64,128}"
+# Each distinct length list is written under a deterministic `-s...` suffix, so
+# separate explorations do not overwrite one another.
+SEQUENCE_LENGTHS="${SEQUENCE_LENGTHS:-32,64,128,256,512,1024,2048}"
 N_SAMPLES="${N_SAMPLES:-1}"
 
 # `auto` lets Transformers/Accelerate place the model on available hardware.
@@ -36,6 +36,7 @@ ATTN_IMPLEMENTATION="${ATTN_IMPLEMENTATION:-sdpa}"
 # hidden states. Add `mlp_activations` or `attention_probs` once the default run
 # is behaving well on your machine.
 TARGETS="${TARGETS:-kv_cache.K,kv_cache.V,queries.Q,hidden_states}"
+FIGURES="${FIGURES:-spectra,singular_values_depth,singular_value_ratio_depth,rank_depth,rank_length,heatmap,norms,inter_layer,target_comparison}"
 
 cmd=(
   uv run python examples/tinyllama_spectra_analysis.py
@@ -49,6 +50,7 @@ cmd=(
   --device-map "$DEVICE_MAP"
   --attn-implementation "$ATTN_IMPLEMENTATION"
   --targets "$TARGETS"
+  --figures "$FIGURES"
 )
 
 if [[ -n "${REVISION:-}" ]]; then
@@ -61,6 +63,26 @@ fi
 
 if [[ "${APPROXIMATION:-0}" == "1" ]]; then
   cmd+=(--approximation)
+fi
+
+if [[ "${AGGREGATE_EXISTING:-1}" == "1" ]]; then
+  cmd+=(--aggregate-existing)
+fi
+
+if [[ "${FLAT_OUTPUT:-0}" == "1" ]]; then
+  cmd+=(--flat-output)
+fi
+
+if [[ "${DRY_RUN:-0}" == "1" ]]; then
+  cmd+=(--dry-run)
+fi
+
+if [[ "${SKIP_EXISTING:-0}" == "1" ]]; then
+  cmd+=(--skip-existing)
+fi
+
+if [[ "${NO_FIGURES:-0}" == "1" ]]; then
+  cmd+=(--no-figures)
 fi
 
 "${cmd[@]}"

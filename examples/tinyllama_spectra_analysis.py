@@ -6,20 +6,23 @@ This example is intentionally more complete than the short KV-cache examples:
 2. Build a typed TensorSpectra configuration in Python.
 3. Run synthetic benchmark extraction over TinyLlama.
 4. Compute spectral summaries for the selected tensor targets.
-5. Write the schema-valid result JSON/NPZ files.
-6. Render a small catalogue of static PNG figures.
+5. Write the schema-valid result JSON/NPZ files to a sequence-length-scoped directory.
+6. Render the complete applicable static PNG catalogue and optional cross-run comparison.
 
 Run from the repository root, for example:
 
     uv run python examples/tinyllama_spectra_analysis.py --sequence-lengths 64,128
 
 The first run resolves the current `main` branch to a commit SHA. For a fully
-reproducible rerun, pass the printed SHA back with `--revision`.
+reproducible rerun, pass the printed SHA back with `--revision`. Different
+sequence-length lists receive different output suffixes and cannot overwrite
+one another unless `--flat-output` is explicitly requested.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -33,7 +36,10 @@ from tensor_spectra.viz import ViewFilters, load_results, render_figures
 
 DEFAULT_MODEL = "TinyLlama/TinyLlama-1.1B-Chat-v1.0"
 DEFAULT_TARGETS = "kv_cache.K,kv_cache.V,queries.Q,hidden_states"
-DEFAULT_FIGURES = "spectra,rank_depth,rank_length,heatmap,norms,inter_layer"
+DEFAULT_FIGURES = (
+    "spectra,singular_values_depth,singular_value_ratio_depth,rank_depth,rank_length,heatmap,norms,"
+    "inter_layer,target_comparison"
+)
 COMMIT_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 
 
@@ -47,7 +53,29 @@ def _positive_csv_ints(value: str) -> list[int]:
     lengths = [int(part) for part in _csv(value)]
     if not lengths or any(length <= 0 for length in lengths):
         raise argparse.ArgumentTypeError("sequence lengths must be positive integers")
+    if len(lengths) != len(set(lengths)):
+        raise argparse.ArgumentTypeError("sequence lengths must not contain duplicates")
     return lengths
+
+
+def sequence_length_tag(lengths: list[int]) -> str:
+    """Return a readable, collision-resistant tag for one sequence-length sweep."""
+    normalized = sorted(set(lengths))
+    if not normalized:
+        raise ValueError("at least one sequence length is required")
+    joined = "-".join(str(length) for length in normalized)
+    if len(normalized) <= 4:
+        return f"s{joined}"
+    digest = hashlib.sha256(",".join(map(str, normalized)).encode()).hexdigest()[:8]
+    return f"s{normalized[0]}-to-{normalized[-1]}-n{len(normalized)}-{digest}"
+
+
+def _with_tag(value: str, tag: str) -> str:
+    return value if value.endswith(f"-{tag}") else f"{value}-{tag}"
+
+
+def _tagged_directory(path: Path, tag: str) -> Path:
+    return path if path.name.endswith(f"-{tag}") else path.with_name(f"{path.name}-{tag}")
 
 
 def resolve_revision(model_id: str, revision: str | None) -> str:
@@ -75,13 +103,21 @@ def build_config(args: argparse.Namespace, revision: str) -> TensorSpectraConfig
     sequence_lengths = args.sequence_lengths
     targets = _csv(args.targets)
     figures = _csv(args.figures)
+    if args.approximation and "approximation" not in figures:
+        figures.append("approximation")
+    run_name = args.run_name
+    figure_dir = args.figure_dir
+    if not args.flat_output:
+        length_tag = sequence_length_tag(sequence_lengths)
+        run_name = _with_tag(run_name, length_tag)
+        figure_dir = _tagged_directory(figure_dir, length_tag)
 
     # Keep defaults modest enough for a laptop/GPU workstation while still
     # producing useful depth, length, spectrum, heatmap, and norm views.
     return TensorSpectraConfig.model_validate(
         {
             "seed": args.seed,
-            "run_name": args.run_name,
+            "run_name": run_name,
             "output": {
                 "dir": str(args.output_dir),
                 "verbosity": args.output_verbosity,
@@ -175,7 +211,7 @@ def build_config(args: argparse.Namespace, revision: str) -> TensorSpectraConfig
             },
             "figures": {
                 "format": "png",
-                "out_dir": str(args.figure_dir),
+                "out_dir": str(figure_dir),
                 "dpi": args.dpi,
                 "style": "tensor_spectra-default",
                 "fig_size": [8.0, 4.0],
@@ -202,6 +238,31 @@ def render_configured_figures(config: TensorSpectraConfig, result_path: Path) ->
         format=config.figures.format,
         only=config.figures.only,
         filters=filters,
+        dpi=config.figures.dpi,
+    )
+
+
+def related_result_paths(output_dir: Path, base_run_name: str, current: Path) -> list[Path]:
+    """Discover preserved length-scoped results belonging to the same example run."""
+    candidates = set(output_dir.glob(f"{base_run_name}-s*/result.json"))
+    candidates.add(current)
+    return sorted(path.resolve() for path in candidates if path.is_file())
+
+
+def render_aggregate_figures(
+    args: argparse.Namespace, config: TensorSpectraConfig, result_path: Path
+) -> list[Path]:
+    """Render comparison figures over all existing sequence-length runs in the family."""
+    paths = related_result_paths(args.output_dir, args.run_name, result_path)
+    if len(paths) < 2:
+        return []
+    destination = args.figure_dir.with_name(f"{args.figure_dir.name}-combined")
+    return render_figures(
+        load_results(paths),
+        destination,
+        format=config.figures.format,
+        only=config.figures.only,
+        filters=ViewFilters(targets=frozenset(config.targets.selected)),
         dpi=config.figures.dpi,
     )
 
@@ -287,6 +348,16 @@ def parser() -> argparse.ArgumentParser:
     parser.add_argument("--dry-run", action="store_true", help="Load/inspect only; do not analyze.")
     parser.add_argument("--skip-existing", action="store_true")
     parser.add_argument("--no-figures", action="store_true")
+    parser.add_argument(
+        "--flat-output",
+        action="store_true",
+        help="Do not append a sequence-length tag; this may overwrite another length run.",
+    )
+    parser.add_argument(
+        "--aggregate-existing",
+        action="store_true",
+        help="Also render a combined catalogue from all preserved length runs with this base name.",
+    )
     return parser
 
 
@@ -314,8 +385,11 @@ def main() -> int:
 
     outcome = run_pipeline(config, skip_existing=args.skip_existing)
     figure_paths: list[Path] = []
-    if not args.no_figures and not outcome.skipped:
+    aggregate_figure_paths: list[Path] = []
+    if not args.no_figures:
         figure_paths = render_configured_figures(config, outcome.output_path)
+        if args.aggregate_existing and not args.flat_output:
+            aggregate_figure_paths = render_aggregate_figures(args, config, outcome.output_path)
 
     summary: dict[str, Any] = {
         "result": str(outcome.output_path),
@@ -323,6 +397,7 @@ def main() -> int:
         "successful_samples": outcome.successful_sample_count,
         "target_failures": outcome.failure_count,
         "figures": [str(path) for path in figure_paths],
+        "aggregate_figures": [str(path) for path in aggregate_figure_paths],
     }
     print(json.dumps(summary, indent=2))
     return 0

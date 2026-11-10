@@ -20,7 +20,7 @@ from tensor_spectra.data import load_benchmark_samples
 from tensor_spectra.extraction import capture_targets, default_registry
 from tensor_spectra.logging import LoggedSample, result_path, write_many
 from tensor_spectra.models import describe, input_device, load_model_and_tokenizer
-from tensor_spectra.viz import ViewFilters, load_results, render_figures
+from tensor_spectra.viz import FIGURE_NAMES, ViewFilters, load_results, render_figures
 from tensor_spectra.web import run_server as launch_explorer
 
 
@@ -206,6 +206,10 @@ def run_pipeline(config: TensorSpectraConfig, *, skip_existing: bool = False) ->
                     sample,
                 )
             )
+    print(
+        f"Completed {successful_sample_count}/{total} successful samples, "
+        f"{len(failures)} target failures"
+    )
 
     written_path = write_many(
         successes,
@@ -276,7 +280,11 @@ def _parser() -> argparse.ArgumentParser:
     )
     figures_parser.add_argument("--format", choices=("png", "pgf"), default="png")
     figures_parser.add_argument("--out", required=True, help="output directory")
-    figures_parser.add_argument("--only", nargs="+", help="figure names (space/comma separated)")
+    figures_parser.add_argument(
+        "--only",
+        nargs="+",
+        help=f"figure names (space/comma separated): {', '.join(FIGURE_NAMES)}",
+    )
     figures_parser.add_argument("--targets", nargs="+", help="target names")
     figures_parser.add_argument("--models", nargs="+", help="model IDs")
     figures_parser.add_argument("--sequence-lengths", nargs="+", type=int)

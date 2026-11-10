@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import matplotlib.image as mpimg
 import numpy as np
@@ -14,7 +15,15 @@ from tensor_spectra.config import load_config
 from tensor_spectra.extraction import MatrixRecord, TargetBundle
 from tensor_spectra.logging import ResultValidationError, write
 from tensor_spectra.viz import ViewFilters, load_results, render_figures, select_targets
-from tensor_spectra.viz.data import VisualizationWarning, spectrum_series
+from tensor_spectra.viz.data import (
+    ResultRun,
+    TargetOccurrence,
+    VisualizationWarning,
+    heatmap_data,
+    rank_length_profiles,
+    spectral_envelopes,
+    spectrum_series,
+)
 from tensor_spectra.viz.figures import build_figure
 
 CONFIG_PATH = Path(__file__).parent / "configs" / "tiny.yaml"
@@ -235,3 +244,258 @@ def test_visualization_refuses_incompatible_schema(tmp_path: Path) -> None:
     path.write_text(json.dumps(document), encoding="utf-8")
     with pytest.raises(ResultValidationError, match="unsupported schema_version"):
         load_results([path])
+
+
+def _rank_target(value: float, *, length: int) -> dict[str, Any]:
+    unit = {
+        "unit": 0,
+        "shape": [length, 4],
+        "rank": {"effective_entropy": value, "stable": value / 2},
+        "energy_rank": {"0.95": min(4, int(np.ceil(value)))},
+        "condition_number": 10.0,
+        "decay": {"type": "power_law", "alpha": 1.0, "r2": 0.9},
+        "singular_values": [value, 1.0, 0.5, 0.25],
+        "row_norm_stats": {"p50": 1.0, "p99": 1.5, "max": 2.0},
+        "col_norm_stats": {
+            "p50": 1.0,
+            "p99": 2.0,
+            "max": 3.0,
+            "outlier_count": 1,
+        },
+    }
+    return {
+        "static": False,
+        "axes": {"rows": "tokens", "cols": "channels"},
+        "meta": {"R": length, "C": 4},
+        "layers": [{"layer": 0, "units": [unit]}],
+    }
+
+
+def _occurrence(run: ResultRun, target: str, value: float, length: int) -> TargetOccurrence:
+    return TargetOccurrence(
+        run=run,
+        target=target,
+        result=_rank_target(value, length=length),
+        sequence_length=length,
+        sample_id=length,
+        static=False,
+    )
+
+
+def test_condition_specific_views_select_longest_length_without_pooling() -> None:
+    run = ResultRun(Path("result.json"), {}, "test/model")
+    occurrences = [
+        _occurrence(run, "kv_cache.K", 1.0, 4),
+        _occurrence(run, "kv_cache.K", 3.0, 16),
+    ]
+
+    heatmap = heatmap_data(occurrences)
+    assert heatmap is not None
+    assert heatmap["sequence_length"] == 16
+    np.testing.assert_allclose(heatmap["matrix"], [[3.0]])
+
+    envelopes = spectral_envelopes(occurrences)
+    assert envelopes is not None
+    assert "S=16" in envelopes["condition"]
+    assert envelopes["matrix_count"] == 1
+
+
+def test_rank_length_profiles_are_dimensionless_and_keep_dispersion() -> None:
+    run = ResultRun(Path("result.json"), {}, "test/model")
+    occurrences = [
+        _occurrence(run, "kv_cache.K", 2.0, 4),
+        _occurrence(run, "kv_cache.K", 3.0, 16),
+    ]
+    profile = rank_length_profiles(occurrences)["effective_rank_fraction"]
+    assert [row["sequence_length"] for row in profile] == [4, 16]
+    assert [row["median"] for row in profile] == pytest.approx([0.5, 0.75])
+    assert all(row["count"] == 1 for row in profile)
+
+
+def test_cross_target_comparison_renders_once(tmp_path: Path) -> None:
+    targets = {
+        "queries.Q": _rank_target(2.0, length=16),
+        "kv_cache.K": _rank_target(2.5, length=16),
+        "kv_cache.V": _rank_target(3.0, length=16),
+    }
+    run = ResultRun(
+        Path("result.json"),
+        {
+            "model_level": {"targets": {}},
+            "samples": [
+                {
+                    "sample_id": 0,
+                    "sequence_length": 16,
+                    "targets": targets,
+                }
+            ],
+            "aggregates": {},
+        },
+        "test/model",
+    )
+    written = render_figures([run], tmp_path, format="png", only=["target_comparison"], dpi=80)
+    assert [path.name for path in written] == ["cross_target__target_comparison.png"]
+    assert written[0].read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+
+
+def _endpoint_occurrence(
+    model: str, length: int, values: list[list[float]], *, truncated: bool = False
+) -> TargetOccurrence:
+    return TargetOccurrence(
+        ResultRun(Path("result.json"), {}, model),
+        "kv_cache.K",
+        {
+            "layers": [
+                {
+                    "layer": 2,
+                    "units": [
+                        {
+                            "unit": index,
+                            "shape": [length, 2],
+                            "singular_values": spectrum,
+                            "spectrum": "truncated@1" if truncated else "full",
+                        }
+                        for index, spectrum in enumerate(values)
+                    ],
+                }
+            ]
+        },
+        length,
+        0,
+        False,
+    )
+
+
+def test_singular_value_profiles_preserve_conditions_replicates_and_filters() -> None:
+    from tensor_spectra.viz.data import singular_value_depth_profiles
+
+    occurrences = [
+        _endpoint_occurrence("a", 4, [[10, 1], [20, 3]]),
+        _endpoint_occurrence("a", 4, [[30, 5]]),
+        _endpoint_occurrence("a", 8, [[100, 9]]),
+        _endpoint_occurrence("b", 4, [[200, 0]]),
+    ]
+    rows = singular_value_depth_profiles(occurrences)
+    assert len(rows) == 3
+    assert rows[0]["largest"]["median"] == 20
+    assert rows[0]["smallest"]["values"] == [1, 3, 5]
+    assert rows[1]["largest"]["median"] == 100
+    assert rows[2]["smallest"]["median"] == 0
+    filtered = singular_value_depth_profiles(
+        occurrences,
+        ViewFilters(models=frozenset({"a"}), sequence_lengths=frozenset({4}), units=frozenset({1})),
+    )
+    assert len(filtered) == 1
+    assert filtered[0]["largest"]["values"] == [20]
+    assert singular_value_depth_profiles(occurrences, ViewFilters(layers=frozenset({0}))) == []
+
+
+def test_singular_value_profiles_do_not_use_top_k_tail_as_minimum() -> None:
+    from tensor_spectra.viz.data import singular_value_depth_profiles
+
+    occurrence = _endpoint_occurrence("a", 4, [[10]], truncated=True)
+    with pytest.warns(VisualizationWarning, match="truncated"):
+        rows = singular_value_depth_profiles([occurrence])
+    assert rows[0]["largest"]["median"] == 10
+    assert rows[0]["smallest"] is None
+
+
+def test_singular_value_depth_figure_matches_raw_endpoints_and_keeps_zero() -> None:
+    from tensor_spectra.viz.style import plt
+
+    for minimum, scale in [(1, "log"), (0, "symlog")]:
+        occurrence = _endpoint_occurrence("a", 4, [[10, minimum], [20, minimum]])
+        figure = build_figure("singular_values_depth", "kv_cache.K", [occurrence])
+        assert figure is not None
+        axis = figure.axes[0]
+        assert axis.get_yscale() == scale
+        assert axis.get_xlabel() == "Layer ID"
+        np.testing.assert_allclose(axis.lines[0].get_ydata(), [15])
+        np.testing.assert_allclose(axis.lines[1].get_ydata(), [minimum])
+        plt.close(figure)
+
+
+def test_singular_value_depth_renders_all_lengths_and_models(tmp_path: Path) -> None:
+    occurrences = [
+        _endpoint_occurrence(model, length, [[10, 1]])
+        for model in ["a", "b"]
+        for length in [4, 8, 16, 32]
+    ]
+    runs = [
+        ResultRun(
+            Path(f"{occurrence.run.model}-{occurrence.sequence_length}.json"),
+            {
+                "model_level": {"targets": {}},
+                "samples": [
+                    {
+                        "sample_id": 0,
+                        "sequence_length": occurrence.sequence_length,
+                        "targets": {"kv_cache.K": occurrence.result},
+                    }
+                ],
+            },
+            occurrence.run.model,
+        )
+        for occurrence in occurrences
+    ]
+    written = render_figures(runs, tmp_path, only=["singular_values_depth"], dpi=40)
+    assert {path.name for path in written} == {
+        f"kv_cache.K__singular_values_depth__{model}__s{length}.png"
+        for model in ["a", "b"]
+        for length in [4, 8, 16, 32]
+    }
+    assert all(path.read_bytes().startswith(b"\x89PNG\r\n\x1a\n") for path in written)
+
+
+def test_singular_value_depth_resolves_sidecars(tmp_path: Path) -> None:
+    from tensor_spectra.viz.data import singular_value_depth_profiles
+
+    runs = load_results([_result_fixture(tmp_path)])
+    occurrences = select_targets(runs)["kv_cache.K"]
+    rows = singular_value_depth_profiles(occurrences)
+    spectra = spectrum_series(occurrences)
+    assert len(rows) == 2
+    for row, spectrum in zip(rows, spectra, strict=True):
+        assert row["largest"]["median"] == pytest.approx(spectrum["values"][0])
+        assert row["smallest"]["median"] == pytest.approx(spectrum["values"][-1])
+
+
+def test_ratio_is_computed_per_matrix_before_aggregation() -> None:
+    from tensor_spectra.viz.data import singular_value_depth_profiles
+    from tensor_spectra.viz.style import plt
+
+    occurrence = _endpoint_occurrence("a", 4, [[100, 10], [20, 1], [30, 10]])
+    rows = singular_value_depth_profiles([occurrence])
+    assert rows[0]["ratio"]["values"] == [10, 20, 3]
+    assert rows[0]["ratio"]["median"] == 10
+    figure = build_figure("singular_value_ratio_depth", "kv_cache.K", [occurrence])
+    assert figure is not None
+    assert figure.axes[0].get_yscale() == "log"
+    np.testing.assert_allclose(figure.axes[0].lines[0].get_ydata(), [10])
+    plt.close(figure)
+
+
+def test_ratio_retains_infinity_and_excludes_truncated_spectra() -> None:
+    from tensor_spectra.viz.data import singular_value_depth_profiles
+    from tensor_spectra.viz.style import plt
+
+    occurrence = _endpoint_occurrence("a", 4, [[10, 0], [0, 0], [20, 1]])
+    row = singular_value_depth_profiles([occurrence])[0]
+    assert row["ratio"]["values"] == [float("inf"), float("inf"), 20]
+    assert np.isinf(row["ratio"]["median"])
+    figure = build_figure("singular_value_ratio_depth", "kv_cache.K", [occurrence])
+    assert figure is not None
+    assert np.isnan(figure.axes[0].lines[0].get_ydata()[0])
+    assert any(
+        "zero smallest SV" in label for label in figure.axes[0].get_legend_handles_labels()[1]
+    )
+    plt.close(figure)
+    with pytest.warns(VisualizationWarning, match="truncated"):
+        assert (
+            build_figure(
+                "singular_value_ratio_depth",
+                "kv_cache.K",
+                [_endpoint_occurrence("a", 4, [[10]], truncated=True)],
+            )
+            is None
+        )

@@ -197,6 +197,37 @@ approximation curves. These presets are intentionally heavy; use environment var
 `SEQUENCE_LENGTHS`, `N_SAMPLES`, `OUTPUT_VERBOSITY`, `TARGETS`, `NO_FIGURES=1`, or `DRY_RUN=1` to
 scale them to available hardware.
 
+Improved presets for every example model are in `examples/improved/`:
+
+```bash
+bash examples/improved/run_tinyllama_improved.sh
+bash examples/improved/run_smollm2_135m_improved.sh
+bash examples/improved/run_llama32_1b_improved.sh
+bash examples/improved/run_llama31_8b_improved.sh
+bash examples/improved/run_llama31_8b_instruct_improved.sh
+bash examples/improved/run_qwen25_3b_improved.sh
+bash examples/improved/run_qwen25_7b_improved.sh
+bash examples/improved/run_qwen25_14b_improved.sh
+```
+
+All presets include `singular_values_depth` (largest/smallest values) and
+`singular_value_ratio_depth` (their ratio) by default. They analyze Q/K/V and
+hidden states over lengths 32–2048 and share `examples/improved/_run.sh`.
+Each model has separate result and figure directories. The Qwen 14B preset saves length-scoped
+results in `runs/improved/qwen25-14B/`, and renders combined PNG figures directly into
+`figures/improved/qwen25-14B/`. Set `APPROXIMATION=1` to add compression figures or
+`SKIP_EXISTING=1` to reuse saved analysis. Model weights alone take approximately 28 GB in bf16.
+Keep the same model revision and analysis settings when combining saved sweeps; use a separate
+`OUTPUT_DIR` and `FIGURE_DIR` for a different experiment.
+
+Spectra-runner outputs are scoped by their sequence-length list, so separate invocations do not
+overwrite one another. For example, `SEQUENCE_LENGTHS=128` writes under a `-s128` run and figure
+directory, while longer sweeps use a compact range/count/hash suffix. The other shell wrappers enable
+`AGGREGATE_EXISTING=1` by default: after each run, they also rebuild a `-combined` figure directory
+from all preserved length runs sharing the same base `RUN_NAME`. Set `FLAT_OUTPUT=1` only when the
+old overwrite-prone layout is intentionally wanted. `SKIP_EXISTING=1` now skips model analysis but
+still regenerates the latest figures from the saved result.
+
 ## Benchmark data
 
 Step 4 provides deterministic benchmark adapters that emit normalized `BenchmarkSample` records
@@ -333,9 +364,26 @@ comparison = compare_rope_spectra(pre, post)
 
 ## Static figures
 
-Step 13 renders schema-valid result files without loading models. The catalogue includes spectra
-and cumulative energy, rank by depth and sequence length, layer×unit heatmaps, norm summaries,
-inter-layer similarity/trajectory/linkage, and low-rank/quantization/Pareto views.
+Step 13 renders schema-valid result files without loading models. The catalogue is designed around
+scientific comparisons rather than individual matrix traces:
+
+For generation commands, panel-by-panel definitions, interpretation guidance, and caveats, see
+[`docs/figures-and-analysis.md`](docs/figures-and-analysis.md).
+
+- normalized spectral envelopes for early/middle/late depth, with 10–90% bands and fitted-decay
+  annotations;
+- normalized effective/energy rank, stable rank, and condition-number profiles over depth and
+  sequence length, including head/sample dispersion;
+- condition-specific layer-by-unit maps for rank, conditioning, and decay diagnostics;
+- row/column norm tails and outlier-channel fractions;
+- CKA, principal-angle, and spectral-divergence matrices with adjacent-layer curves, a dendrogram,
+  and depth-cluster labels;
+- reconstruction, quantization, memory-Pareto, and attention-aware functional-error panels;
+- one cross-target `target_comparison` figure for Q/K/V rank scaling and cluster agreement.
+
+Plots that require a single matrix population select the longest requested model/length condition
+and state it in the title; they never silently pool different sequence lengths. Use
+`--sequence-lengths` or `figures.filters.sequence_lengths` to choose another condition.
 
 ```bash
 uv run python -m tensor_spectra figures \
@@ -352,10 +400,27 @@ uv run python -m tensor_spectra figures \
   --input runs/ \
   --format pgf \
   --out paper/figures \
-  --only inter_layer,approximation \
-  --targets kv_cache.K,hidden_states \
+  --only inter_layer,approximation,target_comparison \
+  --targets queries.Q,kv_cache.K,kv_cache.V \
   --sequence-lengths 4096 16384
 ```
+
+To plot the largest and smallest singular values against Layer ID, as in
+`docs/image.png`, run:
+
+```bash
+uv run python -m tensor_spectra figures \
+  --input runs/experiment/result.json \
+  --out figures/per-layer-svd \
+  --only singular_values_depth,singular_value_ratio_depth
+```
+
+This writes endpoint and largest-to-smallest ratio plots per target, model, and
+sequence length, with median curves
+and individual unit/sample points. It requires saved spectra (`spectra` or `full`
+verbosity). Full spectra supply the true minimum, including zeros; truncated
+top-k spectra supply only the largest value. See the
+[figure guide](docs/figures-and-analysis.md) for details.
 
 PNG output uses the headless Agg backend with fixed metadata and styling. PGF output is deterministic
 and TeX-engine-independent, containing an inputable `pgfpicture`. Missing spectra or sidecars emit a
