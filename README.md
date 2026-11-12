@@ -14,7 +14,7 @@ extraction, spectral analysis, schema-versioned logging, and the end-to-end CLI.
 Install the PyPI package (Python 3.10 or newer):
 
 ```bash
-python -m pip install tensor-spectra==0.1.0
+python -m pip install tensor-spectra==0.2.0
 python -m tensor_spectra --help
 ```
 
