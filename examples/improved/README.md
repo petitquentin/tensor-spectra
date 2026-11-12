@@ -44,3 +44,7 @@ Environment overrides:
 
 Keep the same revision and analysis settings when aggregating saved sweeps.
 Use separate experiment directories when changing those settings.
+
+The presets in [`full/`](full/README.md) use the same analysis and figures,
+but default to all powers of two from 32 through the model's configured context
+limit instead of stopping at 2048.
