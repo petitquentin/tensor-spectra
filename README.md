@@ -9,6 +9,17 @@ The project is under incremental development following [SPECS.md](SPECS.md). Ste
 the reproducible multi-target pipeline from typed configuration and benchmark generation through
 extraction, spectral analysis, schema-versioned logging, and the end-to-end CLI.
 
+## Installation
+
+Install the PyPI package (Python 3.10 or newer):
+
+```bash
+python -m pip install tensor-spectra==0.1.0
+python -m tensor_spectra --help
+```
+
+The distribution is named `tensor-spectra`; the Python import is `tensor_spectra`.
+
 ## Development setup with uv
 
 Install [uv](https://docs.astral.sh/uv/), then create the project environment and install the
@@ -51,7 +62,10 @@ the environment record exists to make those differences explicit.
 
 A run is described by one YAML file matching section 8 of the specification. Configuration is
 strictly typed: unknown fields and unsupported values are rejected instead of being silently
-ignored. In particular, model and tokenizer revisions must be supplied explicitly.
+ignored. The model ID is required; its revision is optional. When omitted, the current `main`
+revision is resolved on Hugging Face to an immutable commit SHA before hashing or running the
+configuration. Branches and tags are resolved in the same way; an exact 40-character commit SHA
+skips this Hub lookup. Model and tokenizer always load from the same resolved commit.
 
 ```yaml
 seed: 7
@@ -89,7 +103,7 @@ is available in [`tests/configs/tiny.yaml`](tests/configs/tiny.yaml).
 
 ## Loading and inspecting models
 
-Model and tokenizer loading uses the same required 40-character Hugging Face commit revision for
+Model and tokenizer loading uses the same resolved 40-character Hugging Face commit revision for
 both artifacts. The configured runtime dtype, device map, attention implementation, and remote-code
 policy are applied during loading; models are returned in evaluation mode.
 
@@ -471,11 +485,40 @@ loaded with `resolve_array(reference, output_path)`.
 
 ## End-to-end CLI
 
-Run the complete model → data → extraction → analysis → logging pipeline with:
+Run the complete model → data → extraction → analysis → logging pipeline directly from a
+Hugging Face model ID, using its latest `main` revision:
+
+```bash
+python -m tensor_spectra run --model HuggingFaceTB/SmolLM2-135M
+```
+
+Use `--revision <commit-sha-or-branch-or-tag>` to select a particular revision. The exact resolved
+SHA is printed when loading and recorded in the result JSON, together with the resolved config
+and its hash. Resolving `main`, a branch, or a tag requires Hub access; supplying a full commit SHA
+avoids that lookup and allows loading already cached model files offline.
+
+Without `--config`, other settings use the schema defaults (KV-cache K/V targets, one synthetic
+sample at length 1024, `bfloat16`, and automatic device placement). For a small CPU run:
+
+```bash
+python -m tensor_spectra run \
+  --model HuggingFaceTB/SmolLM2-135M \
+  --model.dtype float32 \
+  --model.device_map cpu \
+  --data.sequence_lengths '[32]'
+```
+
+You can also start from a YAML configuration:
 
 ```bash
 uv run python -m tensor_spectra run --config tests/configs/tiny.yaml
 ```
+
+`--model` overrides the YAML model ID and resolves its latest `main` unless `--revision` is also
+given; the old YAML revision is discarded even if the ID is unchanged. With only `--config`, an
+existing pinned revision is preserved. `--revision` alone overrides the configured model's
+revision. The aliases `--model.hf_id` and `--model.revision` are also supported, including the
+`--option=value` form. See `python -m tensor_spectra run --help` for these options.
 
 The canonical result is written to `<output.dir>/<run_name>/result.json`, with an optional
 `result.npz` sidecar. Dotted overrides follow the same YAML parsing rules as the configuration API:

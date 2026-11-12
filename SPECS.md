@@ -203,7 +203,11 @@ For the flagship target, a causal-LM forward pass over a prompt of length $S$ ca
 
 ## 8. Configuration Schema (illustrative)
 
-A single YAML drives a run; any field is overridable on the CLI via dotted paths.
+A YAML can drive a run; any field is overridable on the CLI via dotted paths. Alternatively,
+`run --model <hf-id>` uses schema defaults without a YAML file. `--revision` accepts a commit
+SHA, branch, or tag; if omitted with `--model`, the latest `main` is resolved to an immutable
+commit SHA before hashing, loading either artifact, or recording results. A revision already
+pinned in a YAML is preserved unless the model or revision is explicitly overridden.
 
 ```yaml
 seed: 1234
@@ -217,7 +221,7 @@ output:
 
 model:
   hf_id: meta-llama/Llama-3.2-1B
-  revision: <commit-sha>       # REQUIRED for reproducibility
+  revision: <commit-sha>       # optional input; omitted/branch/tag resolves to a pinned SHA
   dtype: bfloat16              # bfloat16 | float16 | float32
   device_map: auto
   attn_implementation: sdpa    # forced to eager iff attention_probs selected

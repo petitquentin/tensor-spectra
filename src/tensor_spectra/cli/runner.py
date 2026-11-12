@@ -258,10 +258,34 @@ def _analyze_bundles(
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="python -m tensor_spectra")
+    parser = argparse.ArgumentParser(
+        prog="python -m tensor_spectra",
+        epilog="Start with: python -m tensor_spectra run --model ORG/MODEL. "
+        "Use run --help for model and analysis options.",
+    )
     subparsers = parser.add_subparsers(dest="command", required=True)
-    run_parser = subparsers.add_parser("run", help="run an end-to-end spectral analysis")
-    run_parser.add_argument("--config", required=True, help="path to a YAML configuration")
+    run_parser = subparsers.add_parser(
+        "run",
+        help="run an end-to-end spectral analysis",
+        description="Analyze a Hugging Face causal LM selected with --model or a YAML config.",
+        epilog="Other settings accept --dotted.path VALUE overrides, e.g. "
+        "--model.dtype float32 --data.sequence_lengths '[128]'. "
+        "Without --config, schema defaults are used for all other settings.",
+    )
+    run_parser.add_argument("--config", help="optional path to a YAML configuration")
+    run_parser.add_argument(
+        "--model",
+        "--model.hf_id",
+        dest="model_id",
+        metavar="HF_ID",
+        help="Hugging Face model ID (overrides the YAML model; defaults to latest main)",
+    )
+    run_parser.add_argument(
+        "--revision",
+        "--model.revision",
+        metavar="REVISION",
+        help="model commit SHA, branch, or tag; with --model, omission uses latest main",
+    )
     run_parser.add_argument(
         "--dry-run",
         action="store_true",
@@ -342,7 +366,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         if args.command != "run":
             parser.error(f"unsupported command: {args.command}")
-        config = load_config(args.config, overrides)
+        if args.config is None and args.model_id is None:
+            parser.error("run requires --model HF_ID or --config PATH")
+        config = load_config(args.config, overrides, model_id=args.model_id, revision=args.revision)
         if args.dry_run:
             plan = dry_run_plan(config)
             print(json.dumps(plan, indent=2, sort_keys=True))

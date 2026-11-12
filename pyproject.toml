@@ -8,10 +8,18 @@ version = "0.1.0"
 description = "Reproducible spectral analysis of tensors from Transformer models"
 readme = "README.md"
 requires-python = ">=3.10"
+keywords = ["transformers", "spectral-analysis", "kv-cache", "pytorch"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 dependencies = [
     "accelerate>=1.0",
     "datasets>=3.0",
     "dash>=2.18",
+    "huggingface-hub>=0.26",
     "jsonschema>=4.23",
     "matplotlib>=3.9",
     "numpy>=1.26",
@@ -22,6 +30,10 @@ dependencies = [
     "transformers>=4.45",
 ]
 
+[project.urls]
+Repository = "https://github.com/petitquentin/tensor-spectra"
+Issues = "https://github.com/petitquentin/tensor-spectra/issues"
+
 [dependency-groups]
 dev = [
     "pytest>=8.3",
@@ -31,6 +43,17 @@ dev = [
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/tensor_spectra", "src/tensorspectra"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/src",
+    "/tests",
+    "/examples",
+    "/README.md",
+    "/SPECS.md",
+    "/pyproject.toml",
+    "/uv.lock",
+]
 
 [tool.pytest.ini_options]
 addopts = "--strict-markers --strict-config -m 'not slow'"
