@@ -65,7 +65,7 @@ print(outcome.output_path)
 | [docs/analysis.md](docs/analysis.md) | Spectral engine, orchestration, cross-layer similarity, approximation, result logging |
 | [docs/model-analysis-output.md](docs/model-analysis-output.md) | Field-by-field reference of the result document |
 | [docs/visualization.md](docs/visualization.md) | Static figure catalogue and the web explorer |
-| [docs/figures-and-analysis.md](docs/figures-and-analysis.md) | How to read each figure |
+| [docs/figures-and-analysis.md](docs/figures-and-analysis.md) | How to read each figure (local file, not versioned) |
 | [docs/examples.md](docs/examples.md) | Real-model example scripts and presets |
 | [docs/history/](docs/history/) | Original specification and past audits |
 
