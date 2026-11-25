@@ -9,7 +9,7 @@ from typing import Any
 import torch
 
 from tensor_spectra.approx.low_rank import Decomposition, _matrix, resolve_ranks
-from tensor_spectra.approx.quant import _quantize_dequantize_validated
+from tensor_spectra.approx.quant import _quantize_dequantize_many
 
 
 def combined_pareto(
@@ -41,23 +41,17 @@ def combined_pareto(
     for rank in resolved_ranks:
         left_factor = left[:, :rank] * singular_values[:rank]
         right_factor = right_h[:rank]
-        for width in widths:
-            quantized_left = _quantize_dequantize_validated(
-                left_factor,
-                width,
-                scheme=scheme,
-                granularity=granularity,
-                group_size=group_size,
-                clip_percentile=clip_percentile,
-            )
-            quantized_right = _quantize_dequantize_validated(
-                right_factor,
-                width,
-                scheme=scheme,
-                granularity=granularity,
-                group_size=group_size,
-                clip_percentile=clip_percentile,
-            )
+        options = {
+            "scheme": scheme,
+            "granularity": granularity,
+            "group_size": group_size,
+            "clip_percentile": clip_percentile,
+        }
+        quantized_lefts = _quantize_dequantize_many(left_factor, widths, **options)
+        quantized_rights = _quantize_dequantize_many(right_factor, widths, **options)
+        for width, quantized_left, quantized_right in zip(
+            widths, quantized_lefts, quantized_rights, strict=True
+        ):
             reconstruction = quantized_left.value @ quantized_right.value
             error = (
                 float((torch.linalg.matrix_norm(value - reconstruction) / norm).item())

@@ -9,8 +9,8 @@ from typing import Any
 import numpy as np
 import torch
 
-from tensor_spectra.approx.low_rank import reconstruct, resolve_ranks, svd64
-from tensor_spectra.approx.quant import quantize_dequantize
+from tensor_spectra.approx.low_rank import _matrix, reconstruct, resolve_ranks, svd64
+from tensor_spectra.approx.quant import _quantize_dequantize_many
 from tensor_spectra.config import TensorSpectraConfig
 from tensor_spectra.extraction import MatrixRecord, TargetBundle
 
@@ -73,15 +73,15 @@ def _quantized_versions(
 ) -> list[torch.Tensor]:
     quantization = config.approximation.quantization
     return [
-        quantize_dequantize(
-            matrix,
-            width,
+        quantized.value
+        for quantized in _quantize_dequantize_many(
+            _matrix(matrix),
+            bits,
             scheme=quantization.scheme,
             granularity=quantization.granularity,
             group_size=quantization.group_size,
             clip_percentile=quantization.clip_percentile,
-        ).value
-        for width in bits
+        )
     ]
 
 
