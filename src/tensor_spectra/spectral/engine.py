@@ -10,12 +10,13 @@ from __future__ import annotations
 import math
 from collections import defaultdict
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import torch
 
 from tensor_spectra.config import AnalysisConfig
+from tensor_spectra.results import SpectralMetrics
 from tensor_spectra.spectral.options import SpectralOptions, resolve_options
 
 OUTLIER_IQR_MULTIPLIER = 1.5
@@ -360,7 +361,7 @@ def _analyze_batch(batch: torch.Tensor, options: SpectralOptions) -> list[dict[s
 def analyze_matrices(
     matrices: Sequence[MatrixLike],
     options: SpectralOptions | AnalysisConfig | None = None,
-) -> list[dict[str, Any]]:
+) -> list[SpectralMetrics]:
     """Analyze many matrices, batching those that share a shape and device.
 
     Results are returned in input order and are identical in content to calling
@@ -388,13 +389,13 @@ def analyze_matrices(
             valid_batch = batch if len(valid) == len(chunk) else batch[torch.tensor(finite)]
             for index, result in zip(valid, _analyze_batch(valid_batch, resolved), strict=True):
                 results[index] = result
-    return [result for result in results if result is not None]
+    return [cast(SpectralMetrics, result) for result in results if result is not None]
 
 
 def analyze_matrix(
     matrix: MatrixLike,
     options: SpectralOptions | AnalysisConfig | None = None,
-) -> dict[str, Any]:
+) -> SpectralMetrics:
     """Analyze one matrix with an fp32 economy SVD and no I/O or global state."""
     return analyze_matrices([matrix], options)[0]
 
@@ -405,7 +406,7 @@ def analyze_spectrum(
     options: SpectralOptions | AnalysisConfig | None = None,
     *,
     truncated: bool = True,
-) -> dict[str, Any]:
+) -> SpectralMetrics:
     """Analyze an externally computed full or top-k singular-value spectrum."""
     resolved = resolve_options(options)
     if len(matrix_shape) != 2 or min(matrix_shape) <= 0:
@@ -415,7 +416,7 @@ def analyze_spectrum(
     if not len(values) or len(values) > full_size:
         raise SpectralInputError("spectrum length must be between 1 and min(matrix_shape)")
     if not bool(torch.isfinite(values).all()) or bool((values < 0).any()):
-        return _invalid_result(matrix_shape, "invalid_spectrum")
+        return cast(SpectralMetrics, _invalid_result(matrix_shape, "invalid_spectrum"))
     if len(values) > 1 and bool((values[:-1] < values[1:]).any()):
         raise SpectralInputError("singular values must be sorted in non-increasing order")
     if not truncated and len(values) != full_size:
@@ -434,4 +435,4 @@ def analyze_spectrum(
             "singular_vectors": None,
         }
     )
-    return result
+    return cast(SpectralMetrics, result)

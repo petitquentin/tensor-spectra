@@ -39,6 +39,7 @@ src/tensor_spectra/
   cli/           argument parsing only
   viz/           data/ (series per figure family), figures/ (builders + render), names.py
   web/           Dash explorer
+  results.py     TypedDicts of in-memory results (checked against real outputs by tests)
   testing.py     deterministic synthetic bundles (tests + benchmarks)
 tests/           one test module per package; golden/ data + harness
 benchmarks/      stage timings and committed baselines
@@ -59,6 +60,8 @@ docs/            user docs; history/ holds the original SPECS.md and past audits
   (`analysis/crosslayer/features.py`, `approx.low_rank.svd64`).
 - Heavy stacks (matplotlib, plotly, dash) must stay lazily imported; `run` must not import them.
 - Failures are isolated per sample and per target and recorded under `failures`.
+- When a result field is added, removed, or renamed, update `results.py` (tests/test_results.py
+  fails otherwise) and docs/model-analysis-output.md.
 - Analysis results must stay `torch.load(weights_only=True)`-safe (dicts, lists, primitives,
   tensors) so per-sample checkpoints can be restored; NumPy values are converted on save.
 - Results must not change silently: if golden tests fail, either fix the regression or regenerate

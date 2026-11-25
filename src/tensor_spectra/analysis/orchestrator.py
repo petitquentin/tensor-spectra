@@ -6,7 +6,7 @@ import math
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from itertools import combinations
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import torch
@@ -14,6 +14,7 @@ import torch
 from tensor_spectra.approx import analyze_attention_aware, analyze_bundle_approximation
 from tensor_spectra.config import TensorSpectraConfig
 from tensor_spectra.extraction import MatrixRecord, TargetBundle
+from tensor_spectra.results import AnalysisResult, TargetResult
 from tensor_spectra.spectral import (
     SpectralOptions,
     analyze_matrices,
@@ -230,23 +231,27 @@ def _analyze_target(
     return target_result
 
 
-def analyze_target(bundle: TargetBundle, config: TensorSpectraConfig) -> dict[str, Any]:
+def analyze_target(bundle: TargetBundle, config: TensorSpectraConfig) -> TargetResult:
     """Analyze one target bundle (spectra, trends, cross-layer, reconstruction curves).
 
     Attention-aware approximation needs Q/K/V jointly; see :func:`attach_attention_aware`.
     """
-    return _analyze_target(bundle, config, SpectralOptions.from_analysis_config(config.analysis))
+    return cast(
+        TargetResult,
+        _analyze_target(bundle, config, SpectralOptions.from_analysis_config(config.analysis)),
+    )
 
 
 def attach_attention_aware(
-    targets: dict[str, dict[str, Any]],
+    targets: Mapping[str, TargetResult] | dict[str, dict[str, Any]],
     bundles: Mapping[str, TargetBundle],
     config: TensorSpectraConfig,
 ) -> None:
     """Compute the joint Q/K/V attention-aware analysis and attach it to K and V results."""
     functional = analyze_attention_aware(dict(bundles), config)
     for target in ("kv_cache.K", "kv_cache.V"):
-        approximation = targets.get(target, {}).get("approximation")
+        result = targets.get(target)
+        approximation = result.get("approximation") if result is not None else None
         if isinstance(approximation, dict) and approximation.get("enabled"):
             approximation["attention_aware"] = functional
 
@@ -254,14 +259,14 @@ def attach_attention_aware(
 def run(
     bundles: Mapping[str, TargetBundle] | Iterable[TargetBundle],
     config: TensorSpectraConfig,
-) -> dict[str, Any]:
+) -> AnalysisResult:
     """Apply the spectral engine over every target/layer/unit in normalized bundles."""
     normalized = _normalize_bundles(bundles)
     options = SpectralOptions.from_analysis_config(config.analysis)
     targets = {bundle.target: _analyze_target(bundle, config, options) for bundle in normalized}
     attach_attention_aware(targets, {bundle.target: bundle for bundle in normalized}, config)
     return {
-        "targets": targets,
+        "targets": cast(dict[str, TargetResult], targets),
         "cross_target": cross_target_agreement(targets),
         "summary": {
             "target_count": len(normalized),

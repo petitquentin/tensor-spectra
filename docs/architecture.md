@@ -30,6 +30,7 @@ cli: argument parsing only → pipeline / viz / web
 | `cli` | `python -m tensor_spectra {run,figures,explore}` parsing and dispatch | `main` |
 | `viz` | Model-free result loading (`data/results.py`), series per figure family (`data/*`), Matplotlib builders per family (`figures/*`), registry/writing (`figures/render.py`) | `load_results`, `render_figures` |
 | `web` | Dash explorer reusing `viz.data` series | `run_server` |
+| `results` | `TypedDict`s of in-memory analysis results | `SpectralMetrics`, `TargetResult`, `AnalysisResult` |
 | `testing` | Deterministic, model-shaped synthetic bundles for tests and benchmarks | `synthetic_bundles`, `PRESETS` |
 
 Heavy optional stacks are imported lazily: `run` never imports Matplotlib, Plotly, or Dash.
@@ -45,7 +46,9 @@ Every target is normalized before analysis, so analysis code never branches on m
 - **`TargetBundle`**: all records of one target for one sample, plus `meta`
   (`n_layers`, `n_units`, `R`, `C`, `runtime_dtype`, `kernel_forced`) and `static` (weights).
   Activation records in a bundle share one shape and axis semantics; `(layer, unit)` is unique.
-- **Results** are nested `dict`s mirroring the JSON document (`logging/result.schema.json`,
+- **Results** are nested `dict`s typed by `tensor_spectra.results` (`SpectralMetrics`,
+  `UnitResult`, `LayerResult`, `TargetResult`, `AnalysisResult`); `tests/test_results.py` checks
+  real outputs against these types. They mirror the JSON document (`logging/result.schema.json`,
   field reference in [model-analysis-output.md](model-analysis-output.md)).
 
 ## Invariants and conventions
@@ -71,7 +74,7 @@ Every target is normalized before analysis, so analysis code never branches on m
 3. Register it in `extraction/__init__.py` (`default_registry.register(...)`).
 4. Add a builder to `tensor_spectra.testing` if it should join the golden/benchmark scenarios.
 
-**Add a spectral metric**: compute it batched over `[N, R, C]` in `spectral/engine.py`
+**Add a spectral metric**: add its key to `results.SpectralMetrics` (and `UnitResult`), compute it batched over `[N, R, C]` in `spectral/engine.py`
 (`_spectrum_metrics` for spectrum-only metrics, `_analyze_batch` otherwise; avoid per-matrix
 `.item()` calls), extend `logging/result.schema.json` if the schema constrains it, document it in
 [model-analysis-output.md](model-analysis-output.md), then regenerate golden files.
