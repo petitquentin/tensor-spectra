@@ -52,8 +52,9 @@ docs/            user docs; history/ holds the original SPECS.md and past audits
 - Every module starts with a one-line docstring describing its responsibility; keep it accurate.
 - Analysis code is target-agnostic: put architecture/target specifics in extraction plugins.
 - Matrices entering analysis are 2-D, `float32`, detached, finite (`MatrixRecord` enforces it).
-- Cross-layer, approximation, and attention-aware math runs in `float64` on the CPU; captures may be
-  on GPU, so move operands explicitly (`.cpu()`) before mixing tensors.
+- Cross-layer, approximation, and attention-aware math runs in `float64`, on the CPU except the
+  attention-output softmax (capture device, CPU fallback on OOM); captures may be on GPU, so move
+  operands explicitly before mixing tensors.
 - Never recompute a per-matrix decomposition inside a pairwise loop: cache it
   (`analysis/crosslayer/features.py`, `approx.low_rank.svd64`).
 - Heavy stacks (matplotlib, plotly, dash) must stay lazily imported; `run` must not import them.

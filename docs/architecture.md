@@ -52,7 +52,9 @@ Every target is normalized before analysis, so analysis code never branches on m
 
 - Analysis is target-agnostic: anything target-specific belongs in an extraction plugin.
 - Spectral metrics are computed in `float32`; approximation, cross-layer, and attention-aware
-  computations use `float64` on the CPU (capture may run on GPU).
+  computations use `float64` (on the CPU, except attention outputs, which run on the capture
+  device with a CPU fallback). Attention logit errors use the exact Gram identity
+  `||Q A^T||_F^2 = <Q^T Q, A^T A>_F` instead of forming `[T, T]` logits.
 - Results must be reproducible for the same config, revision, and environment. Numerical behavior
   is frozen by golden tests (`tests/test_golden.py`); an intended change requires regenerating the
   golden files and reviewing the diff ([tests/golden/README.md](../tests/golden/README.md)).

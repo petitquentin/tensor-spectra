@@ -125,6 +125,9 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--warmup", type=int, default=0)
     parser.add_argument("--threads", type=int, help="torch.set_num_threads value")
     parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument(
+        "--device", default="cpu", help="device holding the bundles, like a real capture (cpu/cuda)"
+    )
     parser.add_argument("--profile", action="store_true", help="print a cProfile per stage")
     parser.add_argument("--save", type=Path, help="write the timing report as JSON")
     parser.add_argument("--compare", type=Path, help="baseline JSON report to compare with")
@@ -145,6 +148,17 @@ def main(argv: list[str] | None = None) -> int:
 
     build_start = time.perf_counter()
     bundles = synthetic_bundles(shape, targets=targets, seed=args.seed)
+    if args.device != "cpu":
+        bundles = {
+            name: replace(
+                bundle,
+                records=[
+                    replace(record, matrix=record.matrix.to(args.device))
+                    for record in bundle.records
+                ],
+            )
+            for name, bundle in bundles.items()
+        }
     build_seconds = time.perf_counter() - build_start
     matrix_count = sum(len(bundle.records) for bundle in bundles.values())
     print(
@@ -176,6 +190,7 @@ def main(argv: list[str] | None = None) -> int:
         "overrides": args.override,
         "matrix_count": matrix_count,
         "repeat": args.repeat,
+        "device": args.device,
         "environment": _environment(),
         "stages": stages,
     }
