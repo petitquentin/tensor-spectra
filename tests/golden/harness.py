@@ -19,6 +19,11 @@ UPDATE_ENV = "TENSOR_SPECTRA_UPDATE_GOLDEN"
 # vectorized rewrites; anything beyond these bounds is a behavioral change.
 REL_TOL = 1e-4
 ABS_TOL = 1e-6
+# Condition numbers amplify float32 SVD error on the smallest singular value by kappa:
+# for kappa ~ 1e5 (e.g. causal attention maps) the ratio is only reproducible to ~eps*kappa
+# across LAPACK/BLAS builds, so these paths get a looser relative tolerance.
+LOOSE_REL_TOL = 1e-2
+LOOSE_PATH_MARKERS = ("condition_number",)
 MAX_REPORTED = 25
 
 
@@ -70,7 +75,14 @@ def diff(expected: Any, actual: Any, path: str = "$") -> list[str]:
             if isinstance(left, int) and isinstance(right, int):
                 if left != right:
                     mismatches.append(f"{where}: {left} != {right}")
-            elif not math.isclose(left, right, rel_tol=REL_TOL, abs_tol=ABS_TOL):
+            elif not math.isclose(
+                left,
+                right,
+                rel_tol=LOOSE_REL_TOL
+                if any(marker in where for marker in LOOSE_PATH_MARKERS)
+                else REL_TOL,
+                abs_tol=ABS_TOL,
+            ):
                 mismatches.append(f"{where}: {left!r} != {right!r}")
             return
         if left != right:

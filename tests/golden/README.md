@@ -14,7 +14,9 @@ Synthetic inputs come from `tensor_spectra.testing.synthetic_bundles("golden")`:
 structured matrices with no model or network access.
 
 Floats are compared with `rel_tol=1e-4`, `abs_tol=1e-6` (see `harness.py`); integers, strings,
-keys, and list lengths must match exactly.
+keys, and list lengths must match exactly. Condition numbers use `rel_tol=1e-2`: for
+ill-conditioned matrices (kappa ~ 1e5, e.g. causal attention maps) the float32 smallest singular
+value, hence the ratio, differs across LAPACK/BLAS builds by more than 1e-4.
 
 ## Updating
 

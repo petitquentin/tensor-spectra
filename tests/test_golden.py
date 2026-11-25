@@ -168,3 +168,6 @@ def test_golden_diff_detects_changes_and_tolerates_noise() -> None:
     assert "$.b.c: missing in actual" in changed
     assert "$.b.d: unexpected in actual" in changed
     assert diff({"x": 1.0}, {"x": 1.001}) == ["$.x: 1.0 != 1.001"]
+    # Ill-conditioned ratios are platform-sensitive: looser, but still bounded.
+    assert diff({"condition_number": 1.0e5}, {"condition_number": 1.001e5}) == []
+    assert diff({"condition_number": 1.0e5}, {"condition_number": 1.1e5}) != []
