@@ -18,6 +18,7 @@ from tensor_spectra.extraction import (
     default_registry,
 )
 from tensor_spectra.logging import read
+from tensor_spectra.pipeline import run as pipeline_run
 from tensor_spectra.spectral import randomized_singular_values
 
 CONFIG_PATH = Path(__file__).parent / "configs" / "tiny.yaml"
@@ -256,12 +257,12 @@ def test_weights_only_cli_skips_data_and_forward(tmp_path, monkeypatch) -> None:
         calls += 1
 
     handle = model.register_forward_pre_hook(count_forward)
-    monkeypatch.setattr(runner, "load_model_and_tokenizer", lambda _config: (model, object()))
+    monkeypatch.setattr(pipeline_run, "load_model_and_tokenizer", lambda _config: (model, object()))
 
     def forbidden(*_args, **_kwargs):
         raise AssertionError("weights-only runs must not load benchmark data")
 
-    monkeypatch.setattr(runner, "load_benchmark_samples", forbidden)
+    monkeypatch.setattr(pipeline_run, "load_benchmark_samples", forbidden)
     outcome = runner.run_pipeline(config)
     handle.remove()
     document = read(outcome.output_path)
@@ -275,7 +276,9 @@ def test_attention_length_is_reported_as_unsupported_in_dry_run(monkeypatch) -> 
     config.targets.selected = ["attention_probs"]
     config.targets.attention_probs.max_sequence_length = 8
     config.data.sequence_lengths = [9]
-    monkeypatch.setattr(runner, "load_model_and_tokenizer", lambda _config: (_model(), object()))
+    monkeypatch.setattr(
+        pipeline_run, "load_model_and_tokenizer", lambda _config: (_model(), object())
+    )
     plan = runner.dry_run_plan(config)
     assert plan["all_targets_supported"] is False
     assert plan["target_support"]["attention_probs"]["supported"] is False

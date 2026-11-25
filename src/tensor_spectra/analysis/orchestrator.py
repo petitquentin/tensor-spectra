@@ -229,6 +229,27 @@ def _analyze_target(
     return target_result
 
 
+def analyze_target(bundle: TargetBundle, config: TensorSpectraConfig) -> dict[str, Any]:
+    """Analyze one target bundle (spectra, trends, cross-layer, reconstruction curves).
+
+    Attention-aware approximation needs Q/K/V jointly; see :func:`attach_attention_aware`.
+    """
+    return _analyze_target(bundle, config, SpectralOptions.from_analysis_config(config.analysis))
+
+
+def attach_attention_aware(
+    targets: dict[str, dict[str, Any]],
+    bundles: Mapping[str, TargetBundle],
+    config: TensorSpectraConfig,
+) -> None:
+    """Compute the joint Q/K/V attention-aware analysis and attach it to K and V results."""
+    functional = analyze_attention_aware(dict(bundles), config)
+    for target in ("kv_cache.K", "kv_cache.V"):
+        approximation = targets.get(target, {}).get("approximation")
+        if isinstance(approximation, dict) and approximation.get("enabled"):
+            approximation["attention_aware"] = functional
+
+
 def run(
     bundles: Mapping[str, TargetBundle] | Iterable[TargetBundle],
     config: TensorSpectraConfig,
@@ -237,10 +258,7 @@ def run(
     normalized = _normalize_bundles(bundles)
     options = SpectralOptions.from_analysis_config(config.analysis)
     targets = {bundle.target: _analyze_target(bundle, config, options) for bundle in normalized}
-    functional = analyze_attention_aware({bundle.target: bundle for bundle in normalized}, config)
-    for target in ("kv_cache.K", "kv_cache.V"):
-        if target in targets and targets[target]["approximation"].get("enabled"):
-            targets[target]["approximation"]["attention_aware"] = functional
+    attach_attention_aware(targets, {bundle.target: bundle for bundle in normalized}, config)
     return {
         "targets": targets,
         "cross_target": cross_target_agreement(targets),

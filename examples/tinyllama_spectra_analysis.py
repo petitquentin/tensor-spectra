@@ -30,8 +30,8 @@ from typing import Any
 
 from huggingface_hub import HfApi
 
-from tensor_spectra.cli.runner import dry_run_plan, run_pipeline
 from tensor_spectra.config import TensorSpectraConfig, config_hash, dump_config
+from tensor_spectra.pipeline import dry_run_plan, run_pipeline
 from tensor_spectra.viz import ViewFilters, load_results, render_figures
 
 DEFAULT_MODEL = "TinyLlama/TinyLlama-1.1B-Chat-v1.0"
