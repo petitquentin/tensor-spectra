@@ -40,6 +40,10 @@ uv run ruff format --check .
 
 After changing dependencies, run `uv lock` and commit the updated `uv.lock`.
 
+Numerical regressions are guarded by golden-output tests (`tests/test_golden.py`, see
+[`tests/golden/README.md`](tests/golden/README.md)); analysis performance is measured with
+[`benchmarks/bench_analysis.py`](benchmarks/README.md) on synthetic, model-shaped inputs.
+
 ## Reproducibility core
 
 ```python
