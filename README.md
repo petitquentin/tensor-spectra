@@ -218,14 +218,9 @@ scale them to available hardware.
 Improved presets for every example model are in `examples/improved/`:
 
 ```bash
-bash examples/improved/run_tinyllama_improved.sh
-bash examples/improved/run_smollm2_135m_improved.sh
-bash examples/improved/run_llama32_1b_improved.sh
-bash examples/improved/run_llama31_8b_improved.sh
-bash examples/improved/run_llama31_8b_instruct_improved.sh
-bash examples/improved/run_qwen25_3b_improved.sh
-bash examples/improved/run_qwen25_7b_improved.sh
-bash examples/improved/run_qwen25_14b_improved.sh
+bash examples/improved/run.sh --list      # tinyllama, smollm2_135m, llama32_1b, ...
+bash examples/improved/run.sh tinyllama
+bash examples/improved/full/run.sh qwen25_14b   # sweep up to the model context limit
 ```
 
 All presets include `singular_values_depth` (largest/smallest values) and

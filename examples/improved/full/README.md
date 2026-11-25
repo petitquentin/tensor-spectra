@@ -1,12 +1,12 @@
 # Full context sweeps
 
-Run any of these presets from the repository root:
+Run any preset of [`../presets.sh`](../presets.sh) from the repository root:
 
 ```bash
-bash examples/improved/full/run_tinyllama_improved.sh
+bash examples/improved/full/run.sh tinyllama
 ```
 
-These scripts reuse the parent directory's analysis and figure runner. By
+This script reuses the parent directory's presets and analysis/figure runner. By
 default, they read `max_position_embeddings` with Hugging Face `AutoConfig`
 for the selected `MODEL` and `REVISION`, without loading model weights, then
 test every power of two starting at 32 and not exceeding that limit. For
@@ -25,8 +25,8 @@ configuration, so it requires cached configuration or Hugging Face access
 (and authentication for gated models).
 
 ```bash
-DRY_RUN=1 bash examples/improved/full/run_llama32_1b_improved.sh
-SEQUENCE_LENGTHS=32,64,128 bash examples/improved/full/run_tinyllama_improved.sh
+DRY_RUN=1 bash examples/improved/full/run.sh llama32_1b
+SEQUENCE_LENGTHS=32,64,128 bash examples/improved/full/run.sh tinyllama
 ```
 
 Default run names and output directories match the parent presets; results

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Shared runner sourced by the model presets in this directory.
-# Run a model preset from the repository root.
+# Shared runner sourced by run.sh and full/run.sh after a preset sets MODEL, RUN_NAME,
+# OUTPUT_DIR and FIGURE_DIR. Not meant to be executed directly.
 #
 # Results retain sequence-length suffixes; figures combine the saved sweeps
 # under OUTPUT_DIR and are written directly into FIGURE_DIR.

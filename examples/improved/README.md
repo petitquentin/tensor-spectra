@@ -1,24 +1,27 @@
 # Improved analysis presets
 
-Run these scripts from the repository root. Each preset uses the shared
-`_run.sh` runner, saves sequence-length-scoped results, and renders figures from
-all saved sweeps in that experiment family.
+Run `run.sh <preset>` from the repository root. Presets are defined in
+[`presets.sh`](presets.sh) (model, run name, result and figure directories); the shared
+`_run.sh` runner saves sequence-length-scoped results and renders figures from all saved
+sweeps in that experiment family. `bash examples/improved/run.sh --list` prints the presets.
 
-| Script | Default model |
+| Preset | Default model |
 | --- | --- |
-| `run_tinyllama_improved.sh` | `TinyLlama/TinyLlama-1.1B-Chat-v1.0` |
-| `run_smollm2_135m_improved.sh` | `HuggingFaceTB/SmolLM2-135M` |
-| `run_llama32_1b_improved.sh` | `meta-llama/Llama-3.2-1B` |
-| `run_llama31_8b_improved.sh` | `meta-llama/Llama-3.1-8B` |
-| `run_llama31_8b_instruct_improved.sh` | `meta-llama/Llama-3.1-8B-Instruct` |
-| `run_qwen25_3b_improved.sh` | `Qwen/Qwen2.5-3B-Instruct` |
-| `run_qwen25_7b_improved.sh` | `Qwen/Qwen2.5-7B-Instruct` |
-| `run_qwen25_14b_improved.sh` | `Qwen/Qwen2.5-14B-Instruct` |
+| `tinyllama` | `TinyLlama/TinyLlama-1.1B-Chat-v1.0` |
+| `smollm2_135m` | `HuggingFaceTB/SmolLM2-135M` |
+| `llama32_1b` | `meta-llama/Llama-3.2-1B` |
+| `llama31_8b` | `meta-llama/Llama-3.1-8B` |
+| `llama31_8b_instruct` | `meta-llama/Llama-3.1-8B-Instruct` |
+| `qwen25_3b` | `Qwen/Qwen2.5-3B-Instruct` |
+| `qwen25_7b` | `Qwen/Qwen2.5-7B-Instruct` |
+| `qwen25_14b` | `Qwen/Qwen2.5-14B-Instruct` |
 
 ```bash
 SEQUENCE_LENGTHS=128,256 N_SAMPLES=3 \
-  bash examples/improved/run_tinyllama_improved.sh
+  bash examples/improved/run.sh tinyllama
 ```
+
+To add a model, append one line to `presets.sh`.
 
 Defaults include largest/smallest singular values versus Layer ID
 (`singular_values_depth`) and the largest-to-smallest ratio
@@ -26,9 +29,8 @@ Defaults include largest/smallest singular values versus Layer ID
 are saved at per-unit granularity. Every available sequence length gets its own
 endpoint and ratio figures.
 
-The Qwen 14B preset was moved here from `examples/run_qwen25_14b_improved.sh`.
-It retains `runs/improved/qwen25-14B/` and `figures/improved/qwen25-14B/`.
-The other presets use their model-specific directory names under `runs/improved/`
+The Qwen 14B preset uses `runs/improved/qwen25-14B/` and `figures/improved/qwen25-14B/`;
+the other presets use their model-specific directory names under `runs/improved/`
 and `figures/improved/`.
 
 Environment overrides:
@@ -45,6 +47,6 @@ Environment overrides:
 Keep the same revision and analysis settings when aggregating saved sweeps.
 Use separate experiment directories when changing those settings.
 
-The presets in [`full/`](full/README.md) use the same analysis and figures,
+[`full/run.sh`](full/README.md) takes the same presets, analysis, and figures,
 but default to all powers of two from 32 through the model's configured context
 limit instead of stopping at 2048.
