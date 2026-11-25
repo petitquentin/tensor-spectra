@@ -61,6 +61,11 @@ def _parser() -> argparse.ArgumentParser:
         help="load the model and report the grid without analysis",
     )
     run_parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="reuse per-sample checkpoints left by an interrupted run with the same config",
+    )
+    run_parser.add_argument(
         "--skip-existing",
         action="store_true",
         help="return successfully when the canonical result already exists",
@@ -144,7 +149,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             plan = dry_run_plan(config)
             print(json.dumps(plan, indent=2, sort_keys=True))
             return 0 if plan["all_targets_supported"] else 2
-        run_pipeline(config, skip_existing=args.skip_existing)
+        run_pipeline(config, skip_existing=args.skip_existing, resume=args.resume)
         return 0
     except SystemExit:
         raise

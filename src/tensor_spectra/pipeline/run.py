@@ -19,6 +19,7 @@ from tensor_spectra.data import BenchmarkSample, load_benchmark_samples
 from tensor_spectra.extraction import TargetBundle, capture_targets, default_registry
 from tensor_spectra.logging import LoggedSample, result_path, write_many
 from tensor_spectra.models import describe, input_device, load_model_and_tokenizer
+from tensor_spectra.pipeline.checkpoint import CheckpointStore, SampleCheckpoint
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,12 +146,50 @@ def _logged_sample(
     )
 
 
-def run_pipeline(config: TensorSpectraConfig, *, skip_existing: bool = False) -> RunOutcome:
-    """Execute a complete TensorSpectra run and persist its result."""
+def _analyze_and_checkpoint(
+    bundles: dict[str, TargetBundle],
+    config: TensorSpectraConfig,
+    failures: list[dict[str, Any]],
+    store: CheckpointStore,
+    *,
+    sample_id: int | None,
+) -> SampleCheckpoint:
+    first_failure = len(failures)
+    analyzed_targets, matrix_count = _analyze_bundles(
+        bundles, config, failures, sample_id=sample_id
+    )
+    checkpoint = SampleCheckpoint(
+        sample_id=sample_id,
+        analysis=analyzed_targets,
+        matrix_count=matrix_count,
+        failures=failures[first_failure:],
+        captured_targets=list(bundles),
+    )
+    store.save(checkpoint)
+    return checkpoint
+
+
+def run_pipeline(
+    config: TensorSpectraConfig,
+    *,
+    skip_existing: bool = False,
+    resume: bool = False,
+) -> RunOutcome:
+    """Execute a complete TensorSpectra run and persist its result.
+
+    Every analyzed sample is checkpointed under ``<run dir>/.checkpoints``. With
+    ``resume=True``, samples whose checkpoint matches the current configuration hash are
+    restored instead of recomputed; samples whose extraction failed are retried. Checkpoints
+    are deleted once the final result is written.
+    """
     output_path = result_path(config)
     if skip_existing and output_path.is_file():
         print(f"Skipping existing result: {output_path}")
         return RunOutcome(output_path, 0, 0, skipped=True)
+
+    store = CheckpointStore(config)
+    if not resume:
+        store.clear()
 
     print(f"Loading model: {config.model.hf_id}@{config.model.revision}")
     model, tokenizer = load_model_and_tokenizer(config)
@@ -165,24 +204,51 @@ def run_pipeline(config: TensorSpectraConfig, *, skip_existing: bool = False) ->
     failures: list[dict[str, Any]] = []
     total = len(samples)
 
+    def record(checkpoint: SampleCheckpoint, sample: BenchmarkSample | None) -> None:
+        nonlocal successful_sample_count
+        if not checkpoint.analysis:
+            return
+        if any(not _is_static(target) for target in checkpoint.analysis):
+            successful_sample_count += 1
+        successes.append(
+            _logged_sample(
+                0 if checkpoint.sample_id is None else checkpoint.sample_id,
+                checkpoint.analysis,
+                checkpoint.matrix_count,
+                sample,
+            )
+        )
+
     if not samples:
         # Model-only run: static targets are extracted once without a forward pass.
-        try:
-            bundles = capture_targets(model, None, config)
-        except Exception as exc:
-            error = f"{type(exc).__name__}: {exc}"
-            failures.extend(
-                _failure(None, target, "extraction", error) for target in config.targets.selected
-            )
-            bundles = {}
-        analyzed_targets, matrix_count = _analyze_bundles(bundles, config, failures, sample_id=None)
-        if analyzed_targets:
-            if any(not _is_static(target) for target in analyzed_targets):
-                successful_sample_count += 1
-            successes.append(_logged_sample(0, analyzed_targets, matrix_count, None))
+        restored = store.load(None) if resume else None
+        if restored is not None:
+            print("Restored model-level analysis from checkpoint")
+            failures.extend(restored.failures)
+            record(restored, None)
+        else:
+            try:
+                bundles = capture_targets(model, None, config)
+            except Exception as exc:
+                error = f"{type(exc).__name__}: {exc}"
+                failures.extend(
+                    _failure(None, target, "extraction", error)
+                    for target in config.targets.selected
+                )
+                bundles = {}
+            record(_analyze_and_checkpoint(bundles, config, failures, store, sample_id=None), None)
 
     static_captured = False
     for sample_id, sample in enumerate(samples):
+        restored = store.load(sample_id) if resume else None
+        if restored is not None:
+            print(f"Restored sample {sample_id + 1}/{total} from checkpoint")
+            failures.extend(restored.failures)
+            static_captured = static_captured or any(
+                _is_static(target) for target in restored.captured_targets
+            )
+            record(restored, sample)
+            continue
         print(f"Analyzing sample {sample_id + 1}/{total}")
         # Static targets do not depend on the input: capture them with the first sample only.
         include_static = not static_captured
@@ -207,13 +273,10 @@ def run_pipeline(config: TensorSpectraConfig, *, skip_existing: bool = False) ->
             print(f"Sample {sample_id} failed: {error}", file=sys.stderr)
             continue
         static_captured = static_captured or any(_is_static(target) for target in bundles)
-        analyzed_targets, matrix_count = _analyze_bundles(
-            bundles, config, failures, sample_id=sample_id
+        record(
+            _analyze_and_checkpoint(bundles, config, failures, store, sample_id=sample_id),
+            sample,
         )
-        if analyzed_targets:
-            if any(not _is_static(target) for target in analyzed_targets):
-                successful_sample_count += 1
-            successes.append(_logged_sample(sample_id, analyzed_targets, matrix_count, sample))
     print(
         f"Completed {successful_sample_count}/{total} successful samples, "
         f"{len(failures)} target failures"
@@ -225,6 +288,7 @@ def run_pipeline(config: TensorSpectraConfig, *, skip_existing: bool = False) ->
         failures=failures,
         model_metadata=_model_metadata(config, architecture),
     )
+    store.clear()
     print(
         f"Wrote {written_path} ({successful_sample_count} successful samples, "
         f"{len(failures)} target failures)"

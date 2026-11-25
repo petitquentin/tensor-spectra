@@ -35,7 +35,7 @@ src/tensor_spectra/
   analysis/      orchestrator.py (run/analyze_target), crosslayer/ package
   approx/        low_rank, quant, combined, functional (attention-aware), orchestrator
   logging/       result document, result.schema.json, NPZ sidecars
-  pipeline/      run_pipeline / dry_run_plan (end-to-end run)
+  pipeline/      run_pipeline / dry_run_plan (end-to-end run), checkpoint.py (--resume)
   cli/           argument parsing only
   viz/           data/ (series per figure family), figures/ (builders + render), names.py
   web/           Dash explorer
@@ -59,6 +59,8 @@ docs/            user docs; history/ holds the original SPECS.md and past audits
   (`analysis/crosslayer/features.py`, `approx.low_rank.svd64`).
 - Heavy stacks (matplotlib, plotly, dash) must stay lazily imported; `run` must not import them.
 - Failures are isolated per sample and per target and recorded under `failures`.
+- Analysis results must stay `torch.load(weights_only=True)`-safe (dicts, lists, primitives,
+  tensors) so per-sample checkpoints can be restored; NumPy values are converted on save.
 - Results must not change silently: if golden tests fail, either fix the regression or regenerate
   the golden files deliberately and say why in the commit message.
 - Public import paths (`tensor_spectra.analysis`, `.viz`, `.viz.data`, `.viz.figures`, `.cli`,

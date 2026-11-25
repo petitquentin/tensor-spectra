@@ -144,6 +144,16 @@ canonical `result.json` already exists:
 uv run python -m tensor_spectra run --config tests/configs/tiny.yaml --skip-existing
 ```
 
+Every analyzed sample is checkpointed under `<output.dir>/<run_name>/.checkpoints/`. If a run is
+interrupted (crash, out-of-memory, job time limit), rerun the same command with `--resume`: samples
+whose checkpoint matches the configuration hash are restored instead of recomputed, samples whose
+extraction failed are retried, and the checkpoints are deleted once `result.json` is written. A run
+without `--resume` discards existing checkpoints.
+
+```bash
+uv run python -m tensor_spectra run --config my-run.yaml --resume
+```
+
 Failures during one sample are recorded once per selected target under `failures`; later samples
 continue normally. `aggregates.run_summary` reports successful samples, failed samples, target
 failures, and the total analyzed matrix count.

@@ -26,7 +26,7 @@ cli: argument parsing only → pipeline / viz / web
 | `analysis/crosslayer` | `common` → `features` (cached per-layer SVD/Gram) → `measures` → `similarity` (+ `matching`) → `clustering` → `analyze` | `analyze_cross_layer`, `similarity_matrix` |
 | `approx` | Low-rank / quantization / combined curves (`orchestrator.py`), attention-aware Q/K/V errors (`functional.py`) | `analyze_bundle_approximation`, `analyze_attention_aware` |
 | `logging` | Result document, JSON Schema validation, NPZ sidecars | `write_many`, `read`, `resolve_array` |
-| `pipeline` | End-to-end run with per-sample and per-target failure isolation | `run_pipeline`, `dry_run_plan` |
+| `pipeline` | End-to-end run with per-sample and per-target failure isolation; per-sample checkpoints and `--resume` (`checkpoint.py`) | `run_pipeline`, `dry_run_plan`, `CheckpointStore` |
 | `cli` | `python -m tensor_spectra {run,figures,explore}` parsing and dispatch | `main` |
 | `viz` | Model-free result loading (`data/results.py`), series per figure family (`data/*`), Matplotlib builders per family (`figures/*`), registry/writing (`figures/render.py`) | `load_results`, `render_figures` |
 | `web` | Dash explorer reusing `viz.data` series | `run_server` |
