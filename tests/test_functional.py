@@ -138,3 +138,32 @@ def test_pre_and_post_rope_hook_captures_report_different_spectra() -> None:
     assert comparison["enabled"] is True
     assert comparison["spectra_differ"] is True
     assert any(record["spectra_differ"] for record in comparison["records"])
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires a CUDA device")
+def test_attention_aware_accepts_accelerator_resident_bundles() -> None:
+    from dataclasses import replace
+
+    from golden.harness import diff, normalize
+    from tensor_spectra.testing import synthetic_bundles
+
+    config = load_config(
+        CONFIG_PATH,
+        [
+            "--targets.selected",
+            "[kv_cache.K, kv_cache.V, queries.Q]",
+            "--approximation.attention_aware.enabled",
+            "true",
+        ],
+    )
+    cpu_bundles = synthetic_bundles("golden", targets=("queries.Q", "kv_cache.K", "kv_cache.V"))
+    cuda_bundles = {
+        name: replace(
+            bundle,
+            records=[replace(record, matrix=record.matrix.cuda()) for record in bundle.records],
+        )
+        for name, bundle in cpu_bundles.items()
+    }
+    expected = analyze_attention_aware(cpu_bundles, config)
+    actual = analyze_attention_aware(cuda_bundles, config)
+    assert diff(normalize(expected), normalize(actual)) == []

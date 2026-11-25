@@ -172,9 +172,11 @@ def analyze_attention_aware(
                 if values is not None
                 else None
             )
-            q = query_record.matrix
-            k = key_record.matrix
-            v = value_record.matrix if value_record is not None else None
+            # Approximations and causal attention are evaluated in float64 on the CPU;
+            # keep every operand there even when capture ran on an accelerator.
+            q = query_record.matrix.detach().cpu()
+            k = key_record.matrix.detach().cpu()
+            v = value_record.matrix.detach().cpu() if value_record is not None else None
             low_rank_keys, quantized_keys = approximated(key_record)
             low_rank_values, quantized_values = (
                 approximated(value_record) if value_record is not None else ([], [])
