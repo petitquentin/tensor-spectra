@@ -8,6 +8,10 @@ import torch
 
 from tensor_spectra.analysis.crosslayer.common import CrossLayerError
 
+# Centered float64 copies are cached per layer only up to this size, so long sequences
+# (e.g. 65k tokens x 4k channels = 2 GiB per layer) fall back to recomputing per pair.
+CENTERED_CACHE_MAX_BYTES = 64 * 2**20
+
 
 def _as_matrix(value: torch.Tensor) -> torch.Tensor:
     if not isinstance(value, torch.Tensor) or value.ndim != 2 or min(value.shape) <= 0:
@@ -19,11 +23,21 @@ class MatrixFeatures:
     """Per-matrix quantities computed once and shared by every pairwise comparison.
 
     Only small derived values are retained (singular values, top-k bases, scalar norms,
-    and a token Gram matrix when it is no larger than the matrix itself), so caching one
-    instance per layer keeps memory proportional to the input bundle.
+    a token Gram matrix when it is no larger than the matrix itself, and the centered
+    float64 matrix up to ``CENTERED_CACHE_MAX_BYTES``), so caching one instance per layer
+    keeps memory proportional to the input bundle.
     """
 
-    __slots__ = ("_basis_k", "_gram", "_left", "_right", "_self_norm", "_spectrum", "matrix")
+    __slots__ = (
+        "_basis_k",
+        "_centered",
+        "_gram",
+        "_left",
+        "_right",
+        "_self_norm",
+        "_spectrum",
+        "matrix",
+    )
 
     def __init__(self, matrix: torch.Tensor) -> None:
         if not isinstance(matrix, torch.Tensor) or matrix.ndim != 2 or min(matrix.shape) <= 0:
@@ -35,6 +49,7 @@ class MatrixFeatures:
         self._spectrum: torch.Tensor | None = None
         self._gram: torch.Tensor | None = None
         self._self_norm: torch.Tensor | None = None
+        self._centered: torch.Tensor | None = None
 
     @property
     def shape(self) -> tuple[int, int]:
@@ -44,8 +59,13 @@ class MatrixFeatures:
         return _as_matrix(self.matrix)
 
     def centered(self) -> torch.Tensor:
+        if self._centered is not None:
+            return self._centered
         value = self.as_float64()
-        return value - value.mean(dim=0, keepdim=True)
+        centered = value - value.mean(dim=0, keepdim=True)
+        if centered.numel() * centered.element_size() <= CENTERED_CACHE_MAX_BYTES:
+            self._centered = centered
+        return centered
 
     @property
     def uses_token_gram(self) -> bool:
