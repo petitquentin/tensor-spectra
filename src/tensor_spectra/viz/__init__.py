@@ -6,8 +6,13 @@ does not pull in matplotlib.
 
 from __future__ import annotations
 
+import os
 from importlib import import_module
 from typing import TYPE_CHECKING, Any
+
+# Matplotlib reads its config dir at import time; set a writable default before any
+# viz submodule (figures, style) imports it. This does not import matplotlib itself.
+os.environ.setdefault("MPLCONFIGDIR", "/tmp/tensor_spectra-matplotlib")
 
 if TYPE_CHECKING:
     from tensor_spectra.viz.data import (
