@@ -222,3 +222,65 @@ def test_spectrum_validation_rejects_unsorted_or_incomplete_full_input() -> None
         analyze_spectrum([3, 4], (4, 4))
     with pytest.raises(ValueError, match="full spectrum"):
         analyze_spectrum([4, 3], (4, 4), truncated=False)
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        SpectralOptions(),
+        SpectralOptions(
+            compute_singular_vectors=True,
+            per_row_value_stats=True,
+            per_col_value_stats=True,
+            decay_type="exponential",
+        ),
+    ],
+)
+def test_batched_analysis_matches_single_matrix_results(options: SpectralOptions) -> None:
+    import math
+
+    import numpy as np
+
+    from tensor_spectra.spectral import analyze_matrices
+
+    generator = torch.Generator().manual_seed(3)
+    matrices = [
+        torch.randn(12, 5, generator=generator),
+        torch.randn(7, 9, generator=generator),
+        torch.zeros(12, 5),
+        torch.full((12, 5), float("nan")),
+        torch.randn(12, 5, generator=generator),
+    ]
+    batched = analyze_matrices(matrices, options)
+    assert len(batched) == len(matrices)
+
+    def same(left, right, path="$"):
+        if isinstance(left, dict):
+            assert left.keys() == right.keys(), path
+            for key in left:
+                same(left[key], right[key], f"{path}.{key}")
+        elif isinstance(left, (list, tuple)):
+            assert len(left) == len(right), path
+            for index, (first, second) in enumerate(zip(left, right, strict=True)):
+                same(first, second, f"{path}[{index}]")
+        elif isinstance(left, torch.Tensor):
+            assert torch.allclose(left, right, rtol=1e-5, atol=1e-6, equal_nan=True), path
+        elif isinstance(left, float) and not isinstance(left, bool):
+            assert (math.isnan(left) and math.isnan(right)) or np.isclose(
+                left, right, rtol=1e-5, atol=1e-6
+            ), (path, left, right)
+        else:
+            assert left == right, (path, left, right)
+
+    for matrix, result in zip(matrices, batched, strict=True):
+        single = analyze_matrix(matrix, options)
+        if options.compute_singular_vectors and result["singular_vectors"] is not None:
+            # Singular vectors are defined up to sign; compare projectors instead.
+            for side in ("left", "right"):
+                a, b = result["singular_vectors"][side], single["singular_vectors"][side]
+                assert torch.allclose(a @ a.T, b @ b.T, atol=1e-5)
+            result = {**result, "singular_vectors": None}
+            single = {**single, "singular_vectors": None}
+        same(result, single)
+    assert batched[2]["issues"] == ["zero_matrix"]
+    assert batched[3]["valid"] is False

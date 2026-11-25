@@ -16,7 +16,7 @@ from tensor_spectra.config import TensorSpectraConfig
 from tensor_spectra.extraction import MatrixRecord, TargetBundle
 from tensor_spectra.spectral import (
     SpectralOptions,
-    analyze_matrix,
+    analyze_matrices,
     analyze_spectrum,
     randomized_singular_values,
 )
@@ -163,27 +163,28 @@ def _analyze_target(
 ) -> dict[str, Any]:
     records_by_layer: dict[int, list[tuple[MatrixRecord, dict[str, Any]]]] = defaultdict(list)
     all_metrics: list[dict[str, Any]] = []
-    for record in sorted(
+    ordered = sorted(
         bundle.records,
         key=lambda item: (item.layer, -1 if item.unit is None else item.unit),
-    ):
-        if (
-            bundle.target == "attention_probs"
-            and config.targets.attention_probs.svd == "randomized"
-        ):
-            singular_values = randomized_singular_values(
-                record.matrix,
-                config.targets.attention_probs.top_k,
-                seed=config.seed + 1_000_003 * record.layer + (record.unit or 0),
-            )
-            metrics = analyze_spectrum(
-                singular_values,
+    )
+    if bundle.target == "attention_probs" and config.targets.attention_probs.svd == "randomized":
+        spectra = [
+            analyze_spectrum(
+                randomized_singular_values(
+                    record.matrix,
+                    config.targets.attention_probs.top_k,
+                    seed=config.seed + 1_000_003 * record.layer + (record.unit or 0),
+                ),
                 tuple(record.matrix.shape),
                 options,
                 truncated=True,
             )
-        else:
-            metrics = analyze_matrix(record.matrix, options)
+            for record in ordered
+        ]
+    else:
+        # One batched engine call per target: same-shape matrices share SVD/stat kernels.
+        spectra = analyze_matrices([record.matrix for record in ordered], options)
+    for record, metrics in zip(ordered, spectra, strict=True):
         if config.output.verbosity == "summary":
             metrics.pop("singular_values", None)
         records_by_layer[record.layer].append((record, metrics))

@@ -1,8 +1,14 @@
-"""Pure fp32 thin-SVD spectral and numerical analysis."""
+"""Pure fp32 thin-SVD spectral and numerical analysis, batched over same-shape matrices.
+
+``analyze_matrices`` stacks matrices that share a shape and device into ``[N, R, C]`` batches
+and computes every metric with batched tensor ops, transferring results to Python once per
+batch. ``analyze_matrix`` and ``analyze_spectrum`` are the single-matrix entry points.
+"""
 
 from __future__ import annotations
 
 import math
+from collections import defaultdict
 from collections.abc import Sequence
 from typing import Any
 
@@ -13,13 +19,35 @@ from tensor_spectra.config import AnalysisConfig
 from tensor_spectra.spectral.options import SpectralOptions, resolve_options
 
 OUTLIER_IQR_MULTIPLIER = 1.5
+# Upper bound on the float32 bytes stacked into one [N, R, C] batch.
+_BATCH_BYTES = 256 * 2**20
+_QUANTILE_MAX_ELEMENTS = 2**24  # torch.quantile input-size limit
+# Batched LAPACK SVD on a multi-core CPU beats batched cuSOLVER for per-head matrices
+# (measured up to 2048 x 512); keep the SVD on the accelerator only for large matrices.
+_ACCELERATOR_SVD_MIN_DIM = 1024
+
+MatrixLike = torch.Tensor | np.ndarray | Sequence[Sequence[float]]
+
+_TRUNCATED_STATUS = {
+    "norms.frobenius": "partial_lower_bound",
+    "norms.spectral": "exact",
+    "norms.nuclear": "partial_lower_bound",
+    "rank.algebraic": "partial_lower_bound",
+    "rank.stable": "partial_lower_bound",
+    "rank.effective_entropy": "partial_lower_bound",
+    "rank.effective_entropy_squared": "partial_lower_bound",
+    "rank.numerical": "partial_lower_bound",
+    "energy_rank": "partial_top_k_normalization",
+    "condition_number": "lower_bound",
+    "decay": "partial_top_k_fit",
+}
 
 
 class SpectralInputError(ValueError):
     """Raised for malformed matrix or spectrum inputs."""
 
 
-def _matrix_tensor(matrix: torch.Tensor | np.ndarray | Sequence[Sequence[float]]) -> torch.Tensor:
+def _matrix_tensor(matrix: MatrixLike) -> torch.Tensor:
     try:
         tensor = torch.as_tensor(matrix)
     except (TypeError, ValueError) as exc:
@@ -31,54 +59,49 @@ def _matrix_tensor(matrix: torch.Tensor | np.ndarray | Sequence[Sequence[float]]
     return tensor.detach().to(dtype=torch.float32)
 
 
-def _rank_tolerance(singular_values: torch.Tensor, shape: tuple[int, int]) -> float:
-    if not len(singular_values) or singular_values[0] == 0:
-        return 0.0
-    return float(torch.finfo(torch.float32).eps * max(shape) * singular_values[0].item())
-
-
-def _clean_spectrum(singular_values: torch.Tensor, shape: tuple[int, int]) -> torch.Tensor:
-    tolerance = _rank_tolerance(singular_values, shape)
-    return torch.where(singular_values > tolerance, singular_values, 0.0)
-
-
 def _key(value: float) -> str:
     return format(value, "g")
 
 
-def _distribution_effective_rank(weights: torch.Tensor) -> float:
-    total = weights.sum()
-    if total <= 0:
-        return 0.0
-    probabilities = weights[weights > 0] / total
-    entropy = -(probabilities * probabilities.log()).sum()
-    return float(entropy.exp().item())
+def _row_quantile(values: torch.Tensor, q: float | torch.Tensor) -> torch.Tensor:
+    """Quantile along dim 1 of ``[N, M]``, chunked to respect torch.quantile limits."""
+    rows_per_chunk = max(1, _QUANTILE_MAX_ELEMENTS // max(values.shape[1], 1))
+    return torch.cat(
+        [torch.quantile(chunk, q, dim=1) for chunk in torch.split(values, rows_per_chunk)]
+    )
 
 
-def _energy_ranks(singular_values: torch.Tensor, thresholds: tuple[float, ...]) -> dict[str, int]:
-    squared = singular_values.square()
-    total = squared.sum()
-    if total <= 0:
-        return {_key(threshold): 0 for threshold in thresholds}
-    cumulative = squared.cumsum(dim=0) / total
-    return {
-        _key(threshold): int(
-            torch.searchsorted(
-                cumulative,
-                torch.tensor(threshold, dtype=cumulative.dtype, device=cumulative.device),
-            ).item()
-            + 1
-        )
-        for threshold in thresholds
-    }
+def _distribution_effective_rank(weights: torch.Tensor) -> torch.Tensor:
+    """exp(entropy) of each row of non-negative ``weights`` ``[N, k]`` (0 for empty rows)."""
+    total = weights.sum(dim=1, keepdim=True)
+    safe_total = torch.where(total > 0, total, torch.ones_like(total))
+    probabilities = weights / safe_total
+    terms = torch.where(
+        probabilities > 0,
+        probabilities * probabilities.clamp_min(torch.finfo(weights.dtype).tiny).log(),
+        torch.zeros_like(probabilities),
+    )
+    effective = (-terms.sum(dim=1)).exp()
+    return torch.where(total.squeeze(1) > 0, effective, torch.zeros_like(effective))
+
+
+def _energy_ranks(cleaned: torch.Tensor, thresholds: tuple[float, ...]) -> torch.Tensor:
+    """``[N, len(thresholds)]`` smallest ranks whose cumulative energy reaches each threshold."""
+    squared = cleaned.square()
+    total = squared.sum(dim=1, keepdim=True)
+    safe_total = torch.where(total > 0, total, torch.ones_like(total))
+    cumulative = (squared.cumsum(dim=1) / safe_total).contiguous()
+    targets = torch.tensor(thresholds, dtype=cumulative.dtype, device=cumulative.device)
+    ranks = torch.searchsorted(cumulative, targets.expand(len(cumulative), -1).contiguous()) + 1
+    return torch.where(total > 0, ranks, torch.zeros_like(ranks))
 
 
 def _decay_fit(
-    singular_values: torch.Tensor,
+    values: np.ndarray,
     decay_type: str,
     index_range: tuple[int, int | None],
 ) -> dict[str, Any]:
-    values = singular_values.detach().cpu().numpy().astype(np.float64)
+    values = values.astype(np.float64)
     indices = np.arange(1, len(values) + 1, dtype=np.float64)
     start, configured_end = index_range
     end = len(values) if configured_end is None else min(configured_end, len(values))
@@ -109,109 +132,153 @@ def _decay_fit(
     return result
 
 
-def _norm_summary(values: torch.Tensor) -> dict[str, float]:
-    return {
-        "max": float(values.max().item()),
-        "mean": float(values.mean().item()),
-        "p50": float(torch.quantile(values, 0.50).item()),
-        "p99": float(torch.quantile(values, 0.99).item()),
-    }
-
-
-def _column_statistics(matrix: torch.Tensor) -> dict[str, list[float]]:
-    dynamic_range = matrix.max(dim=0).values - matrix.min(dim=0).values
-    centered = matrix - matrix.mean(dim=0, keepdim=True)
-    second_moment = centered.square().mean(dim=0)
-    fourth_moment = centered.pow(4).mean(dim=0)
-    excess_kurtosis = torch.where(
-        second_moment > 0,
-        fourth_moment / second_moment.square() - 3,
-        torch.zeros_like(second_moment),
-    )
-    return {
-        "dynamic_range": dynamic_range.detach().cpu().tolist(),
-        "excess_kurtosis": excess_kurtosis.detach().cpu().tolist(),
-    }
-
-
-def _axis_value_statistics(matrix: torch.Tensor, dim: int) -> dict[str, torch.Tensor]:
-    return {
-        "min": matrix.min(dim=dim).values.detach().cpu(),
-        "max": matrix.max(dim=dim).values.detach().cpu(),
-        "positive_count": (matrix > 0).sum(dim=dim).detach().cpu(),
-        "negative_count": (matrix < 0).sum(dim=dim).detach().cpu(),
-        "zero_count": (matrix == 0).sum(dim=dim).detach().cpu(),
-        "mean": matrix.mean(dim=dim).detach().cpu(),
-        "median": matrix.median(dim=dim).values.detach().cpu(),
-        "variance": matrix.var(dim=dim, unbiased=False).detach().cpu(),
-        "std": matrix.std(dim=dim, unbiased=False).detach().cpu(),
-        "q25": torch.quantile(matrix, 0.25, dim=dim).detach().cpu(),
-        "q75": torch.quantile(matrix, 0.75, dim=dim).detach().cpu(),
-    }
-
-
 def _spectrum_metrics(
     singular_values: torch.Tensor,
     shape: tuple[int, int],
     options: SpectralOptions,
     *,
     truncated: bool,
-) -> dict[str, Any]:
-    cleaned = _clean_spectrum(singular_values, shape)
-    spectral = float(singular_values[0].item()) if len(singular_values) else 0.0
-    frobenius = float(torch.linalg.vector_norm(singular_values).item())
-    nuclear = float(singular_values.sum().item())
-    algebraic_rank = int((cleaned > 0).sum().item())
-    full_size = min(shape)
-    stable_rank = frobenius**2 / spectral**2 if spectral > 0 else 0.0
-    condition_lower_bound = (
-        spectral / float(cleaned[-1].item()) if len(cleaned) and cleaned[-1] > 0 else math.inf
+) -> list[dict[str, Any]]:
+    """Spectrum-derived metrics for each row of ``singular_values`` ``[N, k]`` (descending)."""
+    eps = torch.finfo(torch.float32).eps
+    spectral = singular_values[:, 0]
+    tolerance = eps * max(shape) * spectral
+    cleaned = torch.where(
+        singular_values > tolerance.unsqueeze(1), singular_values, torch.zeros_like(singular_values)
     )
-    condition = math.inf if algebraic_rank < full_size else condition_lower_bound
-
-    result: dict[str, Any] = {
-        "shape": list(shape),
-        "analysis_dtype": "float32",
-        "valid": True,
-        "issues": ["zero_matrix"] if spectral == 0 else [],
-        "spectrum": f"truncated@{len(cleaned)}" if truncated else "full",
-        "singular_values": singular_values.detach().cpu().tolist(),
-        "norms": {
-            "frobenius": frobenius,
-            "spectral": spectral,
-            "nuclear": nuclear,
-        },
-        "rank": {
-            "algebraic": algebraic_rank,
-            "stable": stable_rank,
-            "effective_entropy": _distribution_effective_rank(singular_values),
-            "effective_entropy_squared": _distribution_effective_rank(singular_values.square()),
-            "numerical": {
-                _key(tolerance): int((singular_values > tolerance * spectral).sum().item())
-                if spectral > 0
-                else 0
-                for tolerance in options.numerical_rank_tol_rel
-            },
-        },
-        "energy_rank": _energy_ranks(cleaned, options.energy_thresholds),
-        "condition_number": condition_lower_bound if truncated else condition,
-        "decay": _decay_fit(cleaned, options.decay_type, options.decay_index_range),
+    frobenius = torch.linalg.vector_norm(singular_values, dim=1)
+    nuclear = singular_values.sum(dim=1)
+    algebraic = (cleaned > 0).sum(dim=1)
+    smallest = cleaned[:, -1]
+    numerical = torch.stack(
+        [
+            (singular_values > (relative * spectral).unsqueeze(1)).sum(dim=1)
+            for relative in options.numerical_rank_tol_rel
+        ],
+        dim=1,
+    )
+    host = {
+        "spectral": spectral.tolist(),
+        "frobenius": frobenius.tolist(),
+        "nuclear": nuclear.tolist(),
+        "algebraic": algebraic.tolist(),
+        "smallest": smallest.tolist(),
+        "effective": _distribution_effective_rank(singular_values).tolist(),
+        "effective_squared": _distribution_effective_rank(singular_values.square()).tolist(),
+        "numerical": numerical.tolist(),
+        "energy": _energy_ranks(cleaned, options.energy_thresholds).tolist(),
+        "values": singular_values.detach().cpu().tolist(),
+        "cleaned": cleaned.detach().cpu().numpy(),
     }
-    if truncated:
-        result["metric_status"] = {
-            "norms.frobenius": "partial_lower_bound",
-            "norms.spectral": "exact",
-            "norms.nuclear": "partial_lower_bound",
-            "rank.algebraic": "partial_lower_bound",
-            "rank.stable": "partial_lower_bound",
-            "rank.effective_entropy": "partial_lower_bound",
-            "rank.effective_entropy_squared": "partial_lower_bound",
-            "rank.numerical": "partial_lower_bound",
-            "energy_rank": "partial_top_k_normalization",
-            "condition_number": "lower_bound",
-            "decay": "partial_top_k_fit",
+    full_size = min(shape)
+    results: list[dict[str, Any]] = []
+    for index in range(len(singular_values)):
+        top = host["spectral"][index]
+        fro = host["frobenius"][index]
+        rank = host["algebraic"][index]
+        smallest_value = host["smallest"][index]
+        condition_lower_bound = top / smallest_value if smallest_value > 0 else math.inf
+        condition = math.inf if rank < full_size else condition_lower_bound
+        result: dict[str, Any] = {
+            "shape": list(shape),
+            "analysis_dtype": "float32",
+            "valid": True,
+            "issues": ["zero_matrix"] if top == 0 else [],
+            "spectrum": f"truncated@{singular_values.shape[1]}" if truncated else "full",
+            "singular_values": host["values"][index],
+            "norms": {"frobenius": fro, "spectral": top, "nuclear": host["nuclear"][index]},
+            "rank": {
+                "algebraic": rank,
+                "stable": fro**2 / top**2 if top > 0 else 0.0,
+                "effective_entropy": host["effective"][index],
+                "effective_entropy_squared": host["effective_squared"][index],
+                "numerical": {
+                    _key(relative): host["numerical"][index][position] if top > 0 else 0
+                    for position, relative in enumerate(options.numerical_rank_tol_rel)
+                },
+            },
+            "energy_rank": {
+                _key(threshold): host["energy"][index][position]
+                for position, threshold in enumerate(options.energy_thresholds)
+            },
+            "condition_number": condition_lower_bound if truncated else condition,
+            "decay": _decay_fit(
+                host["cleaned"][index], options.decay_type, options.decay_index_range
+            ),
         }
-    return result
+        if truncated:
+            result["metric_status"] = dict(_TRUNCATED_STATUS)
+        results.append(result)
+    return results
+
+
+def _norm_summaries(values: torch.Tensor) -> list[dict[str, float]]:
+    maxima = values.amax(dim=1).tolist()
+    means = values.mean(dim=1).tolist()
+    p50 = _row_quantile(values, 0.50).tolist()
+    p99 = _row_quantile(values, 0.99).tolist()
+    return [
+        {"max": maxima[index], "mean": means[index], "p50": p50[index], "p99": p99[index]}
+        for index in range(len(values))
+    ]
+
+
+def _column_norm_summaries(batch: torch.Tensor) -> list[dict[str, float | int]]:
+    column_norms = torch.linalg.vector_norm(batch, dim=1)
+    summaries = _norm_summaries(column_norms)
+    q1 = _row_quantile(column_norms, 0.25)
+    q3 = _row_quantile(column_norms, 0.75)
+    threshold = q3 + OUTLIER_IQR_MULTIPLIER * (q3 - q1)
+    counts = (column_norms > threshold.unsqueeze(1)).sum(dim=1).tolist()
+    thresholds = threshold.tolist()
+    return [
+        {**summary, "outlier_count": counts[index], "outlier_threshold": thresholds[index]}
+        for index, summary in enumerate(summaries)
+    ]
+
+
+def _column_statistics(batch: torch.Tensor) -> list[dict[str, list[float]]]:
+    dynamic_range = (batch.amax(dim=1) - batch.amin(dim=1)).cpu().tolist()
+    centered = batch - batch.mean(dim=1, keepdim=True)
+    second_moment = centered.square().mean(dim=1)
+    fourth_moment = centered.pow(4).mean(dim=1)
+    safe_second = torch.where(second_moment > 0, second_moment, torch.ones_like(second_moment))
+    excess_kurtosis = torch.where(
+        second_moment > 0,
+        fourth_moment / safe_second.square() - 3,
+        torch.zeros_like(second_moment),
+    ).cpu()
+    kurtosis = excess_kurtosis.tolist()
+    return [
+        {"dynamic_range": dynamic_range[index], "excess_kurtosis": kurtosis[index]}
+        for index in range(len(batch))
+    ]
+
+
+def _axis_value_statistics(batch: torch.Tensor, dim: int) -> list[dict[str, torch.Tensor]]:
+    """Per-row (``dim=2``) or per-column (``dim=1``) value statistics of ``[N, R, C]``."""
+    moved = batch.movedim(dim, -1)
+    flat = moved.reshape(-1, moved.shape[-1])
+    q25 = _row_quantile(flat, 0.25).reshape(moved.shape[:-1])
+    q75 = _row_quantile(flat, 0.75).reshape(moved.shape[:-1])
+    stats = {
+        "min": batch.amin(dim=dim),
+        "max": batch.amax(dim=dim),
+        "positive_count": (batch > 0).sum(dim=dim),
+        "negative_count": (batch < 0).sum(dim=dim),
+        "zero_count": (batch == 0).sum(dim=dim),
+        "mean": batch.mean(dim=dim),
+        "median": batch.median(dim=dim).values,
+        "variance": batch.var(dim=dim, unbiased=False),
+        "std": batch.std(dim=dim, unbiased=False),
+        "q25": q25,
+        "q75": q75,
+    }
+    host = {name: value.detach().cpu() for name, value in stats.items()}
+    # Clone per-matrix slices so results do not keep the whole batch storage alive.
+    return [
+        {name: value[index].clone() for name, value in host.items()} for index in range(len(batch))
+    ]
 
 
 def _invalid_result(shape: tuple[int, int], issue: str) -> dict[str, Any]:
@@ -237,72 +304,99 @@ def _invalid_result(shape: tuple[int, int], issue: str) -> dict[str, Any]:
     }
 
 
-def analyze_matrix(
-    matrix: torch.Tensor | np.ndarray | Sequence[Sequence[float]],
-    options: SpectralOptions | AnalysisConfig | None = None,
-) -> dict[str, Any]:
-    """Analyze one matrix with an fp32 economy SVD and no I/O or global state."""
-    resolved = resolve_options(options)
-    tensor = _matrix_tensor(matrix)
-    shape = (tensor.shape[0], tensor.shape[1])
-    if not bool(torch.isfinite(tensor).all()):
-        return _invalid_result(shape, "non_finite_input")
-
-    if resolved.compute_singular_vectors:
-        left, singular_values, right_h = torch.linalg.svd(tensor, full_matrices=False)
+def _analyze_batch(batch: torch.Tensor, options: SpectralOptions) -> list[dict[str, Any]]:
+    """Analyze finite matrices stacked as ``[N, R, C]``."""
+    shape = (batch.shape[1], batch.shape[2])
+    svd_input = batch if min(shape) >= _ACCELERATOR_SVD_MIN_DIM else batch.cpu()
+    if options.compute_singular_vectors:
+        left, singular_values, right_h = torch.linalg.svd(svd_input, full_matrices=False)
     else:
-        singular_values = torch.linalg.svdvals(tensor)
+        singular_values = torch.linalg.svdvals(svd_input)
         left = right_h = None
-    result = _spectrum_metrics(singular_values, shape, resolved, truncated=False)
+    results = _spectrum_metrics(singular_values, shape, options, truncated=False)
 
-    if resolved.per_row_norms:
-        result["row_norm_stats"] = _norm_summary(torch.linalg.vector_norm(tensor, dim=1))
-    else:
-        result["row_norm_stats"] = None
-    if resolved.per_col_norms:
-        column_norms = torch.linalg.vector_norm(tensor, dim=0)
-        column_summary = _norm_summary(column_norms)
-        q1 = torch.quantile(column_norms, 0.25)
-        q3 = torch.quantile(column_norms, 0.75)
-        outlier_threshold = q3 + OUTLIER_IQR_MULTIPLIER * (q3 - q1)
-        result["col_norm_stats"] = {
-            **column_summary,
-            "outlier_count": int((column_norms > outlier_threshold).sum().item()),
-            "outlier_threshold": float(outlier_threshold.item()),
-        }
-        result["column_stats"] = _column_statistics(tensor)
-    else:
-        result["col_norm_stats"] = None
-        result["column_stats"] = None
-
-    result["row_value_stats"] = (
-        _axis_value_statistics(tensor, dim=1) if resolved.per_row_value_stats else None
+    row_norms = (
+        _norm_summaries(torch.linalg.vector_norm(batch, dim=2))
+        if options.per_row_norms
+        else [None] * len(batch)
     )
-    result["col_value_stats"] = (
-        _axis_value_statistics(tensor, dim=0) if resolved.per_col_value_stats else None
+    if options.per_col_norms:
+        col_norms: list[Any] = _column_norm_summaries(batch)
+        column_stats: list[Any] = _column_statistics(batch)
+    else:
+        col_norms = column_stats = [None] * len(batch)
+    row_values = (
+        _axis_value_statistics(batch, dim=2) if options.per_row_value_stats else [None] * len(batch)
+    )
+    col_values = (
+        _axis_value_statistics(batch, dim=1) if options.per_col_value_stats else [None] * len(batch)
     )
 
-    if left is not None and right_h is not None:
+    for index, result in enumerate(results):
+        result["row_norm_stats"] = row_norms[index]
+        result["col_norm_stats"] = col_norms[index]
+        result["column_stats"] = column_stats[index]
+        result["row_value_stats"] = row_values[index]
+        result["col_value_stats"] = col_values[index]
+        if left is None or right_h is None:
+            result["coherence"] = None
+            result["singular_vectors"] = None
+            continue
         algebraic_rank = result["rank"]["algebraic"]
-        vector_count = min(resolved.top_k_vectors, algebraic_rank, left.shape[1])
-        top_left = left[:, :vector_count]
-        top_right = right_h[:vector_count, :].transpose(0, 1)
+        vector_count = min(options.top_k_vectors, algebraic_rank, left.shape[2])
+        top_left = left[index, :, :vector_count].clone()
+        top_right = right_h[index, :vector_count, :].transpose(0, 1).clone()
         if algebraic_rank == 0:
-            coherence = 0.0
-            coherence_k = 0
+            coherence, coherence_k = 0.0, 0
         else:
             coherence_k = min(vector_count, algebraic_rank)
             leverage = top_left[:, :coherence_k].square().sum(dim=1)
             coherence = float(shape[0] / coherence_k * leverage.max().item())
         result["coherence"] = {"value": coherence, "k": coherence_k}
-        result["singular_vectors"] = {
-            "left": top_left.detach(),
-            "right": top_right.detach(),
-        }
-    else:
-        result["coherence"] = None
-        result["singular_vectors"] = None
-    return result
+        result["singular_vectors"] = {"left": top_left.detach(), "right": top_right.detach()}
+    return results
+
+
+def analyze_matrices(
+    matrices: Sequence[MatrixLike],
+    options: SpectralOptions | AnalysisConfig | None = None,
+) -> list[dict[str, Any]]:
+    """Analyze many matrices, batching those that share a shape and device.
+
+    Results are returned in input order and are identical in content to calling
+    :func:`analyze_matrix` on each matrix.
+    """
+    resolved = resolve_options(options)
+    tensors = [_matrix_tensor(matrix) for matrix in matrices]
+    results: list[dict[str, Any] | None] = [None] * len(tensors)
+    groups: dict[tuple[tuple[int, int], str], list[int]] = defaultdict(list)
+    for index, tensor in enumerate(tensors):
+        groups[((tensor.shape[0], tensor.shape[1]), str(tensor.device))].append(index)
+
+    for (shape, _device), indices in groups.items():
+        per_batch = max(1, _BATCH_BYTES // (shape[0] * shape[1] * 4))
+        for start in range(0, len(indices), per_batch):
+            chunk = indices[start : start + per_batch]
+            batch = torch.stack([tensors[index] for index in chunk])
+            finite = torch.isfinite(batch).flatten(1).all(dim=1).tolist()
+            for index, is_finite in zip(chunk, finite, strict=True):
+                if not is_finite:
+                    results[index] = _invalid_result(shape, "non_finite_input")
+            valid = [index for index, is_finite in zip(chunk, finite, strict=True) if is_finite]
+            if not valid:
+                continue
+            valid_batch = batch if len(valid) == len(chunk) else batch[torch.tensor(finite)]
+            for index, result in zip(valid, _analyze_batch(valid_batch, resolved), strict=True):
+                results[index] = result
+    return [result for result in results if result is not None]
+
+
+def analyze_matrix(
+    matrix: MatrixLike,
+    options: SpectralOptions | AnalysisConfig | None = None,
+) -> dict[str, Any]:
+    """Analyze one matrix with an fp32 economy SVD and no I/O or global state."""
+    return analyze_matrices([matrix], options)[0]
 
 
 def analyze_spectrum(
@@ -326,7 +420,9 @@ def analyze_spectrum(
         raise SpectralInputError("singular values must be sorted in non-increasing order")
     if not truncated and len(values) != full_size:
         raise SpectralInputError("a full spectrum must contain min(matrix_shape) values")
-    result = _spectrum_metrics(values, matrix_shape, resolved, truncated=truncated)
+    result = _spectrum_metrics(
+        values.unsqueeze(0), tuple(matrix_shape), resolved, truncated=truncated
+    )[0]
     result.update(
         {
             "row_norm_stats": None,

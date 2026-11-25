@@ -21,7 +21,7 @@ cli: argument parsing only → pipeline / viz / web
 | `models` | Pinned model/tokenizer loading; architecture normalization (`n_layers`, `n_kv_heads`, …) | `load_model_and_tokenizer`, `describe` |
 | `data` | Deterministic benchmark adapters (`synthetic`, `ruler`) → `BenchmarkSample` | `load_benchmark_samples` |
 | `extraction` | Target plugin registry, shared forward driver, record invariants; one plugin per target family in `targets/` | `capture_targets`, `default_registry`, `MatrixRecord`, `TargetBundle` |
-| `spectral` | Pure per-matrix engine: SVD, norms, ranks, decay fit, row/column stats; randomized top-k | `analyze_matrix`, `analyze_spectrum` |
+| `spectral` | Pure engine batched over same-shape matrices: SVD, norms, ranks, decay fit, row/column stats; randomized top-k | `analyze_matrices`, `analyze_matrix`, `analyze_spectrum` |
 | `analysis` | Target-blind orchestration over bundles (`orchestrator.py`); cross-layer package (`crosslayer/`) | `run`, `analyze_target`, `attach_attention_aware` |
 | `analysis/crosslayer` | `common` → `features` (cached per-layer SVD/Gram) → `measures` → `similarity` (+ `matching`) → `clustering` → `analyze` | `analyze_cross_layer`, `similarity_matrix` |
 | `approx` | Low-rank / quantization / combined curves (`orchestrator.py`), attention-aware Q/K/V errors (`functional.py`) | `analyze_bundle_approximation`, `analyze_attention_aware` |
@@ -71,8 +71,9 @@ Every target is normalized before analysis, so analysis code never branches on m
 3. Register it in `extraction/__init__.py` (`default_registry.register(...)`).
 4. Add a builder to `tensor_spectra.testing` if it should join the golden/benchmark scenarios.
 
-**Add a spectral metric**: compute it in `spectral/engine.py` (`_spectrum_metrics` or
-`analyze_matrix`), extend `logging/result.schema.json` if the schema constrains it, document it in
+**Add a spectral metric**: compute it batched over `[N, R, C]` in `spectral/engine.py`
+(`_spectrum_metrics` for spectrum-only metrics, `_analyze_batch` otherwise; avoid per-matrix
+`.item()` calls), extend `logging/result.schema.json` if the schema constrains it, document it in
 [model-analysis-output.md](model-analysis-output.md), then regenerate golden files.
 
 **Add a cross-layer measure**: implement it in `analysis/crosslayer/measures.py` using cached

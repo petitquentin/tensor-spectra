@@ -12,7 +12,7 @@ Examples::
     uv run python benchmarks/bench_analysis.py --stages crosslayer --profile
 
 Stages:
-  spectral      analyze_matrix on every record (the per-matrix spectral engine)
+  spectral      analyze_matrices on every bundle (the batched spectral engine)
   crosslayer    inter-layer similarity measures and clustering per target
   approximation low-rank, quantization, and combined curves per target
   functional    attention-aware Q/K/V approximation error
@@ -42,7 +42,7 @@ from tensor_spectra.analysis.crosslayer import analyze_cross_layer
 from tensor_spectra.approx import analyze_attention_aware, analyze_bundle_approximation
 from tensor_spectra.config import TensorSpectraConfig, load_config
 from tensor_spectra.extraction import TargetBundle
-from tensor_spectra.spectral import SpectralOptions, analyze_matrix
+from tensor_spectra.spectral import SpectralOptions, analyze_matrices
 from tensor_spectra.testing import PRESETS, synthetic_bundles
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -70,9 +70,8 @@ def _stage_functions(
     options = SpectralOptions.from_analysis_config(config.analysis)
     return {
         "spectral": lambda: [
-            analyze_matrix(record.matrix, options)
+            analyze_matrices([record.matrix for record in bundle.records], options)
             for bundle in bundles.values()
-            for record in bundle.records
         ],
         "crosslayer": lambda: [analyze_cross_layer(bundle, config) for bundle in bundles.values()],
         "approximation": lambda: [
