@@ -35,41 +35,118 @@ def _as_matrix(value: torch.Tensor) -> torch.Tensor:
     return value.detach().to(dtype=torch.float64, device="cpu")
 
 
-def linear_cka(left: torch.Tensor, right: torch.Tensor) -> float:
-    """Column-centered linear CKA on matrices sharing a sample/token axis."""
-    x = _as_matrix(left)
-    y = _as_matrix(right)
+class _MatrixFeatures:
+    """Per-matrix quantities computed once and shared by every pairwise comparison.
+
+    Only small derived values are retained (singular values, top-k bases, scalar norms,
+    and a token Gram matrix when it is no larger than the matrix itself), so caching one
+    instance per layer keeps memory proportional to the input bundle.
+    """
+
+    __slots__ = ("_basis_k", "_gram", "_left", "_right", "_self_norm", "_spectrum", "matrix")
+
+    def __init__(self, matrix: torch.Tensor) -> None:
+        if not isinstance(matrix, torch.Tensor) or matrix.ndim != 2 or min(matrix.shape) <= 0:
+            raise CrossLayerError("cross-layer inputs must be non-empty matrices")
+        self.matrix = matrix
+        self._basis_k = 0
+        self._left: torch.Tensor | None = None
+        self._right: torch.Tensor | None = None
+        self._spectrum: torch.Tensor | None = None
+        self._gram: torch.Tensor | None = None
+        self._self_norm: torch.Tensor | None = None
+
+    @property
+    def shape(self) -> tuple[int, int]:
+        return (self.matrix.shape[0], self.matrix.shape[1])
+
+    def as_float64(self) -> torch.Tensor:
+        return _as_matrix(self.matrix)
+
+    def centered(self) -> torch.Tensor:
+        value = self.as_float64()
+        return value - value.mean(dim=0, keepdim=True)
+
+    @property
+    def uses_token_gram(self) -> bool:
+        rows, columns = self.shape
+        return rows <= columns
+
+    def token_gram(self) -> torch.Tensor:
+        if self._gram is None:
+            centered = self.centered()
+            self._gram = centered @ centered.transpose(0, 1)
+        return self._gram
+
+    def cka_self_norm(self) -> torch.Tensor:
+        """Frobenius norm of the centered Gram matrix (identical in token or feature space)."""
+        if self._self_norm is None:
+            if self.uses_token_gram:
+                self._self_norm = torch.linalg.matrix_norm(self.token_gram())
+            else:
+                centered = self.centered()
+                self._self_norm = torch.linalg.matrix_norm(centered.transpose(0, 1) @ centered)
+        return self._self_norm
+
+    def _decompose(self, k: int) -> None:
+        left, singular_values, right_h = torch.linalg.svd(self.as_float64(), full_matrices=False)
+        self._spectrum = singular_values
+        self._basis_k = k
+        self._left = left[:, :k].contiguous()
+        self._right = right_h[:k].transpose(0, 1).contiguous()
+
+    def basis(self, side: Literal["left", "right"], k: int) -> torch.Tensor:
+        """Top-``k`` left (column-space) or right (row-space) singular vectors."""
+        if self._left is None or self._basis_k < k:
+            self._decompose(k)
+        basis = self._left if side == "left" else self._right
+        assert basis is not None
+        return basis[:, :k]
+
+    def spectrum(self) -> torch.Tensor:
+        if self._spectrum is None:
+            self._spectrum = torch.linalg.svdvals(self.as_float64())
+        return self._spectrum
+
+
+def _features(value: torch.Tensor | _MatrixFeatures) -> _MatrixFeatures:
+    return value if isinstance(value, _MatrixFeatures) else _MatrixFeatures(value)
+
+
+def _cka(x: _MatrixFeatures, y: _MatrixFeatures) -> float:
     if x.shape[0] != y.shape[0]:
         raise CrossLayerError("linear CKA inputs must share their row/sample dimension")
-    x = x - x.mean(dim=0, keepdim=True)
-    y = y - y.mean(dim=0, keepdim=True)
-    cross = torch.linalg.matrix_norm(y.transpose(0, 1) @ x).square()
-    x_norm = torch.linalg.matrix_norm(x.transpose(0, 1) @ x)
-    y_norm = torch.linalg.matrix_norm(y.transpose(0, 1) @ y)
+    if x.uses_token_gram and y.uses_token_gram:
+        # <Kx, Ky>_F = ||Yc^T Xc||_F^2 with token Grams K = Xc Xc^T (cheaper when R <= C).
+        cross = (x.token_gram() * y.token_gram()).sum()
+    else:
+        cross = torch.linalg.matrix_norm(y.centered().transpose(0, 1) @ x.centered()).square()
+    x_norm = x.cka_self_norm()
+    y_norm = y.cka_self_norm()
     denominator = x_norm * y_norm
     if denominator == 0:
         return 1.0 if x_norm == 0 and y_norm == 0 else 0.0
     return float((cross / denominator).clamp(0, 1).item())
 
 
+def linear_cka(left: torch.Tensor, right: torch.Tensor) -> float:
+    """Column-centered linear CKA on matrices sharing a sample/token axis."""
+    return _cka(_MatrixFeatures(left), _MatrixFeatures(right))
+
+
 def _subspace_comparison(
-    left: torch.Tensor,
-    right: torch.Tensor,
+    x: _MatrixFeatures,
+    y: _MatrixFeatures,
     *,
     top_k: int,
     static: bool,
 ) -> PairComparison:
-    x = _as_matrix(left)
-    y = _as_matrix(right)
+    side: Literal["left", "right"]
     if static:
         if x.shape[1] == y.shape[1]:
-            x_basis = torch.linalg.svd(x, full_matrices=False).Vh.transpose(0, 1)
-            y_basis = torch.linalg.svd(y, full_matrices=False).Vh.transpose(0, 1)
-            side = "input"
+            side, label = "right", "input"
         elif x.shape[0] == y.shape[0]:
-            x_basis = torch.linalg.svd(x, full_matrices=False).U
-            y_basis = torch.linalg.svd(y, full_matrices=False).U
-            side = "output"
+            side, label = "left", "output"
         else:
             raise CrossLayerError(
                 "static principal angles require a shared input or output dimension"
@@ -77,13 +154,11 @@ def _subspace_comparison(
     else:
         if x.shape[0] != y.shape[0]:
             raise CrossLayerError("activation principal angles require a shared token axis")
-        x_basis = torch.linalg.svd(x, full_matrices=False).U
-        y_basis = torch.linalg.svd(y, full_matrices=False).U
-        side = "tokens"
-    k = min(top_k, x_basis.shape[1], y_basis.shape[1])
+        side, label = "left", "tokens"
+    k = min(top_k, min(x.shape), min(y.shape))
     if k <= 0:
         raise CrossLayerError("principal-angle comparison has no available subspace dimensions")
-    cosines = torch.linalg.svdvals(x_basis[:, :k].transpose(0, 1) @ y_basis[:, :k]).clamp(0, 1)
+    cosines = torch.linalg.svdvals(x.basis(side, k).transpose(0, 1) @ y.basis(side, k)).clamp(0, 1)
     angles = torch.acos(cosines)
     chordal = torch.sqrt(torch.sin(angles).square().sum())
     normalized_distance = float((chordal / math.sqrt(k)).clamp(0, 1).item())
@@ -96,22 +171,22 @@ def _subspace_comparison(
             "chordal_distance": float(chordal.item()),
             "normalized_chordal_distance": normalized_distance,
             "top_k": k,
-            "subspace_side": side,
+            "subspace_side": label,
         },
     )
 
 
-def _normalized_spectrum(matrix: torch.Tensor) -> torch.Tensor:
-    values = torch.linalg.svdvals(_as_matrix(matrix))
+def _normalized_spectrum(features: _MatrixFeatures) -> torch.Tensor:
+    values = features.spectrum()
     total = values.sum()
     if total <= 0:
         return torch.full_like(values, 1 / len(values))
     return values / total
 
 
-def _spectral_comparison(left: torch.Tensor, right: torch.Tensor) -> PairComparison:
-    first = _normalized_spectrum(left)
-    second = _normalized_spectrum(right)
+def _spectral_comparison(x: _MatrixFeatures, y: _MatrixFeatures) -> PairComparison:
+    first = _normalized_spectrum(x)
+    second = _normalized_spectrum(y)
     size = max(len(first), len(second))
     first = torch.nn.functional.pad(first, (0, size - len(first)))
     second = torch.nn.functional.pad(second, (0, size - len(second)))
@@ -140,11 +215,11 @@ def _spectral_comparison(left: torch.Tensor, right: torch.Tensor) -> PairCompari
     )
 
 
-def _procrustes_comparison(left: torch.Tensor, right: torch.Tensor) -> PairComparison:
-    x = _as_matrix(left)
-    y = _as_matrix(right)
-    if x.shape != y.shape:
+def _procrustes_comparison(left: _MatrixFeatures, right: _MatrixFeatures) -> PairComparison:
+    if left.shape != right.shape:
         raise CrossLayerError("Procrustes comparison requires shape-matched matrices")
+    x = left.as_float64()
+    y = right.as_float64()
     norm = torch.linalg.matrix_norm(x)
     if norm == 0:
         distance = 0.0 if torch.linalg.matrix_norm(y) == 0 else math.inf
@@ -156,11 +231,11 @@ def _procrustes_comparison(left: torch.Tensor, right: torch.Tensor) -> PairCompa
     return PairComparison(similarity, distance, {"aligned_relative_frobenius": distance})
 
 
-def _raw_comparison(left: torch.Tensor, right: torch.Tensor) -> PairComparison:
-    x = _as_matrix(left)
-    y = _as_matrix(right)
-    if x.shape != y.shape:
+def _raw_comparison(left: _MatrixFeatures, right: _MatrixFeatures) -> PairComparison:
+    if left.shape != right.shape:
         raise CrossLayerError("raw Frobenius comparison requires shape-matched matrices")
+    x = left.as_float64()
+    y = right.as_float64()
     norm = torch.linalg.matrix_norm(x)
     if norm == 0:
         distance = 0.0 if torch.linalg.matrix_norm(y) == 0 else math.inf
@@ -171,27 +246,29 @@ def _raw_comparison(left: torch.Tensor, right: torch.Tensor) -> PairComparison:
 
 
 def compare_matrices(
-    left: torch.Tensor,
-    right: torch.Tensor,
+    left: torch.Tensor | _MatrixFeatures,
+    right: torch.Tensor | _MatrixFeatures,
     measure: MeasureName,
     *,
     static: bool = False,
     top_k: int = 16,
 ) -> PairComparison:
     """Compare two layer representations with target-class-aware dispatch."""
+    x = _features(left)
+    y = _features(right)
     if measure == "cka":
         if static:
             raise CrossLayerError("token-anchored CKA is undefined for static weight targets")
-        similarity = linear_cka(left, right)
+        similarity = _cka(x, y)
         return PairComparison(similarity, 1.0 - similarity, {})
     if measure == "principal_angles":
-        return _subspace_comparison(left, right, top_k=top_k, static=static)
+        return _subspace_comparison(x, y, top_k=top_k, static=static)
     if measure == "spectral_divergence":
-        return _spectral_comparison(left, right)
+        return _spectral_comparison(x, y)
     if measure == "procrustes":
-        return _procrustes_comparison(left, right)
+        return _procrustes_comparison(x, y)
     if measure == "raw":
-        return _raw_comparison(left, right)
+        return _raw_comparison(x, y)
     raise CrossLayerError(f"unknown cross-layer measure: {measure}")
 
 
@@ -244,24 +321,19 @@ def _hungarian_pairs(similarity: np.ndarray) -> list[tuple[int, int]]:
         while True:
             used[column] = True
             active_row = matching[column]
-            delta = np.inf
-            next_column = 0
-            for candidate in range(1, columns + 1):
-                if used[candidate]:
-                    continue
-                reduced = cost[active_row - 1, candidate - 1] - u[active_row] - v[candidate]
-                if reduced < minimum[candidate]:
-                    minimum[candidate] = reduced
-                    path[candidate] = column
-                if minimum[candidate] < delta:
-                    delta = minimum[candidate]
-                    next_column = candidate
-            for candidate in range(columns + 1):
-                if used[candidate]:
-                    u[matching[candidate]] += delta
-                    v[candidate] -= delta
-                else:
-                    minimum[candidate] -= delta
+            free = ~used[1:]
+            reduced = cost[active_row - 1] - u[active_row] - v[1:]
+            improved = free & (reduced < minimum[1:])
+            minimum[1:][improved] = reduced[improved]
+            path[1:][improved] = column
+            candidates = np.where(free, minimum[1:], np.inf)
+            next_column = int(np.argmin(candidates)) + 1
+            delta = candidates[next_column - 1]
+            if not np.isfinite(delta):
+                raise CrossLayerError("Hungarian matching requires finite similarities")
+            u[matching[used]] += delta
+            v[used] -= delta
+            minimum[~used] -= delta
             column = next_column
             if matching[column] == 0:
                 break
@@ -279,6 +351,9 @@ def _hungarian_pairs(similarity: np.ndarray) -> list[tuple[int, int]]:
     return sorted(pairs)
 
 
+FeatureCache = dict[tuple[int, int | None], _MatrixFeatures]
+
+
 def _unit_comparison(
     left: Sequence[MatrixRecord],
     right: Sequence[MatrixRecord],
@@ -287,12 +362,19 @@ def _unit_comparison(
     static: bool,
     top_k: int,
     matching: str,
+    cache: FeatureCache,
 ) -> PairComparison:
+    def features(record: MatrixRecord) -> _MatrixFeatures:
+        key = (record.layer, record.unit)
+        if key not in cache:
+            cache[key] = _MatrixFeatures(record.matrix)
+        return cache[key]
+
     comparisons = [
         [
             compare_matrices(
-                left_record.matrix,
-                right_record.matrix,
+                features(left_record),
+                features(right_record),
                 measure,
                 static=static,
                 top_k=top_k,
@@ -326,6 +408,20 @@ def _unit_comparison(
     )
 
 
+def _layer_features(
+    bundle: TargetBundle,
+    grouped: dict[int, list[MatrixRecord]],
+    cache: FeatureCache,
+) -> dict[int, _MatrixFeatures]:
+    # Unit -1 marks a whole-layer representation (concatenated units) in the shared cache.
+    for layer, records in grouped.items():
+        if (layer, -1) not in cache:
+            cache[(layer, -1)] = _MatrixFeatures(
+                _layer_matrix(records, static=bundle.static, target=bundle.target)
+            )
+    return {layer: cache[(layer, -1)] for layer in grouped}
+
+
 def similarity_matrix(
     bundle: TargetBundle,
     measure: MeasureName,
@@ -333,8 +429,14 @@ def similarity_matrix(
     granularity: str = "layer",
     top_k: int = 16,
     per_unit_matching: str = "hungarian",
+    cache: FeatureCache | None = None,
 ) -> dict[str, Any]:
-    """Build one symmetric layer-by-layer similarity and distance matrix."""
+    """Build one symmetric layer-by-layer similarity and distance matrix.
+
+    ``cache`` may be shared across calls on the same bundle (e.g. several measures) so
+    per-layer decompositions are computed once instead of once per layer pair.
+    """
+    features_cache: FeatureCache = {} if cache is None else cache
     grouped = _records_by_layer(bundle)
     layers = list(grouped)
     size = len(layers)
@@ -342,12 +444,7 @@ def similarity_matrix(
     distance = np.zeros((size, size), dtype=np.float64)
     pair_details: list[dict[str, Any]] = []
     representations = (
-        {
-            layer: _layer_matrix(records, static=bundle.static, target=bundle.target)
-            for layer, records in grouped.items()
-        }
-        if granularity == "layer"
-        else None
+        _layer_features(bundle, grouped, features_cache) if granularity == "layer" else None
     )
     for first, second in combinations(range(size), 2):
         if representations is not None:
@@ -366,6 +463,7 @@ def similarity_matrix(
                 static=bundle.static,
                 top_k=top_k,
                 matching=per_unit_matching,
+                cache=features_cache,
             )
         similarity[first, second] = similarity[second, first] = comparison.similarity
         distance[first, second] = distance[second, first] = comparison.distance
@@ -588,6 +686,7 @@ def analyze_cross_layer(bundle: TargetBundle, config: TensorSpectraConfig) -> di
     if config.cross_layer.targets is not None and bundle.target not in config.cross_layer.targets:
         return {"enabled": False, "reason": "target is excluded by cross_layer.targets"}
     measures: dict[str, Any] = {}
+    cache: FeatureCache = {}
     for measure in config.cross_layer.measures:
         try:
             measures[measure] = similarity_matrix(
@@ -596,6 +695,7 @@ def analyze_cross_layer(bundle: TargetBundle, config: TensorSpectraConfig) -> di
                 granularity=config.cross_layer.granularity,
                 top_k=config.cross_layer.top_k_subspace,
                 per_unit_matching=config.cross_layer.per_unit_matching,
+                cache=cache,
             )
         except CrossLayerError as exc:
             measures[measure] = {"enabled": False, "error": str(exc)}
@@ -611,6 +711,7 @@ def analyze_cross_layer(bundle: TargetBundle, config: TensorSpectraConfig) -> di
                 granularity=config.cross_layer.granularity,
                 top_k=config.cross_layer.top_k_subspace,
                 per_unit_matching=config.cross_layer.per_unit_matching,
+                cache=cache,
             )
         except CrossLayerError as exc:
             clustering_source = None
