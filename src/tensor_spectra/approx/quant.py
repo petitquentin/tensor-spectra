@@ -18,34 +18,51 @@ class QuantizedTensor:
     scale_count: int
 
 
-def _quantize_block(
-    block: torch.Tensor,
+_QUANTILE_MAX_ELEMENTS = 2**24  # torch.quantile input-size limit
+
+
+def _row_quantile(blocks: torch.Tensor, q: float) -> torch.Tensor:
+    """Per-row quantile, chunked to respect torch.quantile's input-size limit."""
+    rows_per_chunk = max(1, _QUANTILE_MAX_ELEMENTS // max(blocks.shape[1], 1))
+    return torch.cat(
+        [
+            torch.quantile(chunk, q, dim=1, keepdim=True)
+            for chunk in torch.split(blocks, rows_per_chunk, dim=0)
+        ]
+    )
+
+
+def _quantize_blocks(
+    blocks: torch.Tensor,
     bits: int,
     scheme: str,
     clip_percentile: float | None,
 ) -> torch.Tensor:
+    """Quantize-dequantize every row of ``blocks`` independently (one scale per row)."""
     if clip_percentile is not None:
         if scheme == "symmetric":
-            bound = torch.quantile(block.abs(), clip_percentile / 100)
-            block = block.clamp(-bound, bound)
+            bound = _row_quantile(blocks.abs(), clip_percentile / 100)
+            blocks = blocks.clamp(-bound, bound)
         else:
             tail = (100 - clip_percentile) / 200
-            lower = torch.quantile(block, tail)
-            upper = torch.quantile(block, 1 - tail)
-            block = block.clamp(lower, upper)
+            blocks = blocks.clamp(_row_quantile(blocks, tail), _row_quantile(blocks, 1 - tail))
     if scheme == "affine":
-        minimum, maximum = block.min(), block.max()
+        minimum = blocks.amin(dim=1, keepdim=True)
+        maximum = blocks.amax(dim=1, keepdim=True)
         scale = (maximum - minimum) / (2**bits - 1)
-        if scale == 0:
-            return block.clone()
-        return ((block - minimum) / scale).round().clamp(0, 2**bits - 1) * scale + minimum
+        degenerate = scale == 0
+        safe_scale = torch.where(degenerate, torch.ones_like(scale), scale)
+        quantized = ((blocks - minimum) / safe_scale).round().clamp(
+            0, 2**bits - 1
+        ) * safe_scale + minimum
+        return torch.where(degenerate, blocks, quantized)
     if scheme == "symmetric":
-        maximum = block.abs().max()
+        maximum = blocks.abs().amax(dim=1, keepdim=True)
         quantized_max = 2 ** (bits - 1) - 1
-        if maximum == 0:
-            return block.clone()
-        scale = maximum / quantized_max
-        return (block / scale).round().clamp(-quantized_max, quantized_max) * scale
+        degenerate = maximum == 0
+        scale = torch.where(degenerate, torch.ones_like(maximum), maximum / quantized_max)
+        quantized = (blocks / scale).round().clamp(-quantized_max, quantized_max) * scale
+        return torch.where(degenerate, blocks, quantized)
     raise ApproximationError("quantization scheme must be affine or symmetric")
 
 
@@ -59,35 +76,66 @@ def quantize_dequantize(
     clip_percentile: float | None = None,
 ) -> QuantizedTensor:
     """Simulate uniform quantization and return the dequantized matrix."""
-    value = _matrix(matrix)
+    return _quantize_dequantize_validated(
+        _matrix(matrix),
+        bits,
+        scheme=scheme,
+        granularity=granularity,
+        group_size=group_size,
+        clip_percentile=clip_percentile,
+    )
+
+
+def _quantize_dequantize_validated(
+    value: torch.Tensor,
+    bits: int,
+    *,
+    scheme: str,
+    granularity: str,
+    group_size: int,
+    clip_percentile: float | None,
+) -> QuantizedTensor:
+    """``quantize_dequantize`` for a matrix already validated by ``_matrix`` (float64, CPU)."""
     if bits < 2:
         raise ApproximationError("quantization bits must be at least 2")
     if group_size <= 0:
         raise ApproximationError("group_size must be positive")
     if clip_percentile is not None and not 0 < clip_percentile <= 100:
         raise ApproximationError("clip_percentile must be in (0, 100]")
+    if scheme not in {"affine", "symmetric"}:
+        raise ApproximationError("quantization scheme must be affine or symmetric")
     if bits == 32:
         return QuantizedTensor(value.clone(), 0)
     if granularity == "per_tensor":
-        return QuantizedTensor(_quantize_block(value, bits, scheme, clip_percentile), 1)
-    output = torch.empty_like(value)
+        blocks = value.reshape(1, -1)
+        return QuantizedTensor(
+            _quantize_blocks(blocks, bits, scheme, clip_percentile).reshape_as(value), 1
+        )
     if granularity == "per_row":
-        for index in range(value.shape[0]):
-            output[index] = _quantize_block(value[index], bits, scheme, clip_percentile)
-        return QuantizedTensor(output, value.shape[0])
+        return QuantizedTensor(
+            _quantize_blocks(value, bits, scheme, clip_percentile), value.shape[0]
+        )
     if granularity == "per_col":
-        for index in range(value.shape[1]):
-            output[:, index] = _quantize_block(value[:, index], bits, scheme, clip_percentile)
-        return QuantizedTensor(output, value.shape[1])
+        quantized = _quantize_blocks(value.transpose(0, 1), bits, scheme, clip_percentile)
+        return QuantizedTensor(quantized.transpose(0, 1).contiguous(), value.shape[1])
     if granularity == "per_group":
         flattened = value.flatten()
-        result = torch.empty_like(flattened)
+        full = (len(flattened) // group_size) * group_size
+        parts = []
+        if full:
+            parts.append(
+                _quantize_blocks(
+                    flattened[:full].reshape(-1, group_size), bits, scheme, clip_percentile
+                ).flatten()
+            )
+        if full < len(flattened):
+            parts.append(
+                _quantize_blocks(
+                    flattened[full:].reshape(1, -1), bits, scheme, clip_percentile
+                ).flatten()
+            )
         count = math.ceil(len(flattened) / group_size)
-        for index in range(count):
-            start = index * group_size
-            end = min(start + group_size, len(flattened))
-            result[start:end] = _quantize_block(flattened[start:end], bits, scheme, clip_percentile)
-        return QuantizedTensor(result.reshape_as(value), count)
+        return QuantizedTensor(torch.cat(parts).reshape_as(value), count)
     raise ApproximationError("granularity must be per_tensor, per_row, per_col, or per_group")
 
 
@@ -110,7 +158,7 @@ def quantization_curve(
     sqnr: list[float] = []
     scale_counts: list[int] = []
     for width in widths:
-        quantized = quantize_dequantize(
+        quantized = _quantize_dequantize_validated(
             value,
             width,
             scheme=scheme,

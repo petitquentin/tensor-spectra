@@ -9,7 +9,7 @@ from typing import Any
 import numpy as np
 import torch
 
-from tensor_spectra.approx.low_rank import resolve_ranks, truncated_svd
+from tensor_spectra.approx.low_rank import reconstruct, resolve_ranks, svd64
 from tensor_spectra.approx.quant import quantize_dequantize
 from tensor_spectra.config import TensorSpectraConfig
 from tensor_spectra.extraction import MatrixRecord, TargetBundle
@@ -65,10 +65,55 @@ def _kv_record(records: list[MatrixRecord], query_index: int, query_count: int) 
     return records[query_index // (query_count // len(records))]
 
 
-def _reconstruct(matrix: torch.Tensor, rank: int) -> torch.Tensor:
-    if rank >= min(matrix.shape):
-        return matrix.detach().to(dtype=torch.float64, device="cpu")
-    return truncated_svd(matrix, rank)
+def _low_rank_versions(matrix: torch.Tensor, ranks: list[int]) -> list[torch.Tensor]:
+    """Rank-k reconstructions for every requested rank from a single SVD."""
+    exact = matrix.detach().to(dtype=torch.float64, device="cpu")
+    if all(rank >= min(matrix.shape) for rank in ranks):
+        return [exact for _ in ranks]
+    decomposition = svd64(matrix)
+    return [
+        exact if rank >= min(matrix.shape) else reconstruct(decomposition, rank) for rank in ranks
+    ]
+
+
+def _quantized_versions(
+    matrix: torch.Tensor, bits: list[int], config: TensorSpectraConfig
+) -> list[torch.Tensor]:
+    quantization = config.approximation.quantization
+    return [
+        quantize_dequantize(
+            matrix,
+            width,
+            scheme=quantization.scheme,
+            granularity=quantization.granularity,
+            group_size=quantization.group_size,
+            clip_percentile=quantization.clip_percentile,
+        ).value
+        for width in bits
+    ]
+
+
+def _curve_errors(
+    queries: torch.Tensor,
+    baseline_logits: torch.Tensor,
+    baseline_output: torch.Tensor | None,
+    approximated_keys: list[torch.Tensor],
+    approximated_values: list[torch.Tensor],
+) -> tuple[list[float], list[float | None]]:
+    """Relative logit and attention-output errors for each approximated K (and V)."""
+    q64 = queries.double()
+    scale = math.sqrt(queries.shape[1])
+    logit_errors: list[float] = []
+    output_errors: list[float | None] = []
+    for index, approximated_key in enumerate(approximated_keys):
+        logits = q64 @ approximated_key.T / scale
+        logit_errors.append(_relative_error(baseline_logits, logits))
+        if baseline_output is not None:
+            output = causal_attention(queries, approximated_key, approximated_values[index])[1]
+            output_errors.append(_relative_error(baseline_output, output))
+        else:
+            output_errors.append(None)
+    return logit_errors, output_errors
 
 
 def _monotonic_envelope(values: list[float | None]) -> list[float | None]:
@@ -106,7 +151,19 @@ def analyze_attention_aware(
     ranks = resolve_ranks(config.approximation.low_rank.ranks, (rank_ceiling, rank_ceiling))
     bits = sorted(set(config.approximation.quantization.bits))
     records: list[dict[str, Any]] = []
+    # KV heads are shared by several query heads under GQA: approximate each KV matrix once.
+    approximations: dict[int, tuple[list[torch.Tensor], list[torch.Tensor]]] = {}
+
+    def approximated(record: MatrixRecord) -> tuple[list[torch.Tensor], list[torch.Tensor]]:
+        if id(record) not in approximations:
+            approximations[id(record)] = (
+                _low_rank_versions(record.matrix, ranks),
+                _quantized_versions(record.matrix, bits, config),
+            )
+        return approximations[id(record)]
+
     for layer in sorted(queries):
+        approximations.clear()
         query_records = queries[layer]
         for query_index, query_record in enumerate(query_records):
             key_record = _kv_record(keys[layer], query_index, len(query_records))
@@ -118,51 +175,19 @@ def analyze_attention_aware(
             q = query_record.matrix
             k = key_record.matrix
             v = value_record.matrix if value_record is not None else None
+            low_rank_keys, quantized_keys = approximated(key_record)
+            low_rank_values, quantized_values = (
+                approximated(value_record) if value_record is not None else ([], [])
+            )
             baseline_logits = q.double() @ k.double().T / math.sqrt(q.shape[1])
             baseline_output = causal_attention(q, k, v)[1] if v is not None else None
-            low_rank_logits: list[float] = []
-            low_rank_outputs: list[float | None] = []
-            for rank in ranks:
-                approximated_key = _reconstruct(k, rank)
-                approximated_value = _reconstruct(v, rank) if v is not None else None
-                logits = q.double() @ approximated_key.T / math.sqrt(q.shape[1])
-                low_rank_logits.append(_relative_error(baseline_logits, logits))
-                if v is not None and approximated_value is not None and baseline_output is not None:
-                    output = causal_attention(q, approximated_key, approximated_value)[1]
-                    low_rank_outputs.append(_relative_error(baseline_output, output))
-                else:
-                    low_rank_outputs.append(None)
-            quantized_logits: list[float] = []
-            quantized_outputs: list[float | None] = []
-            quantization = config.approximation.quantization
-            for width in bits:
-                approximated_key = quantize_dequantize(
-                    k,
-                    width,
-                    scheme=quantization.scheme,
-                    granularity=quantization.granularity,
-                    group_size=quantization.group_size,
-                    clip_percentile=quantization.clip_percentile,
-                ).value
-                approximated_value = (
-                    quantize_dequantize(
-                        v,
-                        width,
-                        scheme=quantization.scheme,
-                        granularity=quantization.granularity,
-                        group_size=quantization.group_size,
-                        clip_percentile=quantization.clip_percentile,
-                    ).value
-                    if v is not None
-                    else None
-                )
-                logits = q.double() @ approximated_key.T / math.sqrt(q.shape[1])
-                quantized_logits.append(_relative_error(baseline_logits, logits))
-                if v is not None and approximated_value is not None and baseline_output is not None:
-                    output = causal_attention(q, approximated_key, approximated_value)[1]
-                    quantized_outputs.append(_relative_error(baseline_output, output))
-                else:
-                    quantized_outputs.append(None)
+
+            low_rank_logits, low_rank_outputs = _curve_errors(
+                q, baseline_logits, baseline_output, low_rank_keys, low_rank_values
+            )
+            quantized_logits, quantized_outputs = _curve_errors(
+                q, baseline_logits, baseline_output, quantized_keys, quantized_values
+            )
             records.append(
                 {
                     "layer": layer,

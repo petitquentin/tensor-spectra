@@ -8,8 +8,8 @@ from typing import Any
 
 import torch
 
-from tensor_spectra.approx.low_rank import _matrix, resolve_ranks
-from tensor_spectra.approx.quant import quantize_dequantize
+from tensor_spectra.approx.low_rank import Decomposition, _matrix, resolve_ranks
+from tensor_spectra.approx.quant import _quantize_dequantize_validated
 
 
 def combined_pareto(
@@ -22,12 +22,18 @@ def combined_pareto(
     granularity: str = "per_tensor",
     group_size: int = 128,
     clip_percentile: float | None = None,
+    decomposition: Decomposition | None = None,
 ) -> dict[str, Any]:
-    """Quantize truncated-SVD factors and select the best point under each budget."""
+    """Quantize truncated-SVD factors and select the best point under each budget.
+
+    ``decomposition`` may carry a precomputed ``svd64(matrix)`` to avoid recomputing it.
+    """
     value = _matrix(matrix)
     resolved_ranks = resolve_ranks(ranks, tuple(value.shape))
     widths = sorted(set(bits))
-    left, singular_values, right_h = torch.linalg.svd(value, full_matrices=False)
+    left, singular_values, right_h = (
+        decomposition if decomposition is not None else torch.linalg.svd(value, full_matrices=False)
+    )
     norm = torch.linalg.matrix_norm(value)
     rows, columns = value.shape
     overhead_per_scale = 64 if scheme == "affine" else 32
@@ -36,7 +42,7 @@ def combined_pareto(
         left_factor = left[:, :rank] * singular_values[:rank]
         right_factor = right_h[:rank]
         for width in widths:
-            quantized_left = quantize_dequantize(
+            quantized_left = _quantize_dequantize_validated(
                 left_factor,
                 width,
                 scheme=scheme,
@@ -44,7 +50,7 @@ def combined_pareto(
                 group_size=group_size,
                 clip_percentile=clip_percentile,
             )
-            quantized_right = quantize_dequantize(
+            quantized_right = _quantize_dequantize_validated(
                 right_factor,
                 width,
                 scheme=scheme,
