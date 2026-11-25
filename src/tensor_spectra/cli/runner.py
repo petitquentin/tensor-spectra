@@ -20,8 +20,14 @@ from tensor_spectra.data import load_benchmark_samples
 from tensor_spectra.extraction import capture_targets, default_registry
 from tensor_spectra.logging import LoggedSample, result_path, write_many
 from tensor_spectra.models import describe, input_device, load_model_and_tokenizer
-from tensor_spectra.viz import FIGURE_NAMES, ViewFilters, load_results, render_figures
-from tensor_spectra.web import run_server as launch_explorer
+from tensor_spectra.viz.names import FIGURE_NAMES
+
+
+def launch_explorer(*args: Any, **kwargs: Any) -> None:
+    """Start the Dash explorer, importing the web stack only when requested."""
+    from tensor_spectra.web import run_server
+
+    run_server(*args, **kwargs)
 
 
 @dataclass(frozen=True, slots=True)
@@ -342,6 +348,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "figures":
             if overrides:
                 parser.error(f"unrecognized figure arguments: {' '.join(overrides)}")
+            from tensor_spectra.viz import ViewFilters, load_results, render_figures
+
             only = _split_values(args.only)
             targets = _split_values(args.targets)
             models = _split_values(args.models)
