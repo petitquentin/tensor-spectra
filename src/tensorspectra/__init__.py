@@ -1,6 +1,13 @@
-"""Backward-compatible import alias for :mod:`tensor_spectra`."""
+"""Deprecated import alias for :mod:`tensor_spectra` (to be removed in a future release)."""
 
+import warnings
 from importlib import import_module
+
+warnings.warn(
+    "the 'tensorspectra' import name is deprecated; import 'tensor_spectra' instead",
+    DeprecationWarning,
+    stacklevel=2,
+)
 
 _module = import_module("tensor_spectra")
 

@@ -221,4 +221,4 @@ __marimo__/
 /runs/
 /figures/
 tuto-pip.md
-docs/
+# docs/ is tracked (documentation lives there)
