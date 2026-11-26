@@ -11,6 +11,7 @@ from tensor_spectra.cli import runner
 from tensor_spectra.config import TensorSpectraConfig, config_hash, load_config
 from tensor_spectra.data import BenchmarkSample
 from tensor_spectra.logging import read, validate_document
+from tensor_spectra.pipeline import run as pipeline_run
 
 CONFIG_PATH = "tests/configs/tiny.yaml"
 
@@ -74,7 +75,7 @@ def test_end_to_end_reproducibility_override_and_skip_existing(tmp_path, monkeyp
 
     config = load_config(CONFIG_PATH, false_a)
     monkeypatch.setattr(
-        runner,
+        pipeline_run,
         "load_model_and_tokenizer",
         lambda _config: (_ for _ in ()).throw(AssertionError("model must not load")),
     )
@@ -96,7 +97,7 @@ def test_malformed_sample_is_recorded_and_run_continues(tmp_path, monkeypatch) -
         metadata={"kind": "valid"},
     )
     malformed = SimpleNamespace(input_ids="not-a-tensor")
-    monkeypatch.setattr(runner, "load_benchmark_samples", lambda *_args: [malformed, valid])
+    monkeypatch.setattr(pipeline_run, "load_benchmark_samples", lambda *_args: [malformed, valid])
 
     outcome = runner.run_pipeline(config)
     document = read(outcome.output_path)
@@ -117,9 +118,9 @@ def test_dry_run_reports_grid_and_does_not_load_data_or_analyze(monkeypatch) -> 
     def forbidden(*_args, **_kwargs):
         raise AssertionError("dry-run must not load samples, extract tensors, or analyze")
 
-    monkeypatch.setattr(runner, "load_benchmark_samples", forbidden)
-    monkeypatch.setattr(runner, "capture_targets", forbidden)
-    monkeypatch.setattr(runner, "analyze_targets", forbidden)
+    monkeypatch.setattr(pipeline_run, "load_benchmark_samples", forbidden)
+    monkeypatch.setattr(pipeline_run, "capture_targets", forbidden)
+    monkeypatch.setattr(pipeline_run, "analyze_target", forbidden)
 
     plan = runner.dry_run_plan(config)
 

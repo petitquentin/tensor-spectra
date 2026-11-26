@@ -1,0 +1,135 @@
+# Analysis
+
+Metrics computed for every `(target, layer, unit)` matrix, across layers, and under approximation, plus how results are persisted. The full field reference is [model-analysis-output.md](model-analysis-output.md); metric definitions follow [history/SPECS.md §10](history/SPECS.md).
+
+## Core spectral engine
+
+The engine is a pure matrix-to-dictionary function using an fp32 economy SVD. It computes the
+norms, stable/effective/numerical/energy ranks, condition number, power-law or exponential decay,
+row/column norm summaries, per-column dynamic range and kurtosis, and optional coherence/top-k
+singular vectors described in the specification.
+
+```python
+import torch
+
+from tensor_spectra.spectral import SpectralOptions, analyze_matrix
+
+matrix = torch.randn(128, 64)
+metrics = analyze_matrix(
+    matrix,
+    SpectralOptions(compute_singular_vectors=False),
+)
+print(metrics["rank"]["stable"])
+```
+
+Externally computed top-k spectra can be passed to `analyze_spectrum`. Metrics that are not exact
+without the missing tail carry explicit `partial_lower_bound`, `lower_bound`, or
+`partial_top_k_normalization` statuses. NaN/Inf inputs return `valid: false` with an issue flag;
+they do not enter the SVD or crash the analysis run.
+
+## Analysis orchestration
+
+`analysis.run` applies the spectral engine over every normalized `(target, layer, unit)` record without
+target-specific assumptions:
+
+```python
+from tensor_spectra.analysis import run
+
+result = run(bundles, config)
+```
+
+Per-layer and per-model summaries report the mean, p99, finite count, and non-finite count for each
+scalar metric. Depth trends include stable rank, effective rank, and every configured energy-rank
+threshold. Optional singular vectors enable cross-unit principal angles. Output granularity controls
+whether unit, layer, or only model summaries are retained; `summary`, `spectra`, and `full`
+verbosity respectively retain no spectra, singular values, or singular values plus vectors and raw
+matrices.
+
+Set `analysis.per_row_value_stats` or `analysis.per_col_value_stats` to retain optional per-row or
+per-column vectors for value minima, maxima, sign counts, mean, median, variance, standard
+deviation, and quartiles.
+
+See [Model Analysis Output](model-analysis-output.md) for the complete list of fields and
+metrics currently calculated during analysis.
+
+## Cross-layer similarity and clustering
+
+Cross-layer analysis compares layer representations with linear CKA, principal-angle/Grassmann similarity,
+spectral-profile divergence, and optional Procrustes or raw Frobenius measures. Activation units
+are concatenated on their shared token axis; static weights use input/output singular subspaces,
+where token-anchored CKA is explicitly disabled. Results include symmetric similarity matrices,
+adjacent-layer trajectories, deterministic clustering labels/linkage, silhouette scores, and
+cross-target adjusted Rand agreement.
+
+`cross_layer.granularity: per_unit` enables identity or Hungarian unit matching. Set
+`cross_layer.enabled: false` to skip this heavier analysis.
+
+## Reconstruction approximation
+
+Target-agnostic low-rank, quantization, and combined approximation curves are reported under each
+target's `approximation` block. The public pure-function API is also available directly:
+
+```python
+from tensor_spectra.approx import combined_pareto, low_rank_curve, quantization_curve
+
+low_rank = low_rank_curve(matrix, [1, 2, 4, 8], whiten=False)
+quantized = quantization_curve(matrix, [2, 4, 8], granularity="per_col")
+pareto = combined_pareto(matrix, [1, 2, 4], [2, 4, 8], [1.0, 2.0, 4.0])
+```
+
+Absolute and fractional ranks are supported. Quantization implements affine or symmetric scales
+per tensor, row, column, or flattened group, with optional percentile clipping. Combined analysis
+quantizes the truncated-SVD factors and records factor bits, scale/zero-point overhead, bytes,
+bits per original value, the complete surface, and budget-selected Pareto points. Weighted
+(`low_rank.whiten`) mode minimizes an activation/covariance-weighted reconstruction norm.
+
+## Attention-aware approximation and RoPE comparison
+
+Attention-aware analysis measures how KV approximation changes attention logits and causal attention outputs.
+Enable it with queries and keys selected; values add the attention-output metric:
+
+```yaml
+targets:
+  selected: [queries.Q, kv_cache.K, kv_cache.V]
+approximation:
+  attention_aware:
+    enabled: true
+```
+
+Low-rank and quantization functional curves are matched by `(layer, head)`, including automatic
+GQA/MQA query-to-KV head mapping. Full rank and the explicit 32-bit quantization point are exact
+zero-error baselines.
+
+Pre- and post-RoPE keys can be captured through architecture-checked hooks and compared directly:
+
+```python
+from tensor_spectra.approx import compare_rope_spectra
+
+config.targets.kv_cache.source = "hooks"
+config.targets.kv_cache.rope = "pre"
+pre = capture_targets(model, input_ids, config)["kv_cache.K"]
+config.targets.kv_cache.rope = "post"
+post = capture_targets(model, input_ids, config)["kv_cache.K"]
+comparison = compare_rope_spectra(pre, post)
+```
+
+## JSON and NPZ result logging
+
+The logger wraps an analysis tree in the schema-versioned reproducibility envelope and partitions
+activation targets from static model-level targets:
+
+```python
+from tensor_spectra.logging import read, write
+
+output_path = write(result, config, sample=sample)
+reloaded = read(output_path)
+```
+
+Documents use schema version `2.0.0` and validate against the JSON Schema bundled with the package.
+The logger records the resolved config and hash, environment, timestamp, selected targets, sample
+identity, optional model metadata, aggregates, and failures. NumPy/PyTorch values are converted
+safely; non-finite JSON numbers become `null` with a neighboring `*_non_finite` flag.
+
+When `output.save_sidecar_npz` is enabled, singular values, singular vectors, and raw matrices are
+written to `result.npz`. JSON keys become `*_ref` URIs with target-namespaced entries, which can be
+loaded with `resolve_array(reference, output_path)`.

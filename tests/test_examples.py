@@ -135,8 +135,8 @@ def test_improved_presets_forward_models_and_render_saved_sweeps(tmp_path, monke
     }
     for name, model in presets.items():
         log_path.write_text("")
-        script = root / "examples" / "improved" / f"run_{name}_improved.sh"
-        subprocess.run(["bash", str(script)], cwd=root, env=environment, check=True)
+        script = root / "examples" / "improved" / "run.sh"
+        subprocess.run(["bash", str(script), name], cwd=root, env=environment, check=True)
         analysis, figures = [json.loads(line) for line in log_path.read_text().splitlines()]
         assert analysis[analysis.index("--model") + 1] == model
         assert "--skip-existing" in analysis
@@ -148,9 +148,26 @@ def test_improved_presets_forward_models_and_render_saved_sweeps(tmp_path, monke
             figures[figures.index("--only") + 1].split(",")
         )
         subprocess.run(
-            ["bash", str(script)],
+            ["bash", str(script), name],
             cwd=root,
             env={**environment, "NO_FIGURES": "1"},
             check=True,
         )
         assert len(log_path.read_text().splitlines()) == 3
+    listed = subprocess.run(
+        ["bash", str(root / "examples" / "improved" / "run.sh"), "--list"],
+        cwd=root,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.split()
+    assert listed == list(presets)
+    unknown = subprocess.run(
+        ["bash", str(root / "examples" / "improved" / "run.sh"), "missing"],
+        cwd=root,
+        env=environment,
+        capture_output=True,
+        text=True,
+    )
+    assert unknown.returncode != 0
+    assert "Unknown or missing preset" in unknown.stderr

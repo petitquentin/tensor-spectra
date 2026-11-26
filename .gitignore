@@ -218,7 +218,9 @@ __marimo__/
 .streamlit/secrets.toml
 
 
-runs/
-figures/
+/runs/
+/figures/
 tuto-pip.md
-docs/
+# docs/ is tracked (documentation lives there), except these local-only files
+docs/figures-and-analysis.md
+docs/image.png

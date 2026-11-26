@@ -7,7 +7,7 @@ from typing import Any
 import numpy as np
 
 from tensor_spectra.approx.combined import combined_pareto
-from tensor_spectra.approx.low_rank import low_rank_curve
+from tensor_spectra.approx.low_rank import low_rank_curve, svd64
 from tensor_spectra.approx.quant import quantization_curve
 from tensor_spectra.config import TensorSpectraConfig
 from tensor_spectra.extraction import TargetBundle
@@ -42,12 +42,16 @@ def analyze_bundle_approximation(
     combined_config = config.approximation.combined
     records: list[dict[str, Any]] = []
     for record in bundle.records:
+        decomposition = (
+            svd64(record.matrix) if not low_rank_config.whiten or combined_config.enabled else None
+        )
         low_rank = low_rank_curve(
             record.matrix,
             low_rank_config.ranks,
             error_norms=low_rank_config.error_norms,
             whiten=low_rank_config.whiten,
             per_row_error=low_rank_config.per_row_error,
+            decomposition=decomposition,
         )
         quantization = quantization_curve(
             record.matrix,
@@ -67,6 +71,7 @@ def analyze_bundle_approximation(
                 granularity=quantization_config.granularity,
                 group_size=quantization_config.group_size,
                 clip_percentile=quantization_config.clip_percentile,
+                decomposition=decomposition,
             )
             if combined_config.enabled
             else {"enabled": False}

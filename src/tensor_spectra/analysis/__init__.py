@@ -11,7 +11,13 @@ from tensor_spectra.analysis.crosslayer import (
     silhouette_score,
     similarity_matrix,
 )
-from tensor_spectra.analysis.orchestrator import AnalysisError, estimate_result_bytes, run
+from tensor_spectra.analysis.orchestrator import (
+    AnalysisError,
+    analyze_target,
+    attach_attention_aware,
+    estimate_result_bytes,
+    run,
+)
 from tensor_spectra.analysis.subspaces import principal_angles
 
 __all__ = [
@@ -19,6 +25,8 @@ __all__ = [
     "CrossLayerError",
     "adjusted_rand_index",
     "analyze_cross_layer",
+    "analyze_target",
+    "attach_attention_aware",
     "cluster_similarity",
     "compare_matrices",
     "cross_target_agreement",

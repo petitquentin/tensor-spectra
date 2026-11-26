@@ -87,11 +87,14 @@ def test_full_presets_discover_lengths_and_reuse_parent_runner(tmp_path, monkeyp
         "OUTPUT_DIR": str(output),
         "FIGURE_DIR": str(tmp_path / "figures"),
     }
-    presets = sorted(FULL.glob("run_*.sh"))
+    runner = FULL / "run.sh"
+    presets = subprocess.run(
+        ["bash", str(runner), "--list"], cwd=ROOT, check=True, capture_output=True, text=True
+    ).stdout.split()
     assert len(presets) == 8
     for preset in presets:
         log.write_text("")
-        subprocess.run(["bash", str(preset)], cwd=ROOT, env=environment, check=True)
+        subprocess.run(["bash", str(runner), preset], cwd=ROOT, env=environment, check=True)
         discover, analysis, figures = [json.loads(line) for line in log.read_text().splitlines()]
         assert discover[discover.index("--model") + 1] == analysis[analysis.index("--model") + 1]
         assert discover[discover.index("--revision") + 1] == environment["REVISION"]
@@ -103,7 +106,7 @@ def test_full_presets_discover_lengths_and_reuse_parent_runner(tmp_path, monkeyp
 
     log.write_text("")
     subprocess.run(
-        ["bash", str(presets[0])],
+        ["bash", str(runner), presets[0]],
         cwd=ROOT,
         env={**environment, "SEQUENCE_LENGTHS": "32,64", "DRY_RUN": "1"},
         check=True,

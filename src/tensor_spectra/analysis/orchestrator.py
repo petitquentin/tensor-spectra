@@ -6,7 +6,7 @@ import math
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from itertools import combinations
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import torch
@@ -14,9 +14,10 @@ import torch
 from tensor_spectra.approx import analyze_attention_aware, analyze_bundle_approximation
 from tensor_spectra.config import TensorSpectraConfig
 from tensor_spectra.extraction import MatrixRecord, TargetBundle
+from tensor_spectra.results import AnalysisResult, TargetResult
 from tensor_spectra.spectral import (
     SpectralOptions,
-    analyze_matrix,
+    analyze_matrices,
     analyze_spectrum,
     randomized_singular_values,
 )
@@ -163,27 +164,28 @@ def _analyze_target(
 ) -> dict[str, Any]:
     records_by_layer: dict[int, list[tuple[MatrixRecord, dict[str, Any]]]] = defaultdict(list)
     all_metrics: list[dict[str, Any]] = []
-    for record in sorted(
+    ordered = sorted(
         bundle.records,
         key=lambda item: (item.layer, -1 if item.unit is None else item.unit),
-    ):
-        if (
-            bundle.target == "attention_probs"
-            and config.targets.attention_probs.svd == "randomized"
-        ):
-            singular_values = randomized_singular_values(
-                record.matrix,
-                config.targets.attention_probs.top_k,
-                seed=config.seed + 1_000_003 * record.layer + (record.unit or 0),
-            )
-            metrics = analyze_spectrum(
-                singular_values,
+    )
+    if bundle.target == "attention_probs" and config.targets.attention_probs.svd == "randomized":
+        spectra = [
+            analyze_spectrum(
+                randomized_singular_values(
+                    record.matrix,
+                    config.targets.attention_probs.top_k,
+                    seed=config.seed + 1_000_003 * record.layer + (record.unit or 0),
+                ),
                 tuple(record.matrix.shape),
                 options,
                 truncated=True,
             )
-        else:
-            metrics = analyze_matrix(record.matrix, options)
+            for record in ordered
+        ]
+    else:
+        # One batched engine call per target: same-shape matrices share SVD/stat kernels.
+        spectra = analyze_matrices([record.matrix for record in ordered], options)
+    for record, metrics in zip(ordered, spectra, strict=True):
         if config.output.verbosity == "summary":
             metrics.pop("singular_values", None)
         records_by_layer[record.layer].append((record, metrics))
@@ -229,20 +231,42 @@ def _analyze_target(
     return target_result
 
 
+def analyze_target(bundle: TargetBundle, config: TensorSpectraConfig) -> TargetResult:
+    """Analyze one target bundle (spectra, trends, cross-layer, reconstruction curves).
+
+    Attention-aware approximation needs Q/K/V jointly; see :func:`attach_attention_aware`.
+    """
+    return cast(
+        TargetResult,
+        _analyze_target(bundle, config, SpectralOptions.from_analysis_config(config.analysis)),
+    )
+
+
+def attach_attention_aware(
+    targets: Mapping[str, TargetResult] | dict[str, dict[str, Any]],
+    bundles: Mapping[str, TargetBundle],
+    config: TensorSpectraConfig,
+) -> None:
+    """Compute the joint Q/K/V attention-aware analysis and attach it to K and V results."""
+    functional = analyze_attention_aware(dict(bundles), config)
+    for target in ("kv_cache.K", "kv_cache.V"):
+        result = targets.get(target)
+        approximation = result.get("approximation") if result is not None else None
+        if isinstance(approximation, dict) and approximation.get("enabled"):
+            approximation["attention_aware"] = functional
+
+
 def run(
     bundles: Mapping[str, TargetBundle] | Iterable[TargetBundle],
     config: TensorSpectraConfig,
-) -> dict[str, Any]:
+) -> AnalysisResult:
     """Apply the spectral engine over every target/layer/unit in normalized bundles."""
     normalized = _normalize_bundles(bundles)
     options = SpectralOptions.from_analysis_config(config.analysis)
     targets = {bundle.target: _analyze_target(bundle, config, options) for bundle in normalized}
-    functional = analyze_attention_aware({bundle.target: bundle for bundle in normalized}, config)
-    for target in ("kv_cache.K", "kv_cache.V"):
-        if target in targets and targets[target]["approximation"].get("enabled"):
-            targets[target]["approximation"]["attention_aware"] = functional
+    attach_attention_aware(targets, {bundle.target: bundle for bundle in normalized}, config)
     return {
-        "targets": targets,
+        "targets": cast(dict[str, TargetResult], targets),
         "cross_target": cross_target_agreement(targets),
         "summary": {
             "target_count": len(normalized),

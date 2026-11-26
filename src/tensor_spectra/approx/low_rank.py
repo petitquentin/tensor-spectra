@@ -42,14 +42,27 @@ def resolve_ranks(ranks: Sequence[int | float], matrix_shape: tuple[int, int]) -
     return sorted(resolved)
 
 
+Decomposition = tuple[torch.Tensor, torch.Tensor, torch.Tensor]
+
+
+def svd64(matrix: torch.Tensor) -> Decomposition:
+    """Economy float64 SVD ``(U, S, Vh)`` of a validated matrix, for reuse across curves."""
+    return torch.linalg.svd(_matrix(matrix), full_matrices=False)
+
+
+def reconstruct(decomposition: Decomposition, rank: int) -> torch.Tensor:
+    """Rank-``rank`` reconstruction from a precomputed decomposition."""
+    left, singular_values, right_h = decomposition
+    return (left[:, :rank] * singular_values[:rank]) @ right_h[:rank]
+
+
 def truncated_svd(matrix: torch.Tensor, rank: int) -> torch.Tensor:
     """Return the optimal rank-k reconstruction in Frobenius/spectral norm."""
     value = _matrix(matrix)
     maximum = min(value.shape)
     if rank <= 0 or rank > maximum:
         raise ApproximationError(f"rank must be between 1 and {maximum}")
-    left, singular_values, right_h = torch.linalg.svd(value, full_matrices=False)
-    return (left[:, :rank] * singular_values[:rank]) @ right_h[:rank]
+    return reconstruct(svd64(value), rank)
 
 
 def _weighting_factor(
@@ -76,8 +89,13 @@ def low_rank_curve(
     whiten: bool = False,
     calibration: torch.Tensor | None = None,
     per_row_error: bool = False,
+    decomposition: Decomposition | None = None,
 ) -> dict[str, Any]:
-    """Compute exact SVD-tail reconstruction errors for every requested rank."""
+    """Compute exact SVD-tail reconstruction errors for every requested rank.
+
+    ``decomposition`` may carry a precomputed :func:`svd64` of ``matrix``; it is only
+    used for the unweighted (non-whitened) curve.
+    """
     value = _matrix(matrix)
     resolved = resolve_ranks(ranks, tuple(value.shape))
     if any(norm not in {"frobenius", "spectral"} for norm in error_norms):
@@ -87,7 +105,10 @@ def low_rank_curve(
     if whiten:
         factor, inverse_factor = _weighting_factor(value, calibration)
         analyzed = value @ factor
-    left, singular_values, right_h = torch.linalg.svd(analyzed, full_matrices=False)
+    if decomposition is not None and not whiten:
+        left, singular_values, right_h = decomposition
+    else:
+        left, singular_values, right_h = torch.linalg.svd(analyzed, full_matrices=False)
     squared = singular_values.square()
     total_squared = squared.sum()
     spectral_denominator = singular_values[0]
