@@ -96,6 +96,17 @@ _TEX_SPECIALS = {
     "#": r"\#",
     "^": r"\^{}",
     "~": r"\~{}",
+    # Non-ASCII glyphs used in labels; pdflatex rejects Unicode it has no definition for.
+    "\u2192": r"$\rightarrow$",
+    "\u00b2": r"$^{2}$",
+    "\u00b7": r"\textperiodcentered{}",
+    "\u2014": "---",
+    "\u2013": "--",
+    "\u00d7": r"$\times$",
+    "\u03c3": r"$\sigma$",
+    "\u2264": r"$\leq$",
+    "\u2265": r"$\geq$",
+    "\u2248": r"$\approx$",
 }
 
 
@@ -172,6 +183,24 @@ def _save(figure: Figure, path: Path, format: str, dpi: int) -> None:
     # Raster artists (heatmaps) are written next to the .pgf as <stem>-img<N>.png at ``dpi``.
     with _tex_free_pgf_backend():
         figure.savefig(path, backend="pgf", dpi=dpi)
+    path.write_text(_self_contained_pgf(path.read_text(encoding="utf-8")), encoding="utf-8")
+
+
+_PGF_HEADER = r"""%% TensorSpectra figure rendered by Matplotlib's PGF backend.
+%% Include with \usepackage{pgf} and \input{<file>.pgf}; raster images (<file>-img<N>.png)
+%% must be found from the including document (same directory, or use the import package).
+\providecommand{\mathdefault}[1]{#1}%
+"""
+
+
+def _self_contained_pgf(text: str) -> str:
+    r"""Make a Matplotlib ``.pgf`` compile with only ``\usepackage{pgf}`` and be portable.
+
+    Matplotlib's header comments embed its LaTeX preamble, including absolute font paths of
+    the local installation; tick labels need ``\mathdefault`` from that preamble.
+    """
+    start = text.index("\\begingroup%")
+    return _PGF_HEADER + text[start:]
 
 
 def render_figures(

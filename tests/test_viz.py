@@ -186,7 +186,11 @@ def test_pgf_is_inputable_and_byte_deterministic(tmp_path: Path) -> None:
         filters=filters,
     )
     assert len(first) == len(second) == 1
-    assert "\\begin{pgfpicture}" in first[0].read_text(encoding="utf-8")
+    text = first[0].read_text(encoding="utf-8")
+    assert "\\begin{pgfpicture}" in text
+    # Self-contained (tick labels use \mathdefault) and free of local installation paths.
+    assert "\\providecommand{\\mathdefault}" in text
+    assert "site-packages" not in text and str(Path.home()) not in text
     assert first[0].read_bytes() == second[0].read_bytes()
     for image in sorted((tmp_path / "first").glob("*.png")):
         assert image.read_bytes() == (tmp_path / "second" / image.name).read_bytes()
@@ -196,6 +200,9 @@ def test_tex_escape_keeps_math_and_escapes_text() -> None:
     assert (
         tex_escape_text(r"kv_cache.K: $\log_{10}$ cond, 10-90% & #1 {x}")
         == r"kv\_cache.K: $\log_{10}$ cond, 10-90\% \& \#1 \{x\}"
+    )
+    assert tex_escape_text("L \u2192 L+1 \u00b7 R\u00b2") == (
+        r"L $\rightarrow$ L+1 \textperiodcentered{} R$^{2}$"
     )
 
 
