@@ -13,7 +13,9 @@
     "failures"
   ],
   "properties": {
-    "schema_version": { "const": "2.0.0" },
+    "schema_version": {
+      "const": "2.0.0"
+    },
     "run": {
       "type": "object",
       "additionalProperties": false,
@@ -27,16 +29,28 @@
         "timestamps"
       ],
       "properties": {
-        "run_name": { "type": "string", "minLength": 1 },
-        "config_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-        "config": { "type": "object" },
+        "run_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "config_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "config": {
+          "type": "object"
+        },
         "targets_selected": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "minItems": 1,
           "uniqueItems": true
         },
-        "model_metadata": { "type": "object" },
+        "model_metadata": {
+          "type": "object"
+        },
         "environment": {
           "type": "object",
           "required": [
@@ -53,12 +67,21 @@
         },
         "timestamps": {
           "type": "object",
-          "required": ["written_at"],
-          "properties": { "written_at": { "type": "string", "minLength": 1 } }
+          "required": [
+            "written_at"
+          ],
+          "properties": {
+            "written_at": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
         }
       }
     },
-    "model_level": { "$ref": "#/$defs/targetContainer" },
+    "model_level": {
+      "$ref": "#/$defs/targetContainer"
+    },
     "samples": {
       "type": "array",
       "items": {
@@ -74,27 +97,103 @@
           "targets"
         ],
         "properties": {
-          "sample_id": { "type": "integer", "minimum": 0 },
-          "task": { "type": "string", "minLength": 1 },
-          "sequence_length": { "type": "integer", "minimum": 1 },
-          "token_length_actual": { "type": "integer", "minimum": 1 },
-          "source_index": { "type": ["integer", "null"], "minimum": 0 },
-          "metadata": { "type": "object" },
-          "targets": { "$ref": "#/$defs/targets" }
+          "sample_id": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "task": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sequence_length": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "token_length_actual": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "source_index": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "metadata": {
+            "type": "object"
+          },
+          "targets": {
+            "$ref": "#/$defs/targets"
+          }
         }
       }
     },
-    "aggregates": { "type": "object" },
+    "aggregates": {
+      "type": "object",
+      "properties": {
+        "per_target": {
+          "$ref": "#/$defs/targetAggregates"
+        },
+        "cross_target": {
+          "$ref": "#/$defs/crossTarget"
+        },
+        "by_sequence_length": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "sample_count",
+              "per_target",
+              "cross_target"
+            ],
+            "properties": {
+              "sample_count": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "per_target": {
+                "$ref": "#/$defs/targetAggregates"
+              },
+              "cross_target": {
+                "$ref": "#/$defs/crossTarget"
+              }
+            }
+          }
+        }
+      },
+      "description": "Run-level aggregates. per_target / cross_target / by_sequence_length are written by every current run and validated when present; older 2.0.0 documents may omit them."
+    },
     "failures": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["stage", "error"],
+        "required": [
+          "stage",
+          "error"
+        ],
         "properties": {
-          "sample_id": { "type": ["integer", "null"] },
-          "target": { "type": ["string", "null"] },
-          "stage": { "type": "string" },
-          "error": { "type": "string" }
+          "sample_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stage": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          }
         }
       }
     }
@@ -103,14 +202,113 @@
     "targetContainer": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["targets"],
-      "properties": { "targets": { "$ref": "#/$defs/targets" } }
+      "required": [
+        "targets"
+      ],
+      "properties": {
+        "targets": {
+          "$ref": "#/$defs/targets"
+        }
+      }
     },
     "targets": {
       "type": "object",
       "additionalProperties": {
         "type": "object",
-        "required": ["static", "axes", "meta", "granularity", "model_summary"]
+        "required": [
+          "static",
+          "axes",
+          "meta",
+          "granularity",
+          "model_summary"
+        ]
+      }
+    },
+    "stats": {
+      "type": "object",
+      "required": [
+        "mean",
+        "std",
+        "count"
+      ],
+      "properties": {
+        "mean": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "std": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "targetAggregates": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "sample_count",
+          "model_summary",
+          "cross_layer_trends",
+          "inter_layer_similarity",
+          "approximation"
+        ],
+        "properties": {
+          "sample_count": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "model_summary": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/$defs/stats"
+            }
+          },
+          "cross_layer_trends": {
+            "type": "object"
+          },
+          "inter_layer_similarity": {
+            "type": "object",
+            "required": [
+              "enabled"
+            ],
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              }
+            }
+          },
+          "approximation": {
+            "type": "object",
+            "required": [
+              "enabled"
+            ],
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    "crossTarget": {
+      "type": "object",
+      "required": [
+        "cluster_label_agreement"
+      ],
+      "properties": {
+        "cluster_label_agreement": {
+          "type": "object"
+        }
       }
     }
   }

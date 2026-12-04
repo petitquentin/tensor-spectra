@@ -15,8 +15,8 @@ Top-level result files use `schema_version: "2.0.0"` and contain these sections:
 - `samples`: per-sample analysis results for activation targets such as
   `kv_cache.*`, `queries.Q`, `hidden_states`, `mlp_activations`, and
   `attention_probs`.
-- `aggregates`: run-level summaries and, for single-sample writes, cross-target
-  comparisons.
+- `aggregates`: run-level aggregates of the activation targets over samples
+  (see [Run-Level Aggregates](#run-level-aggregates)) and run summaries.
 - `failures`: non-fatal extraction or analysis failures recorded during the run.
 
 ## Run Metadata
@@ -250,10 +250,10 @@ Clustering records:
 - `silhouette`: silhouette score.
 
 Cross-target cluster agreement is calculated for targets with identical layer
-sets. Single-sample writes store it under
-`aggregates.cross_target.cluster_label_agreement`; CLI multi-sample writes store
-the per-sample values in `aggregates.analysis_summaries[].cross_target`. Each
-target pair records `adjusted_rand_index` and `layers`.
+sets. Per-sample values are in `aggregates.analysis_summaries[].cross_target`;
+`aggregates.cross_target` and `aggregates.by_sequence_length.<S>.cross_target`
+compare the run-level clusters (see below). Each target pair records
+`adjusted_rand_index` and `layers`.
 
 ## Approximation Analysis
 
@@ -368,6 +368,39 @@ entry records:
 Run-level aggregate failure counts are available in
 `aggregates.run_summary.failure_count`, `failed_sample_count`, and related
 summary fields.
+
+## Run-Level Aggregates
+
+Activation targets are analyzed once per sample. `aggregates` folds them into
+run-level results (static `weights.*` targets are input-independent and stay
+once under `model_level`):
+
+- `per_target.<target>`: aggregate over every successful sample.
+- `by_sequence_length.<S>`: `sample_count`, `per_target`, and `cross_target`
+  for the samples of requested length `S`.
+- `cross_target.cluster_label_agreement`: adjusted Rand index between the
+  run-level clusters of targets sharing a layer set.
+- `analysis_summaries`: per-sample summaries; `run_summary`: sample, failure,
+  and matrix counts.
+
+Each target aggregate holds:
+
+- `sample_count`: number of samples aggregated.
+- `model_summary.<metric>`: `{mean, std, count}` of the per-sample model means.
+- `cross_layer_trends`: `stable_rank`, `effective_entropy`, and
+  `energy_rank.<threshold>` as per-layer `{layer, mean, std, count}`.
+- `inter_layer_similarity.measures.<measure>`: element-wise `matrix` mean and
+  `matrix_std`, `adjacent_curve` and `adjacent_curve_std`, `layers`, and
+  `sample_count`; `clustering` is recomputed on the mean matrix of the configured
+  clustering measure (`source: "mean similarity matrix"`).
+- `approximation`: `low_rank` (by `ranks`, with `k_0.95_mean` and `whitening`
+  when applied), `quantization` (by `bits`), `combined` (by
+  `budgets_bits_per_value`), and `attention_aware` curves, each point as
+  `{mean, std, count}` lists aligned on the x-axis values.
+
+Statistics leave out missing and non-finite values (`count` says how many were
+used). Curves are aligned on their x-axis because resolved ranks can differ
+between sequence lengths.
 
 ## Output Verbosity And Sidecars
 

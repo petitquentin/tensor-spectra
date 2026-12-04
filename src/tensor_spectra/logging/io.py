@@ -13,6 +13,7 @@ from typing import Any
 import jsonschema
 import numpy as np
 
+from tensor_spectra.analysis.aggregate import aggregate_samples
 from tensor_spectra.config import TensorSpectraConfig, config_hash
 from tensor_spectra.repro import collect_environment
 
@@ -123,6 +124,7 @@ def build_document(
         "model_level": {"targets": static_targets},
         "samples": samples,
         "aggregates": {
+            **aggregate_samples(samples, config),
             "analysis_summary": analysis_result.get("summary", {}),
             "cross_target": analysis_result.get("cross_target", {}),
         },
@@ -209,6 +211,7 @@ def build_run_document(
         "model_level": {"targets": model_targets},
         "samples": samples,
         "aggregates": {
+            **aggregate_samples(samples, config),
             "analysis_summaries": analysis_summaries,
             "run_summary": {
                 "successful_sample_count": len(samples),
