@@ -31,7 +31,7 @@ jobs:
     name: Version not yet on PyPI
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
       - name: Check project.version against PyPI
         run: uv run --no-project --python 3.13 --with packaging python .github/scripts/check_release_version.py
