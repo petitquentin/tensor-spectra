@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import re
 import warnings
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 
-import numpy as np
+from matplotlib.backends import backend_pgf
+from matplotlib.backends.backend_agg import RendererAgg
 from matplotlib.figure import Figure
 
 from tensor_spectra.viz.data import (
@@ -83,43 +86,92 @@ def _slug(value: str) -> str:
     return re.sub(r"[^A-Za-z0-9_.-]+", "_", value).strip("_")
 
 
-def _write_pgf(figure: Figure, path: Path) -> None:
-    """Write deterministic, TeX-engine-independent PGF paths from Matplotlib lines."""
-    lines = [
-        "% TensorSpectra deterministic PGF",
-        r"\begingroup",
-        r"\begin{pgfpicture}",
-        r"\pgfpathrectangle{\pgfpoint{0cm}{0cm}}{\pgfpoint{12cm}{7cm}}",
-        r"\pgfusepath{stroke}",
-    ]
-    axis_count = max(len(figure.axes), 1)
-    for axis_index, axis in enumerate(figure.axes):
-        lines.append(f"% axis {axis_index}: {axis.get_title()}")
-        lines.append(f"% xlabel: {axis.get_xlabel()}")
-        lines.append(f"% ylabel: {axis.get_ylabel()}")
-        left = 0.5 + axis_index * (11 / axis_count)
-        width = 10 / axis_count
-        for plotted in axis.lines:
-            x = np.asarray(plotted.get_xdata(), dtype=float)
-            y = np.asarray(plotted.get_ydata(), dtype=float)
-            finite = np.isfinite(x) & np.isfinite(y)
-            x, y = x[finite], y[finite]
-            if not len(x):
-                continue
-            x_range = np.ptp(x) or 1.0
-            y_range = np.ptp(y) or 1.0
-            normalized_x = left + width * (x - x.min()) / x_range
-            normalized_y = 0.5 + 5.8 * (y - y.min()) / y_range
-            lines.append(
-                rf"\pgfpathmoveto{{\pgfpoint{{{normalized_x[0]:.6f}cm}}{{{normalized_y[0]:.6f}cm}}}}"
-            )
-            lines.extend(
-                rf"\pgfpathlineto{{\pgfpoint{{{x_value:.6f}cm}}{{{y_value:.6f}cm}}}}"
-                for x_value, y_value in zip(normalized_x[1:], normalized_y[1:], strict=True)
-            )
-            lines.append(r"\pgfusepath{stroke}")
-    lines.extend((r"\end{pgfpicture}", r"\endgroup", ""))
-    path.write_text("\n".join(lines), encoding="utf-8")
+_TEX_SPECIALS = {
+    "\\": r"\textbackslash{}",
+    "{": r"\{",
+    "}": r"\}",
+    "_": r"\_",
+    "%": r"\%",
+    "&": r"\&",
+    "#": r"\#",
+    "^": r"\^{}",
+    "~": r"\~{}",
+}
+
+
+def tex_escape_text(text: str) -> str:
+    """Escape LaTeX specials outside ``$...$`` math segments (math is passed through)."""
+    parts = re.split(r"(?<!\\)(\$)", text)
+    escaped: list[str] = []
+    in_math = False
+    for part in parts:
+        if part == "$":
+            in_math = not in_math
+            escaped.append(part)
+        elif in_math:
+            escaped.append(part)
+        else:
+            escaped.append("".join(_TEX_SPECIALS.get(char, char) for char in part))
+    return "".join(escaped)
+
+
+class _AggMetricsRendererPgf(backend_pgf.RendererPgf):
+    """PGF renderer that measures text with Agg instead of a LaTeX subprocess.
+
+    Text metrics only position labels (layout already ran with Agg in ``tight_layout``);
+    LaTeX typesets the text itself when the ``.pgf`` file is included.
+    """
+
+    def __init__(self, figure: Figure, fh: Any) -> None:
+        super().__init__(figure, fh)
+        self._agg = RendererAgg(
+            max(int(figure.bbox.width), 1), max(int(figure.bbox.height), 1), figure.dpi
+        )
+
+    def get_text_width_height_descent(
+        self, s: str, prop: Any, ismath: Any
+    ) -> tuple[float, float, float]:
+        return self._agg.get_text_width_height_descent(s, prop, ismath)
+
+    def draw_text(
+        self,
+        gc: Any,
+        x: float,
+        y: float,
+        s: str,
+        prop: Any,
+        angle: float,
+        ismath: Any = False,
+        mtext: Any = None,
+    ) -> None:
+        super().draw_text(gc, x, y, tex_escape_text(s), prop, angle, ismath, mtext)
+
+
+@contextmanager
+def _tex_free_pgf_backend() -> Iterator[None]:
+    r"""Run Matplotlib's PGF backend without a TeX installation.
+
+    The backend asks LaTeX for text metrics and probes whether ``\includegraphics`` works;
+    use Agg metrics and ``\includegraphics`` (loaded by ``\usepackage{pgf}``) instead.
+    """
+    renderer = backend_pgf.RendererPgf
+    inclusion = backend_pgf._get_image_inclusion_command
+    backend_pgf.RendererPgf = _AggMetricsRendererPgf  # type: ignore[misc]
+    backend_pgf._get_image_inclusion_command = lambda: r"\includegraphics"  # type: ignore[assignment]
+    try:
+        yield
+    finally:
+        backend_pgf.RendererPgf = renderer  # type: ignore[misc]
+        backend_pgf._get_image_inclusion_command = inclusion
+
+
+def _save(figure: Figure, path: Path, format: str, dpi: int) -> None:
+    if format == "png":
+        figure.savefig(path, dpi=dpi, metadata={"Software": "TensorSpectra", "Creation Time": None})
+        return
+    # Raster artists (heatmaps) are written next to the .pgf as <stem>-img<N>.png at ``dpi``.
+    with _tex_free_pgf_backend():
+        figure.savefig(path, backend="pgf", dpi=dpi)
 
 
 def render_figures(
@@ -169,14 +221,7 @@ def render_figures(
                 )
                 continue
             path = destination / f"{_slug(target)}__{name}{suffix}.{format}"
-            if format == "png":
-                figure.savefig(
-                    path,
-                    dpi=dpi,
-                    metadata={"Software": "TensorSpectra", "Creation Time": None},
-                )
-            else:
-                _write_pgf(figure, path)
+            _save(figure, path, format, dpi)
             plt.close(figure)
             written.append(path)
     if "target_comparison" in selected:
@@ -191,14 +236,7 @@ def render_figures(
         else:
             figure.tight_layout()
             path = destination / f"cross_target__target_comparison.{format}"
-            if format == "png":
-                figure.savefig(
-                    path,
-                    dpi=dpi,
-                    metadata={"Software": "TensorSpectra", "Creation Time": None},
-                )
-            else:
-                _write_pgf(figure, path)
+            _save(figure, path, format, dpi)
             plt.close(figure)
             written.append(path)
     return written

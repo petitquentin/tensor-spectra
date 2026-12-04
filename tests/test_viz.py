@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import json
+import re
+import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +28,7 @@ from tensor_spectra.viz.data import (
     spectrum_series,
 )
 from tensor_spectra.viz.figures import build_figure
+from tensor_spectra.viz.figures.render import tex_escape_text
 
 CONFIG_PATH = Path(__file__).parent / "configs" / "tiny.yaml"
 STABLE_ENVIRONMENT = {
@@ -184,6 +188,69 @@ def test_pgf_is_inputable_and_byte_deterministic(tmp_path: Path) -> None:
     assert len(first) == len(second) == 1
     assert "\\begin{pgfpicture}" in first[0].read_text(encoding="utf-8")
     assert first[0].read_bytes() == second[0].read_bytes()
+    for image in sorted((tmp_path / "first").glob("*.png")):
+        assert image.read_bytes() == (tmp_path / "second" / image.name).read_bytes()
+
+
+def test_tex_escape_keeps_math_and_escapes_text() -> None:
+    assert (
+        tex_escape_text(r"kv_cache.K: $\log_{10}$ cond, 10-90% & #1 {x}")
+        == r"kv\_cache.K: $\log_{10}$ cond, 10-90\% \& \#1 \{x\}"
+    )
+
+
+def test_pgf_keeps_the_plotted_content(tmp_path: Path) -> None:
+    runs = load_results([_result_fixture(tmp_path)])
+    filters = ViewFilters(targets=frozenset({"kv_cache.K"}))
+    written = render_figures(
+        runs, tmp_path / "pgf", format="pgf", only=["heatmap", "norms"], filters=filters
+    )
+    by_name = {path.name: path.read_text(encoding="utf-8") for path in written}
+
+    heatmap = by_name["kv_cache.K__heatmap.pgf"]
+    # Heatmap rasters are written next to the .pgf and included by name.
+    images = re.findall(r"\\includegraphics\[[^]]*\]\{([^}]+)\}", heatmap)
+    assert images
+    assert all((tmp_path / "pgf" / image).is_file() for image in images)
+
+    norms = by_name["kv_cache.K__norms.pgf"]
+    figure = build_figure(
+        "norms",
+        "kv_cache.K",
+        select_targets(runs, filters)["kv_cache.K"],
+        filters=filters,
+    )
+    assert figure is not None
+    for axis in figure.axes:
+        # Titles and axis labels survive (LaTeX-escaped), and bars are filled paths.
+        for text in (axis.get_title(), axis.get_xlabel(), axis.get_ylabel()):
+            if text:
+                assert tex_escape_text(text) in norms
+    assert r"\pgfusepath{fill}" in norms or r"\pgfusepath{stroke,fill}" in norms
+    assert r"\definecolor{currentfill}" in norms
+
+
+@pytest.mark.skipif(shutil.which("pdflatex") is None, reason="pdflatex is not installed")
+def test_pgf_figures_compile_with_latex(tmp_path: Path) -> None:
+    runs = load_results([_result_fixture(tmp_path)])
+    output = tmp_path / "pgf"
+    written = render_figures(runs, output, format="pgf")
+    assert written
+    for figure in written:
+        document = output / f"{figure.stem}-doc.tex"
+        document.write_text(
+            "\\documentclass{article}\n\\usepackage{pgf}\n\\begin{document}\n"
+            f"\\input{{{figure.name}}}\n\\end{{document}}\n",
+            encoding="utf-8",
+        )
+        completed = subprocess.run(
+            ["pdflatex", "-halt-on-error", "-interaction=nonstopmode", document.name],
+            cwd=output,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert completed.returncode == 0, completed.stdout[-2000:]
 
 
 def test_cli_selection_emits_only_requested_target_and_figure(tmp_path: Path) -> None:

@@ -62,9 +62,14 @@ verbosity). Full spectra supply the true minimum, including zeros; truncated
 top-k spectra supply only the largest value. See the
 [figure guide](figures-and-analysis.md) for details.
 
-PNG output uses the headless Agg backend with fixed metadata and styling. PGF output is deterministic
-and TeX-engine-independent, containing an inputable `pgfpicture`. Missing spectra or sidecars emit a
-warning and skip only the affected figure; summary and aggregate figures continue rendering.
+PNG output uses the headless Agg backend with fixed metadata and styling. PGF output is Matplotlib's
+own PGF rendering of the same figure (lines, bars, legends, ticks, and text, with heatmap rasters
+written next to it as `<figure>-img<N>.png` at the requested DPI), so no TeX installation is needed
+to produce it: text is measured with Matplotlib's Agg engine, which already laid the figure out, and
+LaTeX specials in labels are escaped outside `$...$` math. Include a figure with
+`\usepackage{pgf}` and `\input{<figure>.pgf}` from the directory that holds its images (or with
+the `import` package). Output is byte-deterministic. Missing spectra or sidecars emit a warning and
+skip only the affected figure; summary and aggregate figures continue rendering.
 
 ## Interactive web explorer
 
