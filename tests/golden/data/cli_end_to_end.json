@@ -230,7 +230,7 @@
            "bits": 2,
            "bits_per_value": 6.0,
            "factor_bits": 256,
-           "frobenius_error": 0.553441,
+           "frobenius_error": 0.517693,
            "rank": 4,
            "scale_zero_point_bits": 1280,
            "total_bits": 1536,
@@ -240,7 +240,7 @@
            "bits": 4,
            "bits_per_value": 7.0,
            "factor_bits": 512,
-           "frobenius_error": 0.465843,
+           "frobenius_error": 0.465475,
            "rank": 4,
            "scale_zero_point_bits": 1280,
            "total_bits": 1792,
@@ -250,7 +250,7 @@
            "bits": 2,
            "bits_per_value": 8.0,
            "factor_bits": 512,
-           "frobenius_error": 0.4209,
+           "frobenius_error": 0.407351,
            "rank": 8,
            "scale_zero_point_bits": 1536,
            "total_bits": 2048,
@@ -260,7 +260,7 @@
            "bits": 4,
            "bits_per_value": 10.0,
            "factor_bits": 1024,
-           "frobenius_error": 0.127648,
+           "frobenius_error": 0.130432,
            "rank": 8,
            "scale_zero_point_bits": 1536,
            "total_bits": 2560,
@@ -270,7 +270,7 @@
            "bits": 8,
            "bits_per_value": 14.0,
            "factor_bits": 2048,
-           "frobenius_error": 0.107579,
+           "frobenius_error": 0.107581,
            "rank": 8,
            "scale_zero_point_bits": 1536,
            "total_bits": 3584,
@@ -342,7 +342,7 @@
            "bits": 2,
            "bits_per_value": 6.0,
            "factor_bits": 256,
-           "frobenius_error": 0.553441,
+           "frobenius_error": 0.517693,
            "rank": 4,
            "scale_zero_point_bits": 1280,
            "total_bits": 1536,
@@ -352,7 +352,7 @@
            "bits": 4,
            "bits_per_value": 7.0,
            "factor_bits": 512,
-           "frobenius_error": 0.465843,
+           "frobenius_error": 0.465475,
            "rank": 4,
            "scale_zero_point_bits": 1280,
            "total_bits": 1792,
@@ -372,7 +372,7 @@
            "bits": 2,
            "bits_per_value": 8.0,
            "factor_bits": 512,
-           "frobenius_error": 0.4209,
+           "frobenius_error": 0.407351,
            "rank": 8,
            "scale_zero_point_bits": 1536,
            "total_bits": 2048,
@@ -382,7 +382,7 @@
            "bits": 4,
            "bits_per_value": 10.0,
            "factor_bits": 1024,
-           "frobenius_error": 0.127648,
+           "frobenius_error": 0.130432,
            "rank": 8,
            "scale_zero_point_bits": 1536,
            "total_bits": 2560,
@@ -392,7 +392,7 @@
            "bits": 8,
            "bits_per_value": 14.0,
            "factor_bits": 2048,
-           "frobenius_error": 0.107579,
+           "frobenius_error": 0.107581,
            "rank": 8,
            "scale_zero_point_bits": 1536,
            "total_bits": 3584,
@@ -560,7 +560,7 @@
            "bits": 2,
            "bits_per_value": 6.0,
            "factor_bits": 256,
-           "frobenius_error": 0.541871,
+           "frobenius_error": 0.531221,
            "rank": 4,
            "scale_zero_point_bits": 1280,
            "total_bits": 1536,
@@ -570,7 +570,7 @@
            "bits": 4,
            "bits_per_value": 7.0,
            "factor_bits": 512,
-           "frobenius_error": 0.472638,
+           "frobenius_error": 0.472285,
            "rank": 4,
            "scale_zero_point_bits": 1280,
            "total_bits": 1792,
@@ -580,7 +580,7 @@
            "bits": 2,
            "bits_per_value": 8.0,
            "factor_bits": 512,
-           "frobenius_error": 0.41598,
+           "frobenius_error": 0.433529,
            "rank": 8,
            "scale_zero_point_bits": 1536,
            "total_bits": 2048,
@@ -590,7 +590,7 @@
            "bits": 4,
            "bits_per_value": 10.0,
            "factor_bits": 1024,
-           "frobenius_error": 0.135737,
+           "frobenius_error": 0.134741,
            "rank": 8,
            "scale_zero_point_bits": 1536,
            "total_bits": 2560,
@@ -600,7 +600,7 @@
            "bits": 8,
            "bits_per_value": 14.0,
            "factor_bits": 2048,
-           "frobenius_error": 0.114904,
+           "frobenius_error": 0.1149,
            "rank": 8,
            "scale_zero_point_bits": 1536,
            "total_bits": 3584,
@@ -672,7 +672,7 @@
            "bits": 2,
            "bits_per_value": 6.0,
            "factor_bits": 256,
-           "frobenius_error": 0.541871,
+           "frobenius_error": 0.531221,
            "rank": 4,
            "scale_zero_point_bits": 1280,
            "total_bits": 1536,
@@ -682,7 +682,7 @@
            "bits": 4,
            "bits_per_value": 7.0,
            "factor_bits": 512,
-           "frobenius_error": 0.472638,
+           "frobenius_error": 0.472285,
            "rank": 4,
            "scale_zero_point_bits": 1280,
            "total_bits": 1792,
@@ -692,7 +692,7 @@
            "bits": 8,
            "bits_per_value": 9.0,
            "factor_bits": 1024,
-           "frobenius_error": 0.469449,
+           "frobenius_error": 0.46945,
            "rank": 4,
            "scale_zero_point_bits": 1280,
            "total_bits": 2304,
@@ -702,7 +702,7 @@
            "bits": 2,
            "bits_per_value": 8.0,
            "factor_bits": 512,
-           "frobenius_error": 0.41598,
+           "frobenius_error": 0.433529,
            "rank": 8,
            "scale_zero_point_bits": 1536,
            "total_bits": 2048,
@@ -712,7 +712,7 @@
            "bits": 4,
            "bits_per_value": 10.0,
            "factor_bits": 1024,
-           "frobenius_error": 0.135737,
+           "frobenius_error": 0.134741,
            "rank": 8,
            "scale_zero_point_bits": 1536,
            "total_bits": 2560,
@@ -722,7 +722,7 @@
            "bits": 8,
            "bits_per_value": 14.0,
            "factor_bits": 2048,
-           "frobenius_error": 0.114904,
+           "frobenius_error": 0.1149,
            "rank": 8,
            "scale_zero_point_bits": 1536,
            "total_bits": 3584,
@@ -785,9 +785,9 @@
          ],
          "scheme": "affine",
          "sqnr_db": [
-          11.243641,
-          25.213529,
-          49.471728
+          11.243642,
+          25.213528,
+          49.471722
          ]
         },
         "unit": null
@@ -890,7 +890,7 @@
            "bits": 2,
            "bits_per_value": 6.0,
            "factor_bits": 256,
-           "frobenius_error": 0.549958,
+           "frobenius_error": 0.556175,
            "rank": 4,
            "scale_zero_point_bits": 1280,
            "total_bits": 1536,
@@ -900,7 +900,7 @@
            "bits": 4,
            "bits_per_value": 7.0,
            "factor_bits": 512,
-           "frobenius_error": 0.49765,
+           "frobenius_error": 0.497538,
            "rank": 4,
            "scale_zero_point_bits": 1280,
            "total_bits": 1792,
@@ -910,7 +910,7 @@
            "bits": 2,
            "bits_per_value": 8.0,
            "factor_bits": 512,
-           "frobenius_error": 0.379869,
+           "frobenius_error": 0.397921,
            "rank": 8,
            "scale_zero_point_bits": 1536,
            "total_bits": 2048,
@@ -920,7 +920,7 @@
            "bits": 4,
            "bits_per_value": 10.0,
            "factor_bits": 1024,
-           "frobenius_error": 0.153679,
+           "frobenius_error": 0.158247,
            "rank": 8,
            "scale_zero_point_bits": 1536,
            "total_bits": 2560,
@@ -930,7 +930,7 @@
            "bits": 8,
            "bits_per_value": 14.0,
            "factor_bits": 2048,
-           "frobenius_error": 0.136532,
+           "frobenius_error": 0.136523,
            "rank": 8,
            "scale_zero_point_bits": 1536,
            "total_bits": 3584,
@@ -1002,7 +1002,7 @@
            "bits": 2,
            "bits_per_value": 6.0,
            "factor_bits": 256,
-           "frobenius_error": 0.549958,
+           "frobenius_error": 0.556175,
            "rank": 4,
            "scale_zero_point_bits": 1280,
            "total_bits": 1536,
@@ -1012,7 +1012,7 @@
            "bits": 4,
            "bits_per_value": 7.0,
            "factor_bits": 512,
-           "frobenius_error": 0.49765,
+           "frobenius_error": 0.497538,
            "rank": 4,
            "scale_zero_point_bits": 1280,
            "total_bits": 1792,
@@ -1022,7 +1022,7 @@
            "bits": 8,
            "bits_per_value": 9.0,
            "factor_bits": 1024,
-           "frobenius_error": 0.495131,
+           "frobenius_error": 0.495132,
            "rank": 4,
            "scale_zero_point_bits": 1280,
            "total_bits": 2304,
@@ -1032,7 +1032,7 @@
            "bits": 2,
            "bits_per_value": 8.0,
            "factor_bits": 512,
-           "frobenius_error": 0.379869,
+           "frobenius_error": 0.397921,
            "rank": 8,
            "scale_zero_point_bits": 1536,
            "total_bits": 2048,
@@ -1042,7 +1042,7 @@
            "bits": 4,
            "bits_per_value": 10.0,
            "factor_bits": 1024,
-           "frobenius_error": 0.153679,
+           "frobenius_error": 0.158247,
            "rank": 8,
            "scale_zero_point_bits": 1536,
            "total_bits": 2560,
@@ -1052,7 +1052,7 @@
            "bits": 8,
            "bits_per_value": 14.0,
            "factor_bits": 2048,
-           "frobenius_error": 0.136532,
+           "frobenius_error": 0.136523,
            "rank": 8,
            "scale_zero_point_bits": 1536,
            "total_bits": 3584,
@@ -1117,7 +1117,7 @@
          "sqnr_db": [
           11.831975,
           25.546389,
-          49.858425
+          49.858429
          ]
         },
         "unit": null
@@ -1140,16 +1140,16 @@
        {
         "count": 1,
         "layer": 1,
-        "mean": 8.822262,
+        "mean": 8.822264,
         "non_finite_count": 0,
-        "p99": 8.822262
+        "p99": 8.822264
        },
        {
         "count": 1,
         "layer": 2,
-        "mean": 9.227134,
+        "mean": 9.227133,
         "non_finite_count": 0,
-        "p99": 9.227134
+        "p99": 9.227133
        }
       ],
       "energy_rank": {
@@ -1241,9 +1241,9 @@
        {
         "count": 1,
         "layer": 2,
-        "mean": 3.561094,
+        "mean": 3.561093,
         "non_finite_count": 0,
-        "p99": 3.561094
+        "p99": 3.561093
        }
       ]
      },
@@ -1427,7 +1427,7 @@
            0.010235,
            0.016769,
            0.02609,
-           0.059759,
+           0.05976,
            0.071608,
            0.189981,
            0.229276
@@ -1646,9 +1646,9 @@
         },
         "rank.effective_entropy_squared": {
          "count": 1,
-         "mean": 6.214199,
+         "mean": 6.2142,
          "non_finite_count": 0,
-         "p99": 6.214199
+         "p99": 6.2142
         },
         "rank.numerical.0.001": {
          "count": 1,
@@ -1736,20 +1736,20 @@
            0.049393
           ],
           "excess_kurtosis": [
-           1.818111,
+           1.818112,
            -1.141642,
            -1.203671,
            -0.924024,
            -0.138704,
            -0.973516,
-           1.710217,
+           1.710218,
            -0.934532,
            -1.413714,
            -1.575543,
-           -1.733704,
+           -1.733703,
            1.175922,
-           -1.40315,
-           -1.333039,
+           -1.403151,
+           -1.333038,
            -1.388857,
            -0.730807
           ]
@@ -1784,7 +1784,7 @@
          "rank": {
           "algebraic": 9,
           "effective_entropy": 8.049352,
-          "effective_entropy_squared": 6.214199,
+          "effective_entropy_squared": 6.2142,
           "numerical": {
            "0.001": 9,
            "0.01": 9,
@@ -1868,15 +1868,15 @@
         },
         "condition_number": {
          "count": 1,
-         "mean": 14284.210557,
+         "mean": 14280.973313,
          "non_finite_count": 0,
-         "p99": 14284.210557
+         "p99": 14280.973313
         },
         "decay.alpha": {
          "count": 1,
-         "mean": 2.714881,
+         "mean": 2.714861,
          "non_finite_count": 0,
-         "p99": 2.714881
+         "p99": 2.714861
         },
         "decay.n_points": {
          "count": 1,
@@ -1886,9 +1886,9 @@
         },
         "decay.r2": {
          "count": 1,
-         "mean": 0.599844,
+         "mean": 0.599851,
          "non_finite_count": 0,
-         "p99": 0.599844
+         "p99": 0.599851
         },
         "energy_rank.0.9": {
          "count": 1,
@@ -1934,15 +1934,15 @@
         },
         "rank.effective_entropy": {
          "count": 1,
-         "mean": 8.822262,
+         "mean": 8.822264,
          "non_finite_count": 0,
-         "p99": 8.822262
+         "p99": 8.822264
         },
         "rank.effective_entropy_squared": {
          "count": 1,
-         "mean": 6.30454,
+         "mean": 6.304539,
          "non_finite_count": 0,
-         "p99": 6.30454
+         "p99": 6.304539
         },
         "rank.numerical.0.001": {
          "count": 1,
@@ -2033,30 +2033,30 @@
            1.699043,
            -1.100126,
            -1.106489,
-           -0.836995,
+           -0.836994,
            -0.094203,
            -0.937382,
-           1.295976,
-           -0.961789,
+           1.295975,
+           -0.96179,
            -1.457679,
            -1.521962,
            -1.713246,
-           1.114752,
+           1.11475,
            -1.369688,
            -1.325371,
            -1.360091,
            -0.579503
           ]
          },
-         "condition_number": 14284.210557,
+         "condition_number": 14280.973313,
          "decay": {
-          "alpha": 2.714881,
+          "alpha": 2.714861,
           "index_range": [
            1,
            null
           ],
           "n_points": 16,
-          "r2": 0.599844,
+          "r2": 0.599851,
           "type": "power_law"
          },
          "energy_rank": {
@@ -2076,8 +2076,8 @@
          },
          "rank": {
           "algebraic": 16,
-          "effective_entropy": 8.822262,
-          "effective_entropy_squared": 6.30454,
+          "effective_entropy": 8.822264,
+          "effective_entropy_squared": 6.304539,
           "numerical": {
            "0.001": 15,
            "0.01": 12,
@@ -2161,9 +2161,9 @@
         },
         "condition_number": {
          "count": 1,
-         "mean": 996.639506,
+         "mean": 996.648247,
          "non_finite_count": 0,
-         "p99": 996.639506
+         "p99": 996.648247
         },
         "decay.alpha": {
          "count": 1,
@@ -2203,15 +2203,15 @@
         },
         "norms.frobenius": {
          "count": 1,
-         "mean": 15.978512,
+         "mean": 15.978511,
          "non_finite_count": 0,
-         "p99": 15.978512
+         "p99": 15.978511
         },
         "norms.nuclear": {
          "count": 1,
-         "mean": 45.686127,
+         "mean": 45.686134,
          "non_finite_count": 0,
-         "p99": 45.686127
+         "p99": 45.686134
         },
         "norms.spectral": {
          "count": 1,
@@ -2227,15 +2227,15 @@
         },
         "rank.effective_entropy": {
          "count": 1,
-         "mean": 9.227134,
+         "mean": 9.227133,
          "non_finite_count": 0,
-         "p99": 9.227134
+         "p99": 9.227133
         },
         "rank.effective_entropy_squared": {
          "count": 1,
-         "mean": 6.924172,
+         "mean": 6.924173,
          "non_finite_count": 0,
-         "p99": 6.924172
+         "p99": 6.924173
         },
         "rank.numerical.0.001": {
          "count": 1,
@@ -2257,9 +2257,9 @@
         },
         "rank.stable": {
          "count": 1,
-         "mean": 3.561094,
+         "mean": 3.561093,
          "non_finite_count": 0,
-         "p99": 3.561094
+         "p99": 3.561093
         },
         "row_norm_stats.max": {
          "count": 1,
@@ -2305,7 +2305,7 @@
          "col_value_stats": null,
          "column_stats": {
           "dynamic_range": [
-           2.199587,
+           2.199586,
            2.051649,
            2.769113,
            3.642435,
@@ -2320,28 +2320,28 @@
            2.777487,
            2.681806,
            3.718409,
-           2.357122
+           2.357123
           ],
           "excess_kurtosis": [
-           2.241689,
+           2.24169,
            -0.774547,
            -1.003892,
            -1.280936,
            0.010394,
            -1.119035,
            0.942625,
-           -1.010285,
+           -1.010284,
            -1.499732,
            -1.107721,
            -1.6068,
-           0.722314,
+           0.722315,
            -1.1614,
-           -1.02328,
+           -1.023281,
            -1.338379,
-           -1.156139
+           -1.15614
           ]
          },
-         "condition_number": 996.639506,
+         "condition_number": 996.648247,
          "decay": {
           "alpha": 2.329067,
           "index_range": [
@@ -2363,20 +2363,20 @@
          },
          "issues": [],
          "norms": {
-          "frobenius": 15.978512,
-          "nuclear": 45.686127,
+          "frobenius": 15.978511,
+          "nuclear": 45.686134,
           "spectral": 8.467294
          },
          "rank": {
           "algebraic": 16,
-          "effective_entropy": 9.227134,
-          "effective_entropy_squared": 6.924172,
+          "effective_entropy": 9.227133,
+          "effective_entropy_squared": 6.924173,
           "numerical": {
            "0.001": 16,
            "0.01": 12,
            "0.1": 9
           },
-          "stable": 3.561094
+          "stable": 3.561093
          },
          "row_norm_stats": {
           "max": 3.997334,
@@ -2391,13 +2391,13 @@
          ],
          "singular_values": [
           8.467294,
-          7.333255,
-          6.135762,
+          7.333254,
+          6.135764,
           5.44101,
-          4.689886,
+          4.689885,
           3.879024,
-          3.674275,
-          2.700471,
+          3.674276,
+          2.700472,
           2.033165,
           0.689716,
           0.338573,
@@ -2461,15 +2461,15 @@
       },
       "condition_number": {
        "count": 2,
-       "mean": 7640.425032,
+       "mean": 7638.81078,
        "non_finite_count": 1,
-       "p99": 14151.334847
+       "p99": 14148.130063
       },
       "decay.alpha": {
        "count": 3,
-       "mean": 1.911416,
+       "mean": 1.91141,
        "non_finite_count": 0,
-       "p99": 2.707165
+       "p99": 2.707146
       },
       "decay.n_points": {
        "count": 3,
@@ -2479,7 +2479,7 @@
       },
       "decay.r2": {
        "count": 3,
-       "mean": 0.706455,
+       "mean": 0.706457,
        "non_finite_count": 0,
        "p99": 0.866793
       },
@@ -2505,13 +2505,13 @@
        "count": 3,
        "mean": 5.541619,
        "non_finite_count": 0,
-       "p99": 15.665409
+       "p99": 15.665408
       },
       "norms.nuclear": {
        "count": 3,
-       "mean": 15.81934,
+       "mean": 15.819343,
        "non_finite_count": 0,
-       "p99": 44.790346
+       "p99": 44.790354
       },
       "norms.spectral": {
        "count": 3,
@@ -2527,15 +2527,15 @@
       },
       "rank.effective_entropy": {
        "count": 3,
-       "mean": 8.699582,
+       "mean": 8.699583,
        "non_finite_count": 0,
-       "p99": 9.219036
+       "p99": 9.219035
       },
       "rank.effective_entropy_squared": {
        "count": 3,
-       "mean": 6.48097,
+       "mean": 6.480971,
        "non_finite_count": 0,
-       "p99": 6.91178
+       "p99": 6.911781
       },
       "rank.numerical.0.001": {
        "count": 3,
@@ -2778,7 +2778,7 @@
           ],
           "logit_error": [
            0.294916,
-           0.064797,
+           0.064798,
            0.003742
           ]
          },
@@ -3008,9 +3008,9 @@
        ],
        "scheme": "affine",
        "sqnr_db": [
-        10.718915,
+        10.718914,
         24.44155,
-        49.357065
+        49.357041
        ]
       },
       "records": [
@@ -3112,7 +3112,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.278215,
+           "frobenius_error": 0.337944,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -3122,7 +3122,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.057218,
+           "frobenius_error": 0.052901,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -3132,7 +3132,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.003708,
+           "frobenius_error": 0.003778,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -3204,7 +3204,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.278215,
+           "frobenius_error": 0.337944,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -3214,7 +3214,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.057218,
+           "frobenius_error": 0.052901,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -3224,7 +3224,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.003708,
+           "frobenius_error": 0.003778,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -3284,8 +3284,8 @@
          "scheme": "affine",
          "sqnr_db": [
           11.43265,
-          25.464991,
-          49.175967
+          25.464992,
+          49.175977
          ]
         },
         "unit": 0
@@ -3388,7 +3388,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.342139,
+           "frobenius_error": 0.345138,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -3398,7 +3398,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.070184,
+           "frobenius_error": 0.0659,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -3408,7 +3408,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.004128,
+           "frobenius_error": 0.004507,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -3480,7 +3480,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.342139,
+           "frobenius_error": 0.345138,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -3490,7 +3490,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.070184,
+           "frobenius_error": 0.0659,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -3500,7 +3500,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.004128,
+           "frobenius_error": 0.004507,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -3561,7 +3561,7 @@
          "sqnr_db": [
           11.006312,
           25.7762,
-          50.830898
+          50.830897
          ]
         },
         "unit": 1
@@ -3664,7 +3664,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.422312,
+           "frobenius_error": 0.428064,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -3674,7 +3674,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.077477,
+           "frobenius_error": 0.079339,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -3684,7 +3684,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.004193,
+           "frobenius_error": 0.004237,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -3756,7 +3756,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.422312,
+           "frobenius_error": 0.428064,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -3766,7 +3766,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.077477,
+           "frobenius_error": 0.079339,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -3776,7 +3776,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.004193,
+           "frobenius_error": 0.004237,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -3836,8 +3836,8 @@
          "scheme": "affine",
          "sqnr_db": [
           9.232043,
-          23.250658,
-          48.295203
+          23.250659,
+          48.295186
          ]
         },
         "unit": 2
@@ -3940,7 +3940,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.319833,
+           "frobenius_error": 0.329045,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -3950,7 +3950,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.066997,
+           "frobenius_error": 0.058883,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -3960,7 +3960,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.004232,
+           "frobenius_error": 0.004387,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -4032,7 +4032,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.319833,
+           "frobenius_error": 0.329045,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -4042,7 +4042,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.066997,
+           "frobenius_error": 0.058883,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -4052,7 +4052,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.004232,
+           "frobenius_error": 0.004387,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -4112,8 +4112,8 @@
          "scheme": "affine",
          "sqnr_db": [
           10.638029,
-          24.035448,
-          48.7451
+          24.035445,
+          48.745049
          ]
         },
         "unit": 3
@@ -4216,7 +4216,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.287865,
+           "frobenius_error": 0.346372,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -4226,7 +4226,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.06034,
+           "frobenius_error": 0.068244,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -4236,7 +4236,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.003972,
+           "frobenius_error": 0.003707,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -4308,7 +4308,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.287865,
+           "frobenius_error": 0.346372,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -4318,7 +4318,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.06034,
+           "frobenius_error": 0.068244,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -4328,7 +4328,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.003972,
+           "frobenius_error": 0.003707,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -4387,9 +4387,9 @@
          ],
          "scheme": "affine",
          "sqnr_db": [
-          11.324787,
-          25.059329,
-          50.739918
+          11.324786,
+          25.059328,
+          50.739937
          ]
         },
         "unit": 0
@@ -4492,7 +4492,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.351131,
+           "frobenius_error": 0.361555,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -4502,7 +4502,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.084684,
+           "frobenius_error": 0.072575,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -4512,7 +4512,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.003687,
+           "frobenius_error": 0.004181,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -4584,7 +4584,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.351131,
+           "frobenius_error": 0.361555,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -4594,7 +4594,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.084684,
+           "frobenius_error": 0.072575,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -4604,7 +4604,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.003687,
+           "frobenius_error": 0.004181,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -4664,8 +4664,8 @@
          "scheme": "affine",
          "sqnr_db": [
           10.419305,
-          23.69819,
-          49.253826
+          23.698191,
+          49.253804
          ]
         },
         "unit": 1
@@ -4768,7 +4768,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.360145,
+           "frobenius_error": 0.393705,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -4778,7 +4778,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.071311,
+           "frobenius_error": 0.074493,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -4788,7 +4788,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.003484,
+           "frobenius_error": 0.00357,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -4860,7 +4860,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.360145,
+           "frobenius_error": 0.393705,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -4870,7 +4870,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.071311,
+           "frobenius_error": 0.074493,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -4880,7 +4880,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.003484,
+           "frobenius_error": 0.00357,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -4940,8 +4940,8 @@
          "scheme": "affine",
          "sqnr_db": [
           10.943752,
-          23.665313,
-          49.40469
+          23.665316,
+          49.404632
          ]
         },
         "unit": 2
@@ -5044,7 +5044,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.333838,
+           "frobenius_error": 0.336257,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -5054,7 +5054,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.076349,
+           "frobenius_error": 0.067202,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -5064,7 +5064,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.003216,
+           "frobenius_error": 0.003143,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -5136,7 +5136,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.333838,
+           "frobenius_error": 0.336257,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -5146,7 +5146,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.076349,
+           "frobenius_error": 0.067202,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -5156,7 +5156,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.003216,
+           "frobenius_error": 0.003143,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -5216,8 +5216,8 @@
          "scheme": "affine",
          "sqnr_db": [
           10.754438,
-          24.582273,
-          48.410918
+          24.582272,
+          48.410846
          ]
         },
         "unit": 3
@@ -5235,7 +5235,7 @@
         "layer": 0,
         "mean": 3.771674,
         "non_finite_count": 0,
-        "p99": 3.855999
+        "p99": 3.856
        },
        {
         "count": 4,
@@ -5301,14 +5301,14 @@
         "layer": 0,
         "mean": 2.197325,
         "non_finite_count": 0,
-        "p99": 2.407556
+        "p99": 2.407557
        },
        {
         "count": 4,
         "layer": 1,
-        "mean": 2.182,
+        "mean": 2.182001,
         "non_finite_count": 0,
-        "p99": 2.814023
+        "p99": 2.814024
        }
       ]
      },
@@ -5424,7 +5424,7 @@
            0.054522,
            0.17078,
            0.288604,
-           0.380771,
+           0.38077,
            0.4573,
            0.74029,
            1.078174,
@@ -5487,7 +5487,7 @@
        "layer_summary": {
         "col_norm_stats.max": {
          "count": 4,
-         "mean": 0.360929,
+         "mean": 0.36093,
          "non_finite_count": 0,
          "p99": 0.46249
         },
@@ -5573,7 +5573,7 @@
          "count": 4,
          "mean": 1.115878,
          "non_finite_count": 0,
-         "p99": 1.416963
+         "p99": 1.416964
         },
         "norms.spectral": {
          "count": 4,
@@ -5591,7 +5591,7 @@
          "count": 4,
          "mean": 3.771674,
          "non_finite_count": 0,
-         "p99": 3.855999
+         "p99": 3.856
         },
         "rank.effective_entropy_squared": {
          "count": 4,
@@ -5621,7 +5621,7 @@
          "count": 4,
          "mean": 2.197325,
          "non_finite_count": 0,
-         "p99": 2.407556
+         "p99": 2.407557
         },
         "row_norm_stats.max": {
          "count": 4,
@@ -5708,13 +5708,13 @@
          "rank": {
           "algebraic": 4,
           "effective_entropy": 3.725178,
-          "effective_entropy_squared": 3.155215,
+          "effective_entropy_squared": 3.155216,
           "numerical": {
            "0.001": 4,
            "0.01": 4,
            "0.1": 4
           },
-          "stable": 1.910989
+          "stable": 1.91099
          },
          "row_norm_stats": {
           "max": 0.220316,
@@ -5763,8 +5763,8 @@
           "excess_kurtosis": [
            -0.256967,
            -0.335413,
-           -0.5105,
-           -0.504287
+           -0.510499,
+           -0.504288
           ]
          },
          "condition_number": 2.975975,
@@ -5849,13 +5849,13 @@
            0.273054
           ],
           "excess_kurtosis": [
-           -0.036419,
+           -0.036418,
            -1.13925,
            0.369087,
-           1.453423
+           1.453425
           ]
          },
-         "condition_number": 1.969854,
+         "condition_number": 1.969853,
          "decay": {
           "alpha": 0.499309,
           "index_range": [
@@ -5883,7 +5883,7 @@
          },
          "rank": {
           "algebraic": 4,
-          "effective_entropy": 3.858083,
+          "effective_entropy": 3.858084,
           "effective_entropy_squared": 3.51154,
           "numerical": {
            "0.001": 4,
@@ -5938,12 +5938,12 @@
           ],
           "excess_kurtosis": [
            -0.712173,
-           -0.049674,
-           -0.744725,
+           -0.049675,
+           -0.744724,
            -0.568942
           ]
          },
-         "condition_number": 2.655147,
+         "condition_number": 2.655148,
          "decay": {
           "alpha": 0.615273,
           "index_range": [
@@ -5978,7 +5978,7 @@
            "0.01": 4,
            "0.1": 4
           },
-          "stable": 2.383513
+          "stable": 2.383512
          },
          "row_norm_stats": {
           "max": 0.181738,
@@ -6046,7 +6046,7 @@
          "count": 4,
          "mean": 2.475124,
          "non_finite_count": 0,
-         "p99": 3.644372
+         "p99": 3.644373
         },
         "decay.alpha": {
          "count": 4,
@@ -6140,9 +6140,9 @@
         },
         "rank.stable": {
          "count": 4,
-         "mean": 2.182,
+         "mean": 2.182001,
          "non_finite_count": 0,
-         "p99": 2.814023
+         "p99": 2.814024
         },
         "row_norm_stats.max": {
          "count": 4,
@@ -6154,13 +6154,13 @@
          "count": 4,
          "mean": 0.155896,
          "non_finite_count": 0,
-         "p99": 0.172914
+         "p99": 0.172913
         },
         "row_norm_stats.p50": {
          "count": 4,
          "mean": 0.156316,
          "non_finite_count": 0,
-         "p99": 0.16952
+         "p99": 0.169519
         },
         "row_norm_stats.p99": {
          "count": 4,
@@ -6195,8 +6195,8 @@
           ],
           "excess_kurtosis": [
            -0.950008,
-           -1.227454,
-           -0.09303,
+           -1.227453,
+           -0.093029,
            -1.116214
           ]
          },
@@ -6208,7 +6208,7 @@
            null
           ],
           "n_points": 4,
-          "r2": 0.904587,
+          "r2": 0.904586,
           "type": "power_law"
          },
          "energy_rank": {
@@ -6222,7 +6222,7 @@
          },
          "issues": [],
          "norms": {
-          "frobenius": 0.577841,
+          "frobenius": 0.57784,
           "nuclear": 1.057476,
           "spectral": 0.444731
          },
@@ -6296,7 +6296,7 @@
            null
           ],
           "n_points": 4,
-          "r2": 0.988082,
+          "r2": 0.988081,
           "type": "power_law"
          },
          "energy_rank": {
@@ -6323,7 +6323,7 @@
            "0.01": 4,
            "0.1": 4
           },
-          "stable": 2.83425
+          "stable": 2.834251
          },
          "row_norm_stats": {
           "max": 0.286591,
@@ -6370,13 +6370,13 @@
            0.294219
           ],
           "excess_kurtosis": [
-           1.851452,
+           1.85145,
            -1.308637,
            -1.459281,
            -0.922303
           ]
          },
-         "condition_number": 2.557801,
+         "condition_number": 2.5578,
          "decay": {
           "alpha": 0.656546,
           "index_range": [
@@ -6400,12 +6400,12 @@
          "norms": {
           "frobenius": 0.663246,
           "nuclear": 1.256152,
-          "spectral": 0.463738
+          "spectral": 0.463737
          },
          "rank": {
           "algebraic": 4,
           "effective_entropy": 3.773996,
-          "effective_entropy_squared": 3.268811,
+          "effective_entropy_squared": 3.268812,
           "numerical": {
            "0.001": 4,
            "0.01": 4,
@@ -6425,7 +6425,7 @@
           4
          ],
          "singular_values": [
-          0.463738,
+          0.463737,
           0.356762,
           0.254349,
           0.181303
@@ -6459,12 +6459,12 @@
           ],
           "excess_kurtosis": [
            0.047572,
-           -0.583692,
-           -0.057967,
+           -0.583691,
+           -0.057966,
            -1.37802
           ]
          },
-         "condition_number": 2.240549,
+         "condition_number": 2.240548,
          "decay": {
           "alpha": 0.543135,
           "index_range": [
@@ -6493,13 +6493,13 @@
          "rank": {
           "algebraic": 4,
           "effective_entropy": 3.840846,
-          "effective_entropy_squared": 3.449618,
+          "effective_entropy_squared": 3.449617,
           "numerical": {
            "0.001": 4,
            "0.01": 4,
            "0.1": 4
           },
-          "stable": 2.160034
+          "stable": 2.160035
          },
          "row_norm_stats": {
           "max": 0.231593,
@@ -6574,7 +6574,7 @@
        "count": 8,
        "mean": 2.567481,
        "non_finite_count": 0,
-       "p99": 3.633205
+       "p99": 3.633206
       },
       "decay.alpha": {
        "count": 8,
@@ -6670,7 +6670,7 @@
        "count": 8,
        "mean": 2.189663,
        "non_finite_count": 0,
-       "p99": 2.804433
+       "p99": 2.804434
       },
       "row_norm_stats.max": {
        "count": 8,
@@ -6682,7 +6682,7 @@
        "count": 8,
        "mean": 0.147735,
        "non_finite_count": 0,
-       "p99": 0.173175
+       "p99": 0.173174
       },
       "row_norm_stats.p50": {
        "count": 8,
@@ -6889,7 +6889,7 @@
           ],
           "logit_error": [
            0.294916,
-           0.064797,
+           0.064798,
            0.003742
           ]
          },
@@ -7121,7 +7121,7 @@
        "sqnr_db": [
         12.076785,
         25.794125,
-        50.911701
+        50.911682
        ]
       },
       "records": [
@@ -7223,7 +7223,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.245807,
+           "frobenius_error": 0.257837,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -7233,7 +7233,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.060634,
+           "frobenius_error": 0.059859,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -7243,7 +7243,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.003424,
+           "frobenius_error": 0.003414,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -7315,7 +7315,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.245807,
+           "frobenius_error": 0.257837,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -7325,7 +7325,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.060634,
+           "frobenius_error": 0.059859,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -7335,7 +7335,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.003424,
+           "frobenius_error": 0.003414,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -7395,8 +7395,8 @@
          "scheme": "affine",
          "sqnr_db": [
           11.181022,
-          26.328702,
-          50.223484
+          26.328701,
+          50.223494
          ]
         },
         "unit": 0
@@ -7496,20 +7496,20 @@
            "total_bytes": 68
           },
           {
-           "bits": 2,
-           "bits_per_value": 10.5,
-           "factor_bits": 160,
-           "frobenius_error": 0.272314,
-           "rank": 4,
-           "scale_zero_point_bits": 512,
-           "total_bits": 672,
-           "total_bytes": 84
+           "bits": 8,
+           "bits_per_value": 11.0,
+           "factor_bits": 320,
+           "frobenius_error": 0.291819,
+           "rank": 2,
+           "scale_zero_point_bits": 384,
+           "total_bits": 704,
+           "total_bytes": 88
           },
           {
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.050979,
+           "frobenius_error": 0.055246,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -7519,7 +7519,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.004312,
+           "frobenius_error": 0.003915,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -7591,7 +7591,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.272314,
+           "frobenius_error": 0.315698,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -7601,7 +7601,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.050979,
+           "frobenius_error": 0.055246,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -7611,7 +7611,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.004312,
+           "frobenius_error": 0.003915,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -7670,9 +7670,9 @@
          ],
          "scheme": "affine",
          "sqnr_db": [
-          12.698808,
-          25.562276,
-          54.061084
+          12.698807,
+          25.56227,
+          54.060977
          ]
         },
         "unit": 1
@@ -7785,7 +7785,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.051758,
+           "frobenius_error": 0.043533,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -7795,7 +7795,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.00301,
+           "frobenius_error": 0.002572,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -7867,7 +7867,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.254758,
+           "frobenius_error": 0.285647,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -7877,7 +7877,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.051758,
+           "frobenius_error": 0.043533,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -7887,7 +7887,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.00301,
+           "frobenius_error": 0.002572,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -7946,9 +7946,9 @@
          ],
          "scheme": "affine",
          "sqnr_db": [
-          12.381188,
-          26.033024,
-          51.421759
+          12.381189,
+          26.033025,
+          51.421751
          ]
         },
         "unit": 2
@@ -8051,7 +8051,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.386794,
+           "frobenius_error": 0.318985,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -8061,7 +8061,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.06472,
+           "frobenius_error": 0.077081,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -8071,7 +8071,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.003985,
+           "frobenius_error": 0.00384,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -8143,7 +8143,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.386794,
+           "frobenius_error": 0.318985,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -8153,7 +8153,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.06472,
+           "frobenius_error": 0.077081,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -8163,7 +8163,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.003985,
+           "frobenius_error": 0.00384,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -8223,8 +8223,8 @@
          "scheme": "affine",
          "sqnr_db": [
           12.953313,
-          25.252708,
-          48.472325
+          25.252711,
+          48.472401
          ]
         },
         "unit": 3
@@ -8327,7 +8327,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.298493,
+           "frobenius_error": 0.292779,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -8337,7 +8337,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.061819,
+           "frobenius_error": 0.054113,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -8347,7 +8347,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.003532,
+           "frobenius_error": 0.003151,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -8419,7 +8419,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.298493,
+           "frobenius_error": 0.292779,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -8429,7 +8429,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.061819,
+           "frobenius_error": 0.054113,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -8439,7 +8439,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.003532,
+           "frobenius_error": 0.003151,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -8500,7 +8500,7 @@
          "sqnr_db": [
           11.116405,
           25.85424,
-          50.721905
+          50.721904
          ]
         },
         "unit": 0
@@ -8775,8 +8775,8 @@
          "scheme": "affine",
          "sqnr_db": [
           11.517965,
-          25.493254,
-          49.844056
+          25.493253,
+          49.844047
          ]
         },
         "unit": 1
@@ -8879,7 +8879,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.348259,
+           "frobenius_error": 0.392903,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -8889,7 +8889,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.069007,
+           "frobenius_error": 0.060389,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -8899,7 +8899,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.004322,
+           "frobenius_error": 0.004165,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -8971,7 +8971,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.348259,
+           "frobenius_error": 0.392903,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -8981,7 +8981,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.069007,
+           "frobenius_error": 0.060389,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -8991,7 +8991,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.004322,
+           "frobenius_error": 0.004165,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -9050,9 +9050,9 @@
          ],
          "scheme": "affine",
          "sqnr_db": [
-          10.973094,
-          24.021483,
-          50.285948
+          10.973095,
+          24.021484,
+          50.285843
          ]
         },
         "unit": 2
@@ -9155,7 +9155,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.222115,
+           "frobenius_error": 0.27208,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -9165,7 +9165,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.052198,
+           "frobenius_error": 0.058779,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -9175,7 +9175,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.002926,
+           "frobenius_error": 0.002754,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -9247,7 +9247,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.222115,
+           "frobenius_error": 0.27208,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -9257,7 +9257,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.052198,
+           "frobenius_error": 0.058779,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -9267,7 +9267,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.002926,
+           "frobenius_error": 0.002754,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -9326,9 +9326,9 @@
          ],
          "scheme": "affine",
          "sqnr_db": [
-          13.792481,
-          27.807313,
-          52.263045
+          13.792482,
+          27.807316,
+          52.263038
          ]
         },
         "unit": 3
@@ -9636,7 +9636,7 @@
          "count": 4,
          "mean": 6.27695,
          "non_finite_count": 0,
-         "p99": 9.351944
+         "p99": 9.351946
         },
         "decay.alpha": {
          "count": 4,
@@ -9790,7 +9790,7 @@
            0.210088
           ]
          },
-         "condition_number": 2.621162,
+         "condition_number": 2.621163,
          "decay": {
           "alpha": 0.682959,
           "index_range": [
@@ -9874,11 +9874,11 @@
           "excess_kurtosis": [
            3.177904,
            -1.347091,
-           -0.880431,
+           -0.880432,
            -1.458423
           ]
          },
-         "condition_number": 9.370782,
+         "condition_number": 9.370784,
          "decay": {
           "alpha": 1.473272,
           "index_range": [
@@ -9961,7 +9961,7 @@
           ],
           "excess_kurtosis": [
            -1.406273,
-           1.062838,
+           1.062837,
            -1.346958,
            -0.576829
           ]
@@ -10048,9 +10048,9 @@
            0.126699
           ],
           "excess_kurtosis": [
-           -1.464576,
+           -1.464575,
            -1.279586,
-           0.515209,
+           0.515211,
            -1.548145
           ]
          },
@@ -10155,7 +10155,7 @@
         },
         "condition_number": {
          "count": 4,
-         "mean": 3.185763,
+         "mean": 3.185762,
          "non_finite_count": 0,
          "p99": 4.066603
         },
@@ -10393,10 +10393,10 @@
            0.338282
           ],
           "excess_kurtosis": [
-           -1.114325,
+           -1.114326,
            -1.468323,
            -1.252709,
-           0.449189
+           0.44919
           ]
          },
          "condition_number": 3.209058,
@@ -10450,7 +10450,7 @@
          "singular_values": [
           0.478274,
           0.339227,
-          0.198431,
+          0.19843,
           0.149039
          ],
          "spectrum": "full",
@@ -10477,13 +10477,13 @@
           "dynamic_range": [
            0.265488,
            0.228394,
-           0.299922,
+           0.299923,
            0.438281
           ],
           "excess_kurtosis": [
            -0.599573,
-           1.660082,
-           -0.5484,
+           1.660081,
+           -0.548399,
            -0.541209
           ]
          },
@@ -10510,7 +10510,7 @@
          "issues": [],
          "norms": {
           "frobenius": 0.788486,
-          "nuclear": 1.430994,
+          "nuclear": 1.430995,
           "spectral": 0.609726
          },
          "rank": {
@@ -10572,10 +10572,10 @@
            -1.487965,
            -1.209549,
            -1.097633,
-           -1.310088
+           -1.310089
           ]
          },
-         "condition_number": 2.862426,
+         "condition_number": 2.862425,
          "decay": {
           "alpha": 0.792715,
           "index_range": [
@@ -10603,7 +10603,7 @@
          },
          "rank": {
           "algebraic": 4,
-          "effective_entropy": 3.648966,
+          "effective_entropy": 3.648967,
           "effective_entropy_squared": 3.017567,
           "numerical": {
            "0.001": 4,
@@ -10685,7 +10685,7 @@
        "count": 8,
        "mean": 4.731356,
        "non_finite_count": 0,
-       "p99": 9.326828
+       "p99": 9.326829
       },
       "decay.alpha": {
        "count": 8,
@@ -10781,7 +10781,7 @@
        "count": 8,
        "mean": 1.789765,
        "non_finite_count": 0,
-       "p99": 2.223932
+       "p99": 2.223931
       },
       "row_norm_stats.max": {
        "count": 8,
@@ -10882,9 +10882,9 @@
        ],
        "scheme": "affine",
        "sqnr_db": [
-        10.394578,
+        10.394577,
         24.633105,
-        49.062172
+        49.062177
        ]
       },
       "records": [
@@ -10986,7 +10986,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.352317,
+           "frobenius_error": 0.318189,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -10996,7 +10996,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.065811,
+           "frobenius_error": 0.056687,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -11006,7 +11006,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.003394,
+           "frobenius_error": 0.004266,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -11078,7 +11078,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.352317,
+           "frobenius_error": 0.318189,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -11088,7 +11088,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.065811,
+           "frobenius_error": 0.056687,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -11098,7 +11098,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.003394,
+           "frobenius_error": 0.004266,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -11157,9 +11157,9 @@
          ],
          "scheme": "affine",
          "sqnr_db": [
-          10.617017,
-          24.671657,
-          49.226916
+          10.617016,
+          24.67166,
+          49.226875
          ]
         },
         "unit": 0
@@ -11262,7 +11262,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.267025,
+           "frobenius_error": 0.274951,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -11272,7 +11272,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.064876,
+           "frobenius_error": 0.063129,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -11282,7 +11282,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.003636,
+           "frobenius_error": 0.004271,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -11354,7 +11354,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.267025,
+           "frobenius_error": 0.274951,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -11364,7 +11364,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.064876,
+           "frobenius_error": 0.063129,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -11374,7 +11374,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.003636,
+           "frobenius_error": 0.004271,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -11434,8 +11434,8 @@
          "scheme": "affine",
          "sqnr_db": [
           11.89757,
-          24.799148,
-          49.55522
+          24.799146,
+          49.555253
          ]
         },
         "unit": 1
@@ -11538,7 +11538,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.315518,
+           "frobenius_error": 0.340085,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -11548,7 +11548,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.063963,
+           "frobenius_error": 0.060543,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -11558,7 +11558,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.003728,
+           "frobenius_error": 0.004152,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -11630,7 +11630,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.315518,
+           "frobenius_error": 0.340085,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -11640,7 +11640,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.063963,
+           "frobenius_error": 0.060543,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -11650,7 +11650,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.003728,
+           "frobenius_error": 0.004152,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -11710,8 +11710,8 @@
          "scheme": "affine",
          "sqnr_db": [
           9.76592,
-          24.286162,
-          49.103357
+          24.286163,
+          49.103354
          ]
         },
         "unit": 2
@@ -11804,7 +11804,7 @@
            "bits": 4,
            "bits_per_value": 8.5,
            "factor_bits": 160,
-           "frobenius_error": 0.55416,
+           "frobenius_error": 0.554161,
            "rank": 2,
            "scale_zero_point_bits": 384,
            "total_bits": 544,
@@ -11814,7 +11814,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.36972,
+           "frobenius_error": 0.342322,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -11824,7 +11824,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.064773,
+           "frobenius_error": 0.066954,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -11834,7 +11834,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.003835,
+           "frobenius_error": 0.004287,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -11886,7 +11886,7 @@
            "bits": 4,
            "bits_per_value": 8.5,
            "factor_bits": 160,
-           "frobenius_error": 0.55416,
+           "frobenius_error": 0.554161,
            "rank": 2,
            "scale_zero_point_bits": 384,
            "total_bits": 544,
@@ -11906,7 +11906,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.36972,
+           "frobenius_error": 0.342322,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -11916,7 +11916,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.064773,
+           "frobenius_error": 0.066954,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -11926,7 +11926,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.003835,
+           "frobenius_error": 0.004287,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -11986,8 +11986,8 @@
          "scheme": "affine",
          "sqnr_db": [
           10.268466,
-          25.131375,
-          49.779997
+          25.131374,
+          49.780016
          ]
         },
         "unit": 3
@@ -12090,7 +12090,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.330728,
+           "frobenius_error": 0.340547,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -12100,7 +12100,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.061709,
+           "frobenius_error": 0.060978,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -12110,7 +12110,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.003903,
+           "frobenius_error": 0.003703,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -12182,7 +12182,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.330728,
+           "frobenius_error": 0.340547,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -12192,7 +12192,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.061709,
+           "frobenius_error": 0.060978,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -12202,7 +12202,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.003903,
+           "frobenius_error": 0.003703,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -12263,7 +12263,7 @@
          "sqnr_db": [
           10.491949,
           23.802001,
-          48.706195
+          48.706223
          ]
         },
         "unit": 0
@@ -12366,7 +12366,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.309017,
+           "frobenius_error": 0.33055,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -12376,7 +12376,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.074866,
+           "frobenius_error": 0.076991,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -12386,7 +12386,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.00395,
+           "frobenius_error": 0.004025,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -12458,7 +12458,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.309017,
+           "frobenius_error": 0.33055,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -12468,7 +12468,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.074866,
+           "frobenius_error": 0.076991,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -12478,7 +12478,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.00395,
+           "frobenius_error": 0.004025,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -12538,8 +12538,8 @@
          "scheme": "affine",
          "sqnr_db": [
           9.071637,
-          24.405975,
-          47.662111
+          24.405976,
+          47.662142
          ]
         },
         "unit": 1
@@ -12642,7 +12642,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.380614,
+           "frobenius_error": 0.375972,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -12652,7 +12652,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.075977,
+           "frobenius_error": 0.066969,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -12662,7 +12662,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.0043,
+           "frobenius_error": 0.004393,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -12734,7 +12734,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.380614,
+           "frobenius_error": 0.375972,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -12744,7 +12744,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.075977,
+           "frobenius_error": 0.066969,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -12754,7 +12754,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.0043,
+           "frobenius_error": 0.004393,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -12814,8 +12814,8 @@
          "scheme": "affine",
          "sqnr_db": [
           9.614353,
-          23.819283,
-          49.358386
+          23.819284,
+          49.358372
          ]
         },
         "unit": 2
@@ -12918,7 +12918,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.334653,
+           "frobenius_error": 0.37322,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -12928,7 +12928,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.066233,
+           "frobenius_error": 0.069235,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -12938,7 +12938,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.003909,
+           "frobenius_error": 0.003758,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -13010,7 +13010,7 @@
            "bits": 2,
            "bits_per_value": 10.5,
            "factor_bits": 160,
-           "frobenius_error": 0.334653,
+           "frobenius_error": 0.37322,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 672,
@@ -13020,7 +13020,7 @@
            "bits": 4,
            "bits_per_value": 13.0,
            "factor_bits": 320,
-           "frobenius_error": 0.066233,
+           "frobenius_error": 0.069235,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 832,
@@ -13030,7 +13030,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.003909,
+           "frobenius_error": 0.003758,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -13090,8 +13090,8 @@
          "scheme": "affine",
          "sqnr_db": [
           11.429709,
-          26.149237,
-          49.105194
+          26.149239,
+          49.105182
          ]
         },
         "unit": 3
@@ -13399,7 +13399,7 @@
          "count": 4,
          "mean": 2.630703,
          "non_finite_count": 0,
-         "p99": 3.189435
+         "p99": 3.189434
         },
         "decay.alpha": {
          "count": 4,
@@ -13548,9 +13548,9 @@
           ],
           "excess_kurtosis": [
            -1.00604,
-           -0.565645,
-           -0.231575,
-           -1.180703
+           -0.565644,
+           -0.231576,
+           -1.180704
           ]
          },
          "condition_number": 3.171996,
@@ -13624,7 +13624,7 @@
           "outlier_count": 0,
           "outlier_threshold": 0.591037,
           "p50": 0.249836,
-          "p99": 0.480264
+          "p99": 0.480263
          },
          "col_value_stats": null,
          "column_stats": {
@@ -13635,13 +13635,13 @@
            0.272187
           ],
           "excess_kurtosis": [
-           1.343027,
+           1.343024,
            -0.533127,
-           -0.805524,
+           -0.805525,
            -0.993186
           ]
          },
-         "condition_number": 3.189974,
+         "condition_number": 3.189973,
          "decay": {
           "alpha": 0.864623,
           "index_range": [
@@ -13669,8 +13669,8 @@
          },
          "rank": {
           "algebraic": 4,
-          "effective_entropy": 3.609207,
-          "effective_entropy_squared": 2.819807,
+          "effective_entropy": 3.609208,
+          "effective_entropy_squared": 2.819808,
           "numerical": {
            "0.001": 4,
            "0.01": 4,
@@ -13725,8 +13725,8 @@
           "excess_kurtosis": [
            -0.975537,
            -1.205196,
-           -0.16294,
-           1.282148
+           -0.162941,
+           1.282149
           ]
          },
          "condition_number": 2.345516,
@@ -13812,12 +13812,12 @@
           ],
           "excess_kurtosis": [
            -0.5495,
-           1.896237,
+           1.896238,
            -1.179857,
            -1.223795
           ]
          },
-         "condition_number": 1.815326,
+         "condition_number": 1.815325,
          "decay": {
           "alpha": 0.409967,
           "index_range": [
@@ -13992,7 +13992,7 @@
          "count": 4,
          "mean": 3.355451,
          "non_finite_count": 0,
-         "p99": 3.624186
+         "p99": 3.624185
         },
         "rank.numerical.0.001": {
          "count": 4,
@@ -14069,7 +14069,7 @@
           ],
           "excess_kurtosis": [
            -1.260998,
-           -0.40875,
+           -0.408751,
            -0.705725,
            -1.02671
           ]
@@ -14102,14 +14102,14 @@
          },
          "rank": {
           "algebraic": 4,
-          "effective_entropy": 3.720912,
+          "effective_entropy": 3.720913,
           "effective_entropy_squared": 3.222119,
           "numerical": {
            "0.001": 4,
            "0.01": 4,
            "0.1": 4
           },
-          "stable": 2.078802
+          "stable": 2.078803
          },
          "row_norm_stats": {
           "max": 0.238872,
@@ -14126,7 +14126,7 @@
           0.466712,
           0.354399,
           0.296772,
-          0.145989
+          0.145988
          ],
          "spectrum": "full",
          "unit": 0,
@@ -14143,9 +14143,9 @@
           "max": 0.31628,
           "mean": 0.296702,
           "outlier_count": 0,
-          "outlier_threshold": 0.349019,
+          "outlier_threshold": 0.349018,
           "p50": 0.29809,
-          "p99": 0.316041
+          "p99": 0.31604
          },
          "col_value_stats": null,
          "column_stats": {
@@ -14156,9 +14156,9 @@
            0.274869
           ],
           "excess_kurtosis": [
-           0.333149,
+           0.333151,
            0.56612,
-           -0.215128,
+           -0.215129,
            -0.036189
           ]
          },
@@ -14197,7 +14197,7 @@
            "0.01": 4,
            "0.1": 4
           },
-          "stable": 2.638568
+          "stable": 2.638567
          },
          "row_norm_stats": {
           "max": 0.224817,
@@ -14244,15 +14244,15 @@
            0.205266
           ],
           "excess_kurtosis": [
-           0.190928,
+           0.190929,
            -1.233243,
-           0.557085,
+           0.557086,
            -0.585163
           ]
          },
-         "condition_number": 2.701818,
+         "condition_number": 2.701817,
          "decay": {
-          "alpha": 0.687224,
+          "alpha": 0.687223,
           "index_range": [
            1,
            null
@@ -14285,7 +14285,7 @@
            "0.01": 4,
            "0.1": 4
           },
-          "stable": 1.688423
+          "stable": 1.688424
          },
          "row_norm_stats": {
           "max": 0.31003,
@@ -14333,7 +14333,7 @@
           ],
           "excess_kurtosis": [
            -1.322582,
-           -1.557006,
+           -1.557007,
            -1.002901,
            -0.504361
           ]
@@ -14367,7 +14367,7 @@
          "rank": {
           "algebraic": 4,
           "effective_entropy": 3.894203,
-          "effective_entropy_squared": 3.626189,
+          "effective_entropy_squared": 3.626188,
           "numerical": {
            "0.001": 4,
            "0.01": 4,
@@ -14542,7 +14542,7 @@
       },
       "rank.stable": {
        "count": 8,
-       "mean": 2.164841,
+       "mean": 2.164842,
        "non_finite_count": 0,
        "p99": 2.724058
       },

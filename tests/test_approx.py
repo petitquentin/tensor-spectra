@@ -8,6 +8,7 @@ import torch
 
 from tensor_spectra.analysis import run
 from tensor_spectra.approx import (
+    canonical_signs,
     combined_pareto,
     low_rank_curve,
     quantization_curve,
@@ -129,6 +130,27 @@ def test_combined_memory_accounting_and_budget_monotonicity() -> None:
         assert point["total_bytes"] == math.ceil(point["total_bits"] / 8)
     errors = [value for value in result["best_error"] if value is not None]
     assert errors == sorted(errors, reverse=True)
+
+
+def test_combined_errors_do_not_depend_on_lapack_singular_vector_signs() -> None:
+    # LAPACK builds return singular pairs with arbitrary joint signs; quantizing the factors
+    # is sign-sensitive, so the decomposition is canonicalized before quantization.
+    generator = torch.Generator().manual_seed(29)
+    matrix = torch.randn((24, 32), generator=generator, dtype=torch.float64)
+    left, singular_values, right_h = torch.linalg.svd(matrix, full_matrices=False)
+    flips = torch.ones_like(singular_values)
+    flips[1::2] = -1
+    options = {"scheme": "affine", "granularity": "per_col"}
+    reference = combined_pareto(matrix, [2, 4, 8], [2, 3, 4], [1.0, 2.0, 4.0], **options)
+    flipped = combined_pareto(
+        matrix,
+        [2, 4, 8],
+        [2, 3, 4],
+        [1.0, 2.0, 4.0],
+        decomposition=canonical_signs((left * flips, singular_values, right_h * flips[:, None])),
+        **options,
+    )
+    assert flipped["surface"] == reference["surface"]
 
 
 def test_approximation_orchestration_is_target_agnostic_and_gated() -> None:

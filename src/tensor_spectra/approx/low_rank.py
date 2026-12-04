@@ -45,9 +45,23 @@ def resolve_ranks(ranks: Sequence[int | float], matrix_shape: tuple[int, int]) -
 Decomposition = tuple[torch.Tensor, torch.Tensor, torch.Tensor]
 
 
+def canonical_signs(decomposition: Decomposition) -> Decomposition:
+    """Fix the sign of each singular pair so the largest-magnitude entry of ``u_i`` is positive.
+
+    Singular vectors are only defined up to a joint sign flip of ``(u_i, v_i)``, and LAPACK
+    builds pick different signs. Reconstructions are sign-invariant, but quantizing the
+    factors (combined low-rank + quantization) is not, so the convention makes those errors
+    reproducible across platforms.
+    """
+    left, singular_values, right_h = decomposition
+    pivots = left.abs().argmax(dim=0, keepdim=True)
+    signs = torch.where(torch.gather(left, 0, pivots) < 0, -1.0, 1.0).to(left.dtype)
+    return left * signs, singular_values, right_h * signs.reshape(-1, 1)
+
+
 def svd64(matrix: torch.Tensor) -> Decomposition:
-    """Economy float64 SVD ``(U, S, Vh)`` of a validated matrix, for reuse across curves."""
-    return torch.linalg.svd(_matrix(matrix), full_matrices=False)
+    """Economy float64 SVD ``(U, S, Vh)`` with canonical signs, for reuse across curves."""
+    return canonical_signs(torch.linalg.svd(_matrix(matrix), full_matrices=False))
 
 
 def reconstruct(decomposition: Decomposition, rank: int) -> torch.Tensor:
