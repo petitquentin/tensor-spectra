@@ -287,4 +287,35 @@ class TensorSpectraConfig(ConfigModel):
                 raise ValueError(
                     "approximation.attention_aware requires a KV-cache target in targets.selected"
                 )
+
+        whitened = set(self.whitened_targets())
+        if whitened.intersection({"kv_cache.K", "kv_cache.V"}):
+            required = {"queries.Q"} | ({"kv_cache.K"} if "kv_cache.V" in whitened else set())
+            missing = required - selected
+            if missing:
+                raise ValueError(
+                    "approximation.low_rank.whiten weights the KV cache by the attention that "
+                    f"reads it and requires {', '.join(sorted(missing))} in targets.selected"
+                )
+            if self.targets.kv_cache.rope != "post" or self.targets.queries.rope != "post":
+                raise ValueError(
+                    "approximation.low_rank.whiten on the KV cache needs post-RoPE queries and "
+                    "keys (targets.kv_cache.rope and targets.queries.rope = 'post')"
+                )
         return self
+
+    def approximated_targets(self) -> list[str]:
+        """Selected targets that receive reconstruction-approximation curves."""
+        if not self.approximation.enabled:
+            return []
+        return list(self.approximation.targets or self.targets.selected)
+
+    def whitened_targets(self) -> list[str]:
+        """Approximated targets that get an activation-aware (whitened) low-rank curve."""
+        if not self.approximation.low_rank.whiten:
+            return []
+        return [
+            target
+            for target in self.approximated_targets()
+            if target in {"kv_cache.K", "kv_cache.V"} or target.startswith("weights.")
+        ]

@@ -1,0 +1,162 @@
+"""Calibration data for activation-aware (whitened) low-rank approximation.
+
+Whitening measures a low-rank approximation error in the norm that matters downstream
+instead of the raw Frobenius norm (ASVD / SVD-LLM style):
+
+- ``kv_cache.K``: ``||Q (K - K_hat)^T||_F``, the attention-logit error, weighted by the
+  queries of every query head that reads this KV head (right/column weighting).
+- ``kv_cache.V``: ``||A (V - V_hat)||_F``, the attention-output error, weighted by the
+  causal attention probabilities ``A = softmax(Q K^T / sqrt(d) + mask)`` of those query
+  heads (left/row weighting).
+- ``weights.*``: ``||(W - W_hat) X^T||_F``, the projection-output error, weighted by the
+  calibration inputs ``X`` that reached the projection during the forward pass (right/column
+  weighting). The weights plugin captures them in ``TargetBundle.calibration``.
+
+No input-weighted norm is defined for the other targets; they report why.
+"""
+
+from __future__ import annotations
+
+import math
+from collections import defaultdict
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Literal
+
+import torch
+
+from tensor_spectra.config import TensorSpectraConfig
+from tensor_spectra.extraction import MatrixRecord, TargetBundle
+
+Side = Literal["left", "right"]
+
+_UNSUPPORTED_REASON = "no input-weighted norm is defined for this target"
+
+
+@dataclass(frozen=True, slots=True)
+class Calibration:
+    """Weighting factor ``F`` of a whitened norm: ``||E F||_F`` (right) or ``||F E||_F`` (left)."""
+
+    factor: torch.Tensor
+    side: Side
+    source: str
+    sample_count: int
+
+    def apply(self, matrix: torch.Tensor) -> torch.Tensor:
+        value = matrix.detach().to(dtype=torch.float64, device="cpu")
+        return value @ self.factor if self.side == "right" else self.factor @ value
+
+
+def _symmetric_root(gram: torch.Tensor) -> torch.Tensor:
+    eigenvalues, eigenvectors = torch.linalg.eigh(gram)
+    roots = eigenvalues.clamp_min(0).sqrt()
+    return (eigenvectors * roots) @ eigenvectors.transpose(0, 1)
+
+
+def weighting_factor(samples: torch.Tensor, side: Side) -> torch.Tensor:
+    """Smallest factor ``F`` with ``F F^T`` (right) or ``F^T F`` (left) equal to ``S^T S``.
+
+    ``samples`` holds one calibration sample per row, with as many columns as the matrix has
+    columns (right) or rows (left). The samples themselves are a valid factor; when there are
+    more samples than dimensions, the symmetric root of the Gram matrix is smaller. Both give
+    identical weighted singular values.
+    """
+    value = samples.detach().to(dtype=torch.float64, device="cpu")
+    if value.shape[0] > value.shape[1]:
+        return _symmetric_root(value.transpose(0, 1) @ value)
+    return value.transpose(0, 1) if side == "right" else value
+
+
+def causal_probabilities(queries: torch.Tensor, keys: torch.Tensor) -> torch.Tensor:
+    """Causally masked softmax attention probabilities ``[T, T]`` for one head (float64)."""
+    q = queries.detach().to(dtype=torch.float64, device="cpu")
+    k = keys.detach().to(dtype=torch.float64, device="cpu")
+    logits = q @ k.transpose(0, 1) / math.sqrt(q.shape[1])
+    mask = torch.triu(torch.ones_like(logits, dtype=torch.bool), diagonal=1)
+    return torch.softmax(logits.masked_fill(mask, -torch.inf), dim=-1)
+
+
+def _by_layer(bundle: TargetBundle) -> dict[int, list[MatrixRecord]]:
+    grouped: dict[int, list[MatrixRecord]] = defaultdict(list)
+    for record in bundle.records:
+        grouped[record.layer].append(record)
+    return {
+        layer: sorted(records, key=lambda item: -1 if item.unit is None else item.unit)
+        for layer, records in grouped.items()
+    }
+
+
+def _readers(query_count: int, kv_count: int, kv_index: int) -> range:
+    """Query heads that read KV head ``kv_index`` (GQA/MQA groups are contiguous)."""
+    if kv_count == query_count:
+        return range(kv_index, kv_index + 1)
+    if query_count % kv_count:
+        raise ValueError(f"cannot map {query_count} query heads onto {kv_count} KV heads")
+    group = query_count // kv_count
+    return range(kv_index * group, (kv_index + 1) * group)
+
+
+class CalibrationProvider:
+    """Resolve the whitening calibration of each record from one sample's bundles."""
+
+    def __init__(self, bundles: Mapping[str, TargetBundle], config: TensorSpectraConfig):
+        self._bundles = dict(bundles)
+        self._config = config
+        query_bundle = self._bundles.get("queries.Q")
+        key_bundle = self._bundles.get("kv_cache.K")
+        self._queries = _by_layer(query_bundle) if query_bundle is not None else None
+        self._keys = _by_layer(key_bundle) if key_bundle is not None else None
+
+    def unavailable_reason(self, target: str) -> str | None:
+        """Why ``target`` cannot be whitened in this sample, or ``None`` when it can."""
+        if target == "kv_cache.K":
+            return None if self._queries is not None else "requires captured queries.Q"
+        if target == "kv_cache.V":
+            if self._queries is None or self._keys is None:
+                return "requires captured queries.Q and kv_cache.K"
+            return None
+        if target.startswith("weights."):
+            bundle = self._bundles.get(target)
+            if bundle is None or not bundle.calibration:
+                return "no calibration inputs were captured for this projection"
+            return None
+        return _UNSUPPORTED_REASON
+
+    def get(self, record: MatrixRecord) -> Calibration:
+        target = record.target
+        reason = self.unavailable_reason(target)
+        if reason is not None:
+            raise ValueError(f"{target} cannot be whitened: {reason}")
+        if target.startswith("weights."):
+            inputs = self._bundles[target].calibration[(record.layer, record.unit)]  # type: ignore[index]
+            return Calibration(
+                weighting_factor(inputs, "right"),
+                "right",
+                f"{target.removeprefix('weights.')} inputs",
+                int(inputs.shape[0]),
+            )
+        assert self._queries is not None
+        queries = self._queries[record.layer]
+        kv_count = sum(1 for item in self._bundles[target].records if item.layer == record.layer)
+        kv_index = 0 if record.unit is None else record.unit
+        readers = [queries[index].matrix for index in _readers(len(queries), kv_count, kv_index)]
+        if target == "kv_cache.K":
+            samples = torch.cat(readers)
+            return Calibration(
+                weighting_factor(samples, "right"), "right", "queries.Q", int(samples.shape[0])
+            )
+        assert self._keys is not None
+        keys = self._keys[record.layer][kv_index].matrix
+        if len(readers) == 1:
+            probabilities = causal_probabilities(readers[0], keys)
+            return Calibration(probabilities, "left", "attention probabilities", len(probabilities))
+        gram = sum(
+            (
+                probabilities.transpose(0, 1) @ probabilities
+                for probabilities in (causal_probabilities(query, keys) for query in readers)
+            ),
+            start=torch.zeros((keys.shape[0], keys.shape[0]), dtype=torch.float64),
+        )
+        return Calibration(
+            _symmetric_root(gram), "left", "attention probabilities", len(readers) * keys.shape[0]
+        )

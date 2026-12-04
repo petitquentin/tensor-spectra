@@ -273,7 +273,6 @@ When enabled, target-level approximation output contains:
 Target-level low-rank output records:
 
 - `ranks`: resolved integer ranks.
-- `whitened`: whether weighted reconstruction was used.
 - `k_0.95_mean`: target-level mean of `k_0.95`.
 - `frobenius_error`: relative Frobenius reconstruction error curve when enabled.
 - `spectral_error`: relative spectral reconstruction error curve when enabled.
@@ -281,6 +280,16 @@ Target-level low-rank output records:
 
 Per-record low-rank output also records `k_0.95` and, when enabled,
 `per_row_error`.
+
+With `approximation.low_rank.whiten`, target-level and per-record low-rank output also hold a
+`whitening` block (see [analysis.md](analysis.md#whitened-activation-aware-low-rank)):
+
+- `applied`: whether a whitened curve was computed; when `false`, `reason` says why.
+- `source`: calibration data (`queries.Q`, `attention probabilities`, `<projection> inputs`).
+- `side`: `right` (columns weighted) or `left` (rows weighted).
+- `sample_count` (per record): number of calibration samples (rows of the weighting).
+- `frobenius_error`, `spectral_error`, `energy_retained`: curves in the weighted norm.
+- `k_0.95` (per record) / `k_0.95_mean` (target level): weighted 95% energy rank.
 
 Target-level quantization output records:
 

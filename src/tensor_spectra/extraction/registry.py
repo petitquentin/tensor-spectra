@@ -94,6 +94,31 @@ class TargetPlugin(ABC):
         """Normalize checkpoint tensors without running a model forward pass."""
         raise NotImplementedError(f"{type(self).__name__} does not implement static capture")
 
+    def calibration_names(
+        self, selected_names: tuple[str, ...], config: TensorSpectraConfig
+    ) -> tuple[str, ...]:
+        """Static targets whose whitening needs inputs captured during a forward pass."""
+        return ()
+
+    def calibration_context(
+        self,
+        model: PreTrainedModel,
+        selected_names: tuple[str, ...],
+        config: TensorSpectraConfig,
+    ) -> AbstractContextManager[Any]:
+        """Hooks that record whitening calibration inputs during the forward pass."""
+        return nullcontext(None)
+
+    def attach_calibration(
+        self,
+        bundles: dict[str, TargetBundle],
+        state: Any,
+        model: PreTrainedModel,
+        config: TensorSpectraConfig,
+    ) -> dict[str, TargetBundle]:
+        """Return ``bundles`` with the calibration inputs captured in ``state`` attached."""
+        return bundles
+
 
 class TargetRegistry:
     def __init__(self) -> None:

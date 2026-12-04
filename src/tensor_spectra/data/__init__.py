@@ -24,8 +24,12 @@ def build_benchmark_adapter(
     *,
     registry: BenchmarkRegistry | None = None,
 ) -> BenchmarkAdapter | None:
-    """Build the configured adapter, or bypass data entirely for static-only runs."""
-    if is_static_only(config):
+    """Build the configured adapter, or bypass data entirely for static-only runs.
+
+    A static-only run still needs data when its weights are whitened: the benchmark then
+    supplies the calibration inputs.
+    """
+    if is_static_only(config) and not config.whitened_targets():
         return None
     if tokenizer is None:
         raise BenchmarkError("an activation-target benchmark requires a tokenizer")

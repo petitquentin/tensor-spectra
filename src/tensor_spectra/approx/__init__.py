@@ -11,6 +11,7 @@ from tensor_spectra.approx.low_rank import (
     low_rank_curve,
     resolve_ranks,
     truncated_svd,
+    whitened_low_rank_curve,
 )
 from tensor_spectra.approx.orchestrator import analyze_bundle_approximation
 from tensor_spectra.approx.quant import quantization_curve, quantize_dequantize
@@ -27,4 +28,5 @@ __all__ = [
     "quantize_dequantize",
     "resolve_ranks",
     "truncated_svd",
+    "whitened_low_rank_curve",
 ]

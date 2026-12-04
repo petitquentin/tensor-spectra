@@ -101,16 +101,6 @@ def test_quantization_granularity_handles_axis_specific_outliers() -> None:
     assert row_error < tensor_error
 
 
-def test_weighted_low_rank_concentrates_correlated_energy() -> None:
-    generator = torch.Generator().manual_seed(13)
-    left = torch.linalg.qr(torch.randn((128, 8), generator=generator)).Q
-    right = torch.linalg.qr(torch.randn((8, 8), generator=generator)).Q
-    matrix = (left * torch.tensor([5.0, 4.0, 3.0, 2.0, 1.0, 1.0, 1.0, 1.0])) @ right.T
-    raw = low_rank_curve(matrix, [1, 2, 3, 4, 8])
-    weighted = low_rank_curve(matrix, [1, 2, 3, 4, 8], whiten=True)
-    assert weighted["k_0.95"] < raw["k_0.95"]
-
-
 def test_combined_memory_accounting_and_budget_monotonicity() -> None:
     generator = torch.Generator().manual_seed(23)
     matrix = torch.randn((16, 8), generator=generator)

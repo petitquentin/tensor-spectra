@@ -79,85 +79,30 @@ def truncated_svd(matrix: torch.Tensor, rank: int) -> torch.Tensor:
     return reconstruct(svd64(value), rank)
 
 
-def _weighting_factor(
-    matrix: torch.Tensor, calibration: torch.Tensor | None
-) -> tuple[torch.Tensor, torch.Tensor]:
-    samples = matrix if calibration is None else _matrix(calibration)
-    if samples.shape[1] != matrix.shape[1]:
-        raise ApproximationError("calibration and approximated matrix must share columns")
-    covariance = samples.transpose(0, 1) @ samples / max(samples.shape[0], 1)
-    eigenvalues, eigenvectors = torch.linalg.eigh(covariance)
-    tolerance = torch.finfo(torch.float64).eps * max(covariance.shape)
-    roots = eigenvalues.clamp_min(0).sqrt()
-    inverse_roots = torch.where(roots > tolerance, roots.reciprocal(), torch.zeros_like(roots))
-    factor = (eigenvectors * roots) @ eigenvectors.transpose(0, 1)
-    inverse = (eigenvectors * inverse_roots) @ eigenvectors.transpose(0, 1)
-    return factor, inverse
-
-
-def low_rank_curve(
-    matrix: torch.Tensor,
-    ranks: Sequence[int | float],
-    *,
-    error_norms: Sequence[str] = ("frobenius", "spectral"),
-    whiten: bool = False,
-    calibration: torch.Tensor | None = None,
-    per_row_error: bool = False,
-    decomposition: Decomposition | None = None,
+def _tail_curves(
+    singular_values: torch.Tensor, ranks: list[int], error_norms: Sequence[str]
 ) -> dict[str, Any]:
-    """Compute exact SVD-tail reconstruction errors for every requested rank.
-
-    ``decomposition`` may carry a precomputed :func:`svd64` of ``matrix``; it is only
-    used for the unweighted (non-whitened) curve.
-    """
-    value = _matrix(matrix)
-    resolved = resolve_ranks(ranks, tuple(value.shape))
-    if any(norm not in {"frobenius", "spectral"} for norm in error_norms):
-        raise ApproximationError("error_norms may contain only frobenius and spectral")
-    analyzed = value
-    inverse_factor = None
-    if whiten:
-        factor, inverse_factor = _weighting_factor(value, calibration)
-        analyzed = value @ factor
-    if decomposition is not None and not whiten:
-        left, singular_values, right_h = decomposition
-    else:
-        left, singular_values, right_h = torch.linalg.svd(analyzed, full_matrices=False)
+    """Relative Frobenius/spectral truncation errors and energy, from singular values."""
     squared = singular_values.square()
     total_squared = squared.sum()
-    spectral_denominator = singular_values[0]
+    leading = singular_values[0] if len(singular_values) else torch.tensor(0.0)
     frobenius_errors: list[float] = []
     spectral_errors: list[float] = []
     energy_retained: list[float] = []
-    row_errors: list[list[float]] = []
-    for rank in resolved:
-        tail_squared = squared[rank:].sum()
+    for rank in ranks:
         frobenius = (
-            float(torch.sqrt(tail_squared / total_squared).item()) if total_squared > 0 else 0.0
+            float(torch.sqrt(squared[rank:].sum() / total_squared).item())
+            if total_squared > 0
+            else 0.0
         )
         spectral = (
-            float((singular_values[rank] / spectral_denominator).item())
-            if rank < len(singular_values) and spectral_denominator > 0
+            float((singular_values[rank] / leading).item())
+            if rank < len(singular_values) and leading > 0
             else 0.0
         )
         frobenius_errors.append(frobenius)
         spectral_errors.append(spectral)
         energy_retained.append(1.0 - frobenius**2)
-        if per_row_error:
-            reconstruction = (left[:, :rank] * singular_values[:rank]) @ right_h[:rank]
-            if inverse_factor is not None:
-                reconstruction = reconstruction @ inverse_factor
-                reference = value
-            else:
-                reference = analyzed
-            numerator = torch.linalg.vector_norm(reference - reconstruction, dim=1)
-            denominator = torch.linalg.vector_norm(reference, dim=1)
-            relative = torch.where(
-                denominator > 0,
-                numerator / denominator,
-                torch.where(numerator == 0, 0.0, torch.inf),
-            )
-            row_errors.append(relative.tolist())
     cumulative = (
         squared.cumsum(0) / total_squared if total_squared > 0 else torch.zeros_like(squared)
     )
@@ -166,16 +111,80 @@ def low_rank_curve(
         if total_squared > 0
         else 0
     )
-    result: dict[str, Any] = {
-        "ranks": resolved,
-        "whitened": whiten,
-        "k_0.95": k_095,
-        "energy_retained": energy_retained,
-    }
+    result: dict[str, Any] = {"ranks": ranks, "k_0.95": k_095, "energy_retained": energy_retained}
     if "frobenius" in error_norms:
         result["frobenius_error"] = frobenius_errors
     if "spectral" in error_norms:
         result["spectral_error"] = spectral_errors
+    return result
+
+
+def _check_norms(error_norms: Sequence[str]) -> None:
+    if any(norm not in {"frobenius", "spectral"} for norm in error_norms):
+        raise ApproximationError("error_norms may contain only frobenius and spectral")
+
+
+def low_rank_curve(
+    matrix: torch.Tensor,
+    ranks: Sequence[int | float],
+    *,
+    error_norms: Sequence[str] = ("frobenius", "spectral"),
+    per_row_error: bool = False,
+    decomposition: Decomposition | None = None,
+) -> dict[str, Any]:
+    """Compute exact SVD-tail reconstruction errors for every requested rank.
+
+    ``decomposition`` may carry a precomputed :func:`svd64` of ``matrix``.
+    """
+    value = _matrix(matrix)
+    resolved = resolve_ranks(ranks, tuple(value.shape))
+    _check_norms(error_norms)
+    left, singular_values, right_h = decomposition if decomposition is not None else svd64(value)
+    result = _tail_curves(singular_values, resolved, error_norms)
     if per_row_error:
+        row_errors: list[list[float]] = []
+        denominator = torch.linalg.vector_norm(value, dim=1)
+        for rank in resolved:
+            reconstruction = (left[:, :rank] * singular_values[:rank]) @ right_h[:rank]
+            numerator = torch.linalg.vector_norm(value - reconstruction, dim=1)
+            relative = torch.where(
+                denominator > 0,
+                numerator / denominator,
+                torch.where(numerator == 0, 0.0, torch.inf),
+            )
+            row_errors.append(relative.tolist())
         result["per_row_error"] = row_errors
     return result
+
+
+def whitened_low_rank_curve(
+    matrix: torch.Tensor,
+    ranks: Sequence[int | float],
+    factor: torch.Tensor,
+    *,
+    side: str = "right",
+    error_norms: Sequence[str] = ("frobenius", "spectral"),
+) -> dict[str, Any]:
+    """Optimal rank-k errors in an input-weighted norm (ASVD / SVD-LLM whitening).
+
+    The norm is ``||E F||_F`` (``side="right"``, columns weighted by ``F``) or ``||F E||_F``
+    (``side="left"``). The best rank-k approximation in that norm leaves the SVD tail of the
+    weighted matrix ``M F`` (or ``F M``) as its error, so the curve follows from the weighted
+    singular values alone. Ranks are resolved against ``matrix``'s own shape.
+    """
+    value = _matrix(matrix)
+    resolved = resolve_ranks(ranks, tuple(value.shape))
+    _check_norms(error_norms)
+    weight = factor.detach().to(dtype=torch.float64, device="cpu")
+    if side == "right":
+        if weight.shape[0] != value.shape[1]:
+            raise ApproximationError("a right weighting factor needs one row per matrix column")
+        weighted = value @ weight
+    elif side == "left":
+        if weight.shape[1] != value.shape[0]:
+            raise ApproximationError("a left weighting factor needs one column per matrix row")
+        weighted = weight @ value
+    else:
+        raise ApproximationError("side must be 'left' or 'right'")
+    singular_values = torch.linalg.svdvals(weighted)[: min(value.shape)]
+    return _tail_curves(singular_values, resolved, error_norms)

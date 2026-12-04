@@ -13,7 +13,12 @@ from typing import Any
 
 import torch
 
-from tensor_spectra.analysis import analyze_target, attach_attention_aware, cross_target_agreement
+from tensor_spectra.analysis import (
+    analyze_target,
+    attach_attention_aware,
+    calibration_for,
+    cross_target_agreement,
+)
 from tensor_spectra.config import TensorSpectraConfig
 from tensor_spectra.data import BenchmarkSample, load_benchmark_samples
 from tensor_spectra.extraction import TargetBundle, capture_targets, default_registry
@@ -114,9 +119,10 @@ def _analyze_bundles(
     """Analyze each target in isolation (a failing target does not sink the sample)."""
     analyzed_targets: dict[str, Any] = {}
     matrix_count = 0
+    calibration = calibration_for(bundles, config)
     for target, bundle in bundles.items():
         try:
-            analyzed_targets[target] = analyze_target(bundle, config)
+            analyzed_targets[target] = analyze_target(bundle, config, calibration)
             matrix_count += len(bundle.records)
         except Exception as exc:
             error = f"{type(exc).__name__}: {exc}"
@@ -198,6 +204,13 @@ def run_pipeline(
     static_only = all(_is_static(target) for target in config.targets.selected)
     samples = [] if static_only else load_benchmark_samples(config, tokenizer)
     device = input_device(model)
+    # Whitened weights need projection inputs: a model-only run then reads the first benchmark
+    # sample as calibration data (activation runs use the sample that captures the weights).
+    calibration_ids = (
+        load_benchmark_samples(config, tokenizer)[0].input_ids.to(device)
+        if static_only and config.whitened_targets()
+        else None
+    )
 
     successes: list[LoggedSample] = []
     successful_sample_count = 0
@@ -220,7 +233,8 @@ def run_pipeline(
         )
 
     if not samples:
-        # Model-only run: static targets are extracted once without a forward pass.
+        # Model-only run: static targets are extracted once, without a forward pass unless
+        # whitening needs calibration inputs.
         restored = store.load(None) if resume else None
         if restored is not None:
             print("Restored model-level analysis from checkpoint")
@@ -228,7 +242,14 @@ def run_pipeline(
             record(restored, None)
         else:
             try:
-                bundles = capture_targets(model, None, config)
+                bundles = capture_targets(
+                    model,
+                    calibration_ids,
+                    config,
+                    attention_mask=None
+                    if calibration_ids is None
+                    else torch.ones_like(calibration_ids, device=device),
+                )
             except Exception as exc:
                 error = f"{type(exc).__name__}: {exc}"
                 failures.extend(

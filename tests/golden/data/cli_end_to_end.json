@@ -104,8 +104,7 @@
         0.646974,
         0.500738,
         0.205711
-       ],
-       "whitened": false
+       ]
       },
       "quantization": {
        "bits": [
@@ -426,8 +425,7 @@
           0.60935,
           0.483023,
           0.187528
-         ],
-         "whitened": false
+         ]
         },
         "quantization": {
          "bits": [
@@ -756,8 +754,7 @@
           0.606928,
           0.465309,
           0.189484
-         ],
-         "whitened": false
+         ]
         },
         "quantization": {
          "bits": [
@@ -1086,8 +1083,7 @@
           0.724643,
           0.553882,
           0.24012
-         ],
-         "whitened": false
+         ]
         },
         "quantization": {
          "bits": [
@@ -2986,8 +2982,7 @@
         0.779564,
         0.611486,
         0.0
-       ],
-       "whitened": false
+       ]
       },
       "quantization": {
        "bits": [
@@ -3254,8 +3249,7 @@
           0.692471,
           0.568463,
           0.0
-         ],
-         "whitened": false
+         ]
         },
         "quantization": {
          "bits": [
@@ -3530,8 +3524,7 @@
           0.820491,
           0.548072,
           0.0
-         ],
-         "whitened": false
+         ]
         },
         "quantization": {
          "bits": [
@@ -3806,8 +3799,7 @@
           0.885322,
           0.605636,
           0.0
-         ],
-         "whitened": false
+         ]
         },
         "quantization": {
          "bits": [
@@ -4082,8 +4074,7 @@
           0.859579,
           0.709076,
           0.0
-         ],
-         "whitened": false
+         ]
         },
         "quantization": {
          "bits": [
@@ -4358,8 +4349,7 @@
           0.590089,
           0.515812,
           0.0
-         ],
-         "whitened": false
+         ]
         },
         "quantization": {
          "bits": [
@@ -4634,8 +4624,7 @@
           0.868291,
           0.766347,
           0.0
-         ],
-         "whitened": false
+         ]
         },
         "quantization": {
          "bits": [
@@ -4910,8 +4899,7 @@
           0.769319,
           0.548476,
           0.0
-         ],
-         "whitened": false
+         ]
         },
         "quantization": {
          "bits": [
@@ -5186,8 +5174,7 @@
           0.750951,
           0.630005,
           0.0
-         ],
-         "whitened": false
+         ]
         },
         "quantization": {
          "bits": [
@@ -7097,8 +7084,7 @@
         0.705652,
         0.425485,
         0.0
-       ],
-       "whitened": false
+       ]
       },
       "quantization": {
        "bits": [
@@ -7365,8 +7351,7 @@
           0.883255,
           0.548193,
           0.0
-         ],
-         "whitened": false
+         ]
         },
         "quantization": {
          "bits": [
@@ -7641,8 +7626,7 @@
           0.510346,
           0.325465,
           0.0
-         ],
-         "whitened": false
+         ]
         },
         "quantization": {
          "bits": [
@@ -7917,8 +7901,7 @@
           0.740895,
           0.238742,
           0.0
-         ],
-         "whitened": false
+         ]
         },
         "quantization": {
          "bits": [
@@ -8193,8 +8176,7 @@
           0.531481,
           0.453789,
           0.0
-         ],
-         "whitened": false
+         ]
         },
         "quantization": {
          "bits": [
@@ -8469,8 +8451,7 @@
           0.736824,
           0.472002,
           0.0
-         ],
-         "whitened": false
+         ]
         },
         "quantization": {
          "bits": [
@@ -8745,8 +8726,7 @@
           0.709274,
           0.414889,
           0.0
-         ],
-         "whitened": false
+         ]
         },
         "quantization": {
          "bits": [
@@ -9021,8 +9001,7 @@
           0.59993,
           0.502705,
           0.0
-         ],
-         "whitened": false
+         ]
         },
         "quantization": {
          "bits": [
@@ -9297,8 +9276,7 @@
           0.933212,
           0.448094,
           0.0
-         ],
-         "whitened": false
+         ]
         },
         "quantization": {
          "bits": [
@@ -10860,8 +10838,7 @@
         0.776043,
         0.583428,
         0.0
-       ],
-       "whitened": false
+       ]
       },
       "quantization": {
        "bits": [
@@ -11128,8 +11105,7 @@
           0.589064,
           0.477162,
           0.0
-         ],
-         "whitened": false
+         ]
         },
         "quantization": {
          "bits": [
@@ -11404,8 +11380,7 @@
           0.659786,
           0.381417,
           0.0
-         ],
-         "whitened": false
+         ]
         },
         "quantization": {
          "bits": [
@@ -11680,8 +11655,7 @@
           0.829442,
           0.506563,
           0.0
-         ],
-         "whitened": false
+         ]
         },
         "quantization": {
          "bits": [
@@ -11956,8 +11930,7 @@
           0.945737,
           0.72621,
           0.0
-         ],
-         "whitened": false
+         ]
         },
         "quantization": {
          "bits": [
@@ -12232,8 +12205,7 @@
           0.759353,
           0.635877,
           0.0
-         ],
-         "whitened": false
+         ]
         },
         "quantization": {
          "bits": [
@@ -12508,8 +12480,7 @@
           0.900584,
           0.788944,
           0.0
-         ],
-         "whitened": false
+         ]
         },
         "quantization": {
          "bits": [
@@ -12784,8 +12755,7 @@
           0.55698,
           0.491128,
           0.0
-         ],
-         "whitened": false
+         ]
         },
         "quantization": {
          "bits": [
@@ -13060,8 +13030,7 @@
           0.967398,
           0.660123,
           0.0
-         ],
-         "whitened": false
+         ]
         },
         "quantization": {
          "bits": [
