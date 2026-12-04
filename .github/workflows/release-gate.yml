@@ -1,0 +1,37 @@
+name: Release gate
+
+# Pull requests into main are release requests: they must come from dev and
+# carry a version that has not been published on PyPI yet.
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  source-branch:
+    name: PR source is dev
+    runs-on: ubuntu-latest
+    steps:
+      - name: Reject pull requests that do not come from dev
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REPO: ${{ github.repository }}
+        run: |
+          if [ "$HEAD_REF" != "dev" ] || [ "$HEAD_REPO" != "$BASE_REPO" ]; then
+            echo "::error::Pull requests into main must come from $BASE_REPO:dev (got $HEAD_REPO:$HEAD_REF)."
+            exit 1
+          fi
+
+  version-bump:
+    name: Version not yet on PyPI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Check project.version against PyPI
+        run: uv run --no-project --python 3.13 --with packaging python .github/scripts/check_release_version.py

@@ -29,6 +29,18 @@ uv run ruff format --check .
 
 After changing dependencies, run `uv lock` and commit the updated `uv.lock`.
 
+## Branches and releases
+
+- `dev` is the integration branch: open feature pull requests against `dev`.
+- `main` only receives pull requests from `dev`. Each merge into `main` is a release: the
+  `Release` workflow runs the CI, publishes the package to PyPI, then tags `vX.Y.Z` and creates
+  the GitHub release.
+- Before opening the `dev` → `main` pull request, bump `project.version` in `pyproject.toml`
+  to a version greater than the latest one on PyPI. The `Release gate` check rejects pull
+  requests into `main` that do not come from `dev` or that reuse a published version.
+- Merge `dev` into `main` with a merge commit (not squash or rebase): the release refuses to
+  publish if `main` holds commits that are not on `dev`.
+
 ## Reproducibility core
 
 ```python
