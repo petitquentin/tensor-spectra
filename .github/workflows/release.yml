@@ -33,7 +33,7 @@ jobs:
             git log --oneline --no-merges origin/dev..HEAD
             exit 1
           fi
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2
       - name: Version must be new on PyPI
         id: version
         run: |
@@ -53,7 +53,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2
       - name: Build sdist and wheel
         run: uv build
       - uses: actions/upload-artifact@v7
