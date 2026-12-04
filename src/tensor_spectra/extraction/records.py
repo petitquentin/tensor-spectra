@@ -91,6 +91,9 @@ class TargetBundle:
     static: bool
     records: list[MatrixRecord]
     meta: BundleMetadata
+    # Optional whitening calibration inputs keyed by record (layer, unit): one sample per row,
+    # one column per matrix column (e.g. projection inputs for weight targets).
+    calibration: dict[tuple[int, int | None], torch.Tensor] | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.records, (list, tuple)):
@@ -134,6 +137,23 @@ class TargetBundle:
                 )
             if len({(record.axes["rows"], record.axes["cols"]) for record in records}) != 1:
                 raise RecordValidationError("activation records must share axis semantics")
+
+        if self.calibration is not None:
+            by_coordinate = {(record.layer, record.unit): record for record in records}
+            for coordinate, inputs in self.calibration.items():
+                record = by_coordinate.get(coordinate)
+                if record is None:
+                    raise RecordValidationError(
+                        f"TargetBundle.calibration has no record at {coordinate}"
+                    )
+                if (
+                    not isinstance(inputs, torch.Tensor)
+                    or inputs.ndim != 2
+                    or inputs.shape[1] != record.matrix.shape[1]
+                ):
+                    raise RecordValidationError(
+                        "TargetBundle.calibration inputs must be [samples, matrix columns]"
+                    )
 
         object.__setattr__(self, "records", records)
         object.__setattr__(self, "meta", dict(self.meta))

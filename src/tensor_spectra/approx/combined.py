@@ -8,7 +8,7 @@ from typing import Any
 
 import torch
 
-from tensor_spectra.approx.low_rank import Decomposition, _matrix, resolve_ranks
+from tensor_spectra.approx.low_rank import Decomposition, _matrix, resolve_ranks, svd64
 from tensor_spectra.approx.quant import _quantize_dequantize_many
 
 
@@ -31,9 +31,7 @@ def combined_pareto(
     value = _matrix(matrix)
     resolved_ranks = resolve_ranks(ranks, tuple(value.shape))
     widths = sorted(set(bits))
-    left, singular_values, right_h = (
-        decomposition if decomposition is not None else torch.linalg.svd(value, full_matrices=False)
-    )
+    left, singular_values, right_h = decomposition if decomposition is not None else svd64(value)
     norm = torch.linalg.matrix_norm(value)
     rows, columns = value.shape
     overhead_per_scale = 64 if scheme == "affine" else 32

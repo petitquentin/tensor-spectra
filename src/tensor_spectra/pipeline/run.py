@@ -13,9 +13,14 @@ from typing import Any
 
 import torch
 
-from tensor_spectra.analysis import analyze_target, attach_attention_aware, cross_target_agreement
+from tensor_spectra.analysis import (
+    analyze_target,
+    attach_attention_aware,
+    calibration_for,
+    cross_target_agreement,
+)
 from tensor_spectra.config import TensorSpectraConfig
-from tensor_spectra.data import BenchmarkSample, load_benchmark_samples
+from tensor_spectra.data import BenchmarkSample, build_benchmark_adapter, load_benchmark_samples
 from tensor_spectra.extraction import TargetBundle, capture_targets, default_registry
 from tensor_spectra.logging import LoggedSample, result_path, write_many
 from tensor_spectra.models import describe, input_device, load_model_and_tokenizer
@@ -114,9 +119,10 @@ def _analyze_bundles(
     """Analyze each target in isolation (a failing target does not sink the sample)."""
     analyzed_targets: dict[str, Any] = {}
     matrix_count = 0
+    calibration = calibration_for(bundles, config)
     for target, bundle in bundles.items():
         try:
-            analyzed_targets[target] = analyze_target(bundle, config)
+            analyzed_targets[target] = analyze_target(bundle, config, calibration)
             matrix_count += len(bundle.records)
         except Exception as exc:
             error = f"{type(exc).__name__}: {exc}"
@@ -167,6 +173,22 @@ def _analyze_and_checkpoint(
     )
     store.save(checkpoint)
     return checkpoint
+
+
+def _calibration_input_ids(
+    config: TensorSpectraConfig, tokenizer: Any, device: torch.device
+) -> torch.Tensor | None:
+    """Token IDs whose forward pass records projection inputs for whitened weights.
+
+    Only model-only runs need this: activation runs capture weights, and their calibration
+    inputs, with their first sample. The first sample of the first sequence length is used.
+    """
+    if not config.whitened_targets():
+        return None
+    adapter = build_benchmark_adapter(config, tokenizer)
+    if adapter is None:
+        return None
+    return adapter.samples(config.data.sequence_lengths[0])[0].input_ids.to(device)
 
 
 def run_pipeline(
@@ -220,7 +242,8 @@ def run_pipeline(
         )
 
     if not samples:
-        # Model-only run: static targets are extracted once without a forward pass.
+        # Model-only run: static targets are extracted once, without a forward pass unless
+        # whitening needs calibration inputs.
         restored = store.load(None) if resume else None
         if restored is not None:
             print("Restored model-level analysis from checkpoint")
@@ -228,7 +251,15 @@ def run_pipeline(
             record(restored, None)
         else:
             try:
-                bundles = capture_targets(model, None, config)
+                calibration_ids = _calibration_input_ids(config, tokenizer, device)
+                bundles = capture_targets(
+                    model,
+                    calibration_ids,
+                    config,
+                    attention_mask=None
+                    if calibration_ids is None
+                    else torch.ones_like(calibration_ids, device=device),
+                )
             except Exception as exc:
                 error = f"{type(exc).__name__}: {exc}"
                 failures.extend(

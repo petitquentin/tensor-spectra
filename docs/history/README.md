@@ -7,3 +7,5 @@ current code; [../architecture.md](../architecture.md) and the other docs descri
   including the metric catalogue (§10) and result schema skeleton (§11).
 - [audit-2026-07.md](audit-2026-07.md) — specification-compliance audit of July 2026 (revision
   `6f2851f`). File paths there refer to the former `src/tensorspectra/` layout.
+- [audit-2026-12.md](audit-2026-12.md) — re-audit of December 2026 on the refactored code, with
+  the status of every July finding and the fixes made on `dev`.

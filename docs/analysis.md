@@ -72,7 +72,7 @@ target's `approximation` block. The public pure-function API is also available d
 ```python
 from tensor_spectra.approx import combined_pareto, low_rank_curve, quantization_curve
 
-low_rank = low_rank_curve(matrix, [1, 2, 4, 8], whiten=False)
+low_rank = low_rank_curve(matrix, [1, 2, 4, 8])
 quantized = quantization_curve(matrix, [2, 4, 8], granularity="per_col")
 pareto = combined_pareto(matrix, [1, 2, 4], [2, 4, 8], [1.0, 2.0, 4.0])
 ```
@@ -80,8 +80,27 @@ pareto = combined_pareto(matrix, [1, 2, 4], [2, 4, 8], [1.0, 2.0, 4.0])
 Absolute and fractional ranks are supported. Quantization implements affine or symmetric scales
 per tensor, row, column, or flattened group, with optional percentile clipping. Combined analysis
 quantizes the truncated-SVD factors and records factor bits, scale/zero-point overhead, bytes,
-bits per original value, the complete surface, and budget-selected Pareto points. Weighted
-(`low_rank.whiten`) mode minimizes an activation/covariance-weighted reconstruction norm.
+bits per original value, the complete surface, and budget-selected Pareto points.
+
+### Whitened (activation-aware) low rank
+
+`approximation.low_rank.whiten: true` adds, next to the raw curve, the optimal rank-k error in
+the norm that matters downstream (ASVD / SVD-LLM style). Each target is weighted by its own
+calibration data:
+
+| Target | Weighted error | Calibration (`source`) |
+|---|---|---|
+| `kv_cache.K` | `‖Q (K − K̂)ᵀ‖_F / ‖Q Kᵀ‖_F`: attention-logit error | the queries of every head reading this KV head (`queries.Q`) |
+| `kv_cache.V` | `‖A (V − V̂)‖_F / ‖A V‖_F`: attention-output error | their causal attention probabilities `A` (`attention probabilities`) |
+| `weights.*` | `‖(W − Ŵ) Xᵀ‖_F / ‖W Xᵀ‖_F`: projection-output error | the inputs `X` that reached the projection (`<name> inputs`) |
+
+The best rank-k approximation in such a norm leaves the SVD tail of the weighted matrix as its
+error, so the curve (`frobenius_error`, `spectral_error`, `energy_retained`, `k_0.95`) comes from
+the weighted singular values. Whitening the cache needs `queries.Q` (and `kv_cache.K` for values)
+with post-RoPE queries and keys; configuration validation enforces it. Projection inputs are
+recorded by hooks during the forward pass of the sample that captures the weights; a run that
+selects only `weights.*` targets reads the first benchmark sample for that purpose. No weighted
+norm is defined for the other targets, which report `{"applied": false, "reason": ...}`.
 
 ## Attention-aware approximation and RoPE comparison
 
@@ -99,6 +118,10 @@ approximation:
 Low-rank and quantization functional curves are matched by `(layer, head)`, including automatic
 GQA/MQA query-to-KV head mapping. Full rank and the explicit 32-bit quantization point are exact
 zero-error baselines.
+
+Every point is the error measured at that rank or bit width; curves are never smoothed. Low-rank
+logit error is non-increasing in the rank by construction, but attention-output error and
+quantization errors can rise from one point to the next, and such steps are reported as measured.
 
 Pre- and post-RoPE keys can be captured through architecture-checked hooks and compared directly:
 

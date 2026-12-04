@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import dataclasses
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 import torch
@@ -65,6 +68,84 @@ class WeightsPlugin(TargetPlugin):
             if supported
             else "weight extraction could not locate every selected decoder projection",
         )
+
+    def calibration_names(
+        self, selected_names: tuple[str, ...], config: TensorSpectraConfig
+    ) -> tuple[str, ...]:
+        whitened = set(config.whitened_targets())
+        return tuple(name for name in selected_names if name in whitened and name in self.names)
+
+    @contextmanager
+    def calibration_context(
+        self,
+        model: PreTrainedModel,
+        selected_names: tuple[str, ...],
+        config: TensorSpectraConfig,
+    ) -> Iterator[dict[tuple[int, str], torch.Tensor]]:
+        """Record each selected projection's input ``[tokens, in_dim]`` (float32, CPU)."""
+        captured: dict[tuple[int, str], torch.Tensor] = {}
+        names = [target.removeprefix("weights.") for target in selected_names]
+        layers = decoder_layers(model)
+        if not names or layers is None:
+            yield captured
+            return
+        # q/k/v (and up/gate) read the same tensor: copy it to the CPU once.
+        last: list[Any] = [None, None]
+
+        def hook_for(layer_index: int, name: str) -> Any:
+            def hook(module: nn.Module, args: tuple[Any, ...], kwargs: dict[str, Any]) -> None:
+                value = args[0] if args else next(iter(kwargs.values()))
+                if value is not last[0]:
+                    last[0] = value
+                    # Copy to the CPU: inputs of every layer are kept until analysis.
+                    last[1] = value.detach().reshape(-1, value.shape[-1]).to(device="cpu").float()
+                captured[(layer_index, name)] = last[1]
+
+            return hook
+
+        handles = []
+        try:
+            for layer_index, layer in enumerate(layers):
+                for name in names:
+                    projection = self._projection(layer, name)
+                    if projection is None:
+                        raise CaptureError(f"layer {layer_index} has no {name} projection")
+                    handles.append(
+                        projection.register_forward_pre_hook(
+                            hook_for(layer_index, name), with_kwargs=True
+                        )
+                    )
+            yield captured
+        finally:
+            for handle in handles:
+                handle.remove()
+            last[0] = last[1] = None
+
+    def attach_calibration(
+        self,
+        bundles: dict[str, TargetBundle],
+        state: dict[tuple[int, str], torch.Tensor],
+        model: PreTrainedModel,
+        config: TensorSpectraConfig,
+    ) -> dict[str, TargetBundle]:
+        architecture = describe(model)
+        updated = dict(bundles)
+        for target in self.calibration_names(tuple(bundles), config):
+            name = target.removeprefix("weights.")
+            bundle = bundles[target]
+            calibration: dict[tuple[int, int | None], torch.Tensor] = {}
+            for record in bundle.records:
+                inputs = state.get((record.layer, name))
+                if inputs is None:
+                    raise CaptureError(
+                        f"no calibration input was captured for layer {record.layer} {name}"
+                    )
+                if name == "o_proj" and record.unit is not None:
+                    width = architecture["d_head"]
+                    inputs = inputs[:, record.unit * width : (record.unit + 1) * width]
+                calibration[(record.layer, record.unit)] = inputs
+            updated[target] = dataclasses.replace(bundle, calibration=calibration)
+        return updated
 
     def _split(
         self, weight: torch.Tensor, name: str, architecture: dict[str, Any]

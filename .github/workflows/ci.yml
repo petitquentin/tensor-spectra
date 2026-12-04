@@ -29,6 +29,24 @@ jobs:
       - name: Test
         run: uv run pytest
 
+  latex:
+    name: PGF figures compile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+      - name: Install LaTeX (pdflatex + pgf)
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y texlive-latex-base texlive-pictures
+          pdflatex --version | head -1  # the compile test is skipped, not failed, without it
+      - name: Install Python and dependencies
+        run: uv sync --locked --dev
+      - name: Compile every PGF figure
+        run: uv run pytest tests/test_viz.py -k compile_with_latex -rs
+
   build:
     runs-on: ubuntu-latest
     steps:

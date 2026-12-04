@@ -12,6 +12,7 @@ import numpy as np
 import torch
 
 from tensor_spectra.approx import analyze_attention_aware, analyze_bundle_approximation
+from tensor_spectra.approx.calibration import CalibrationProvider
 from tensor_spectra.config import TensorSpectraConfig
 from tensor_spectra.extraction import MatrixRecord, TargetBundle
 from tensor_spectra.results import AnalysisResult, TargetResult
@@ -161,6 +162,7 @@ def _analyze_target(
     bundle: TargetBundle,
     config: TensorSpectraConfig,
     options: SpectralOptions,
+    calibration: CalibrationProvider | None = None,
 ) -> dict[str, Any]:
     records_by_layer: dict[int, list[tuple[MatrixRecord, dict[str, Any]]]] = defaultdict(list)
     all_metrics: list[dict[str, Any]] = []
@@ -206,7 +208,7 @@ def _analyze_target(
         else {},
         "cross_unit_principal_angles": _cross_unit_angles(records_by_layer, config),
         "inter_layer_similarity": analyze_cross_layer(bundle, config),
-        "approximation": analyze_bundle_approximation(bundle, config),
+        "approximation": analyze_bundle_approximation(bundle, config, calibration),
     }
 
     if config.analysis.granularity != "per_model":
@@ -231,15 +233,30 @@ def _analyze_target(
     return target_result
 
 
-def analyze_target(bundle: TargetBundle, config: TensorSpectraConfig) -> TargetResult:
+def analyze_target(
+    bundle: TargetBundle,
+    config: TensorSpectraConfig,
+    calibration: CalibrationProvider | None = None,
+) -> TargetResult:
     """Analyze one target bundle (spectra, trends, cross-layer, reconstruction curves).
 
     Attention-aware approximation needs Q/K/V jointly; see :func:`attach_attention_aware`.
+    Whitened low-rank curves read their calibration from ``calibration``, built over all of
+    the sample's bundles with :func:`calibration_for`.
     """
     return cast(
         TargetResult,
-        _analyze_target(bundle, config, SpectralOptions.from_analysis_config(config.analysis)),
+        _analyze_target(
+            bundle, config, SpectralOptions.from_analysis_config(config.analysis), calibration
+        ),
     )
+
+
+def calibration_for(
+    bundles: Mapping[str, TargetBundle], config: TensorSpectraConfig
+) -> CalibrationProvider | None:
+    """Whitening calibration over one sample's bundles, or ``None`` when whitening is off."""
+    return CalibrationProvider(bundles, config) if config.whitened_targets() else None
 
 
 def attach_attention_aware(
@@ -263,7 +280,12 @@ def run(
     """Apply the spectral engine over every target/layer/unit in normalized bundles."""
     normalized = _normalize_bundles(bundles)
     options = SpectralOptions.from_analysis_config(config.analysis)
-    targets = {bundle.target: _analyze_target(bundle, config, options) for bundle in normalized}
+    by_target = {bundle.target: bundle for bundle in normalized}
+    calibration = calibration_for(by_target, config)
+    targets = {
+        bundle.target: _analyze_target(bundle, config, options, calibration)
+        for bundle in normalized
+    }
     attach_attention_aware(targets, {bundle.target: bundle for bundle in normalized}, config)
     return {
         "targets": cast(dict[str, TargetResult], targets),

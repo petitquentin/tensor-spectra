@@ -6,8 +6,9 @@ from typing import Any
 
 import numpy as np
 
+from tensor_spectra.approx.calibration import CalibrationProvider
 from tensor_spectra.approx.combined import combined_pareto
-from tensor_spectra.approx.low_rank import low_rank_curve, svd64
+from tensor_spectra.approx.low_rank import low_rank_curve, svd64, weighted_low_rank_curve
 from tensor_spectra.approx.quant import quantization_curve
 from tensor_spectra.config import TensorSpectraConfig
 from tensor_spectra.extraction import TargetBundle
@@ -26,10 +27,33 @@ def _mean_curve(records: list[dict[str, Any]], section: str, key: str) -> list[f
     return result
 
 
+def _whitening_plan(
+    bundle: TargetBundle, config: TensorSpectraConfig, calibration: CalibrationProvider | None
+) -> tuple[CalibrationProvider | None, dict[str, Any] | None]:
+    """Provider to whiten with, or the reason this target gets no whitened curve."""
+    if not config.approximation.low_rank.whiten:
+        return None, None
+    if bundle.target not in config.whitened_targets():
+        reason = "no input-weighted norm is defined for this target"
+    elif calibration is None:
+        reason = "no calibration data was provided"
+    else:
+        reason = calibration.unavailable_reason(bundle.target)
+    if reason is not None:
+        return None, {"applied": False, "reason": reason}
+    return calibration, None
+
+
 def analyze_bundle_approximation(
-    bundle: TargetBundle, config: TensorSpectraConfig
+    bundle: TargetBundle,
+    config: TensorSpectraConfig,
+    calibration: CalibrationProvider | None = None,
 ) -> dict[str, Any]:
-    """Compute per-record curves and target means without target-specific assumptions."""
+    """Compute per-record curves and target means without target-specific assumptions.
+
+    With ``approximation.low_rank.whiten``, ``calibration`` supplies the input weighting of
+    each record (see :mod:`tensor_spectra.approx.calibration`); the raw curve is always kept.
+    """
     if not config.approximation.enabled:
         return {"enabled": False, "reason": "approximation.enabled is false"}
     if (
@@ -40,19 +64,33 @@ def analyze_bundle_approximation(
     low_rank_config = config.approximation.low_rank
     quantization_config = config.approximation.quantization
     combined_config = config.approximation.combined
+    provider, skipped_whitening = _whitening_plan(bundle, config, calibration)
     records: list[dict[str, Any]] = []
     for record in bundle.records:
-        decomposition = (
-            svd64(record.matrix) if not low_rank_config.whiten or combined_config.enabled else None
-        )
+        decomposition = svd64(record.matrix)
         low_rank = low_rank_curve(
             record.matrix,
             low_rank_config.ranks,
             error_norms=low_rank_config.error_norms,
-            whiten=low_rank_config.whiten,
             per_row_error=low_rank_config.per_row_error,
             decomposition=decomposition,
         )
+        if provider is not None:
+            weighting = provider.get(record)
+            low_rank["whitening"] = {
+                "applied": True,
+                "source": weighting.source,
+                "side": weighting.side,
+                "sample_count": weighting.sample_count,
+                **weighted_low_rank_curve(
+                    weighting.weighted,
+                    tuple(record.matrix.shape),
+                    low_rank_config.ranks,
+                    error_norms=low_rank_config.error_norms,
+                ),
+            }
+        elif skipped_whitening is not None:
+            low_rank["whitening"] = dict(skipped_whitening)
         quantization = quantization_curve(
             record.matrix,
             quantization_config.bits,
@@ -89,13 +127,27 @@ def analyze_bundle_approximation(
     first = records[0]
     low_rank_aggregate: dict[str, Any] = {
         "ranks": first["low_rank"]["ranks"],
-        "whitened": low_rank_config.whiten,
         "k_0.95_mean": float(np.mean([item["low_rank"]["k_0.95"] for item in records])),
     }
     for key in ("frobenius_error", "spectral_error", "energy_retained"):
         curve = _mean_curve(records, "low_rank", key)
         if curve:
             low_rank_aggregate[key] = curve
+    if provider is not None:
+        whitened = [{"whitening": item["low_rank"]["whitening"]} for item in records]
+        low_rank_aggregate["whitening"] = {
+            "applied": True,
+            "source": first["low_rank"]["whitening"]["source"],
+            "side": first["low_rank"]["whitening"]["side"],
+            "k_0.95_mean": float(np.mean([item["whitening"]["k_0.95"] for item in whitened])),
+            **{
+                key: curve
+                for key in ("frobenius_error", "spectral_error", "energy_retained")
+                if (curve := _mean_curve(whitened, "whitening", key))
+            },
+        }
+    elif skipped_whitening is not None:
+        low_rank_aggregate["whitening"] = dict(skipped_whitening)
     quantization_aggregate = {
         "bits": first["quantization"]["bits"],
         "scheme": quantization_config.scheme,

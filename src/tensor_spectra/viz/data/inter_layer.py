@@ -7,7 +7,11 @@ from typing import Any
 
 import numpy as np
 
-from tensor_spectra.viz.data.common import condition_label, representative_occurrences
+from tensor_spectra.viz.data.common import (
+    condition_label,
+    representative_occurrences,
+    run_aggregate,
+)
 from tensor_spectra.viz.data.results import ResultRun, TargetOccurrence
 
 
@@ -50,6 +54,12 @@ def inter_layer_data(occurrences: Sequence[TargetOccurrence]) -> dict[str, Any] 
         if primary not in averaged_measures:
             primary = next(iter(averaged_measures))
         result.update(averaged_measures[primary])
+    # Clusters of one sample are not the clusters of the mean matrix: use the run-level
+    # clustering (recomputed on the mean similarity matrix) when the run wrote it.
+    aggregate = run_aggregate(selected)
+    clustering = (aggregate or {}).get("inter_layer_similarity", {}).get("clustering")
+    if isinstance(clustering, dict) and clustering.get("enabled"):
+        result["clustering"] = clustering
     result["selection"] = condition_label(selected)
     result["replicate_count"] = len(blocks)
     return result

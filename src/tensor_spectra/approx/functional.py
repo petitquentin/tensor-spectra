@@ -23,9 +23,9 @@ def causal_attention(
     queries: torch.Tensor, keys: torch.Tensor, values: torch.Tensor
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Return causally masked logits and attention output for one head."""
-    q = queries.detach().to(dtype=torch.float64, device="cpu")
-    k = keys.detach().to(dtype=torch.float64, device="cpu")
-    v = values.detach().to(dtype=torch.float64, device="cpu")
+    q = queries.detach().to(device="cpu").to(dtype=torch.float64)
+    k = keys.detach().to(device="cpu").to(dtype=torch.float64)
+    v = values.detach().to(device="cpu").to(dtype=torch.float64)
     if q.shape != k.shape or k.shape != v.shape:
         raise FunctionalApproximationError(
             "Q, K, and V must have the same [tokens, channels] shape"
@@ -59,7 +59,7 @@ def _kv_record(records: list[MatrixRecord], query_index: int, query_count: int) 
 
 def _low_rank_versions(matrix: torch.Tensor, ranks: list[int]) -> list[torch.Tensor]:
     """Rank-k reconstructions for every requested rank from a single SVD."""
-    exact = matrix.detach().to(dtype=torch.float64, device="cpu")
+    exact = matrix.detach().to(device="cpu").to(dtype=torch.float64)
     if all(rank >= min(matrix.shape) for rank in ranks):
         return [exact for _ in ranks]
     decomposition = svd64(matrix)
@@ -182,22 +182,16 @@ def _attention_output_errors(
     )
 
 
-def _monotonic_envelope(values: list[float | None]) -> list[float | None]:
-    best = math.inf
-    result: list[float | None] = []
-    for value in values:
-        if value is None:
-            result.append(None)
-        else:
-            best = min(best, value)
-            result.append(best)
-    return result
-
-
 def analyze_attention_aware(
     bundles: dict[str, TargetBundle], config: TensorSpectraConfig
 ) -> dict[str, Any]:
-    """Measure logit/output error when K and optionally V are approximated."""
+    """Measure logit/output error when K and optionally V are approximated.
+
+    Every reported value is the error measured at that rank or bit width. Low-rank logit
+    errors are non-increasing in the rank by construction (the residual of a truncated SVD
+    only loses orthogonal terms); attention-output and quantization errors carry no such
+    guarantee and are reported as measured, including any non-monotone step.
+    """
     if not config.approximation.attention_aware.enabled:
         return {"enabled": False, "reason": "attention_aware.enabled is false"}
     query_bundle = bundles.get("queries.Q")
@@ -223,7 +217,7 @@ def analyze_attention_aware(
 
     def approximated(record: MatrixRecord) -> dict[str, Any]:
         if id(record) not in approximations:
-            exact = record.matrix.detach().to(dtype=torch.float64, device="cpu")
+            exact = record.matrix.detach().to(device="cpu").to(dtype=torch.float64)
             low_rank = _low_rank_versions(record.matrix, ranks)
             quantized = _quantized_versions(record.matrix, bits, config)
             stacks: dict[tuple[str, str], torch.Tensor] = {}
@@ -260,7 +254,7 @@ def analyze_attention_aware(
             )
             # Approximations and causal attention are evaluated in float64 on the CPU;
             # keep every operand there even when capture ran on an accelerator.
-            q = query_record.matrix.detach().to(dtype=torch.float64, device="cpu")
+            q = query_record.matrix.detach().to(device="cpu").to(dtype=torch.float64)
             key = approximated(key_record)
             query_gram = _gram(q)
             low_rank_logits = _logit_errors(query_gram, key["gram"], key["low_rank_delta_grams"])
@@ -269,7 +263,10 @@ def analyze_attention_aware(
                 value = approximated(value_record)
                 # Softmax over [T, T] dominates; run it where the capture lives (GPU when
                 # available, still float64) and fall back to the CPU if memory is short.
+                # MPS has no float64: stay on the CPU there.
                 device = query_record.matrix.device
+                if device.type == "mps":
+                    device = torch.device("cpu")
                 try:
                     low_rank_outputs, quantized_outputs = _attention_output_errors(
                         q, key, value, device, masks
@@ -288,13 +285,13 @@ def analyze_attention_aware(
                     "kv_unit": key_record.unit,
                     "low_rank": {
                         "ranks": ranks,
-                        "logit_error": _monotonic_envelope(low_rank_logits),
-                        "attention_output_error": _monotonic_envelope(low_rank_outputs),
+                        "logit_error": low_rank_logits,
+                        "attention_output_error": low_rank_outputs,
                     },
                     "quantization": {
                         "bits": bits,
-                        "logit_error": _monotonic_envelope(quantized_logits),
-                        "attention_output_error": _monotonic_envelope(quantized_outputs),
+                        "logit_error": quantized_logits,
+                        "attention_output_error": quantized_outputs,
                     },
                 }
             )
@@ -336,8 +333,8 @@ def compare_rope_spectra(pre_rope: TargetBundle, post_rope: TargetBundle) -> dic
     records = []
     changed = False
     for coordinate in sorted(pre):
-        before = torch.linalg.svdvals(pre[coordinate].matrix.double())
-        after = torch.linalg.svdvals(post[coordinate].matrix.double())
+        before = torch.linalg.svdvals(pre[coordinate].matrix.cpu().double())
+        after = torch.linalg.svdvals(post[coordinate].matrix.cpu().double())
         differs = not torch.allclose(before, after, rtol=1e-7, atol=1e-9)
         changed = changed or differs
         records.append(

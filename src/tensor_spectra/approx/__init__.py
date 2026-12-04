@@ -7,9 +7,11 @@ from tensor_spectra.approx.functional import (
     compare_rope_spectra,
 )
 from tensor_spectra.approx.low_rank import (
+    canonical_signs,
     low_rank_curve,
     resolve_ranks,
     truncated_svd,
+    whitened_low_rank_curve,
 )
 from tensor_spectra.approx.orchestrator import analyze_bundle_approximation
 from tensor_spectra.approx.quant import quantization_curve, quantize_dequantize
@@ -17,6 +19,7 @@ from tensor_spectra.approx.quant import quantization_curve, quantize_dequantize
 __all__ = [
     "analyze_attention_aware",
     "analyze_bundle_approximation",
+    "canonical_signs",
     "causal_attention",
     "combined_pareto",
     "compare_rope_spectra",
@@ -25,4 +28,5 @@ __all__ = [
     "quantize_dequantize",
     "resolve_ranks",
     "truncated_svd",
+    "whitened_low_rank_curve",
 ]

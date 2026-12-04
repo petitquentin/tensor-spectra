@@ -61,6 +61,31 @@ def representative_occurrences(
     )
 
 
+def run_aggregate(occurrences: Sequence[TargetOccurrence]) -> dict[str, Any] | None:
+    """The run-level aggregate covering exactly these occurrences, when the run wrote one.
+
+    Occurrences selected by :func:`representative_occurrences` share a model and length; the
+    run's ``aggregates.by_sequence_length`` entry matches them when they all come from one
+    result file and no sample was filtered out.
+    """
+    if not occurrences:
+        return None
+    first = occurrences[0]
+    if first.static or first.sequence_length is None:
+        return None
+    if any(item.run is not first.run or item.target != first.target for item in occurrences):
+        return None
+    group = (
+        first.run.document.get("aggregates", {})
+        .get("by_sequence_length", {})
+        .get(str(first.sequence_length), {})
+    )
+    aggregate = group.get("per_target", {}).get(first.target)
+    if not isinstance(aggregate, dict) or aggregate.get("sample_count") != len(occurrences):
+        return None
+    return aggregate
+
+
 def condition_label(occurrences: Sequence[TargetOccurrence]) -> str:
     """Return a concise label for a condition selected by ``representative_occurrences``."""
     if not occurrences:

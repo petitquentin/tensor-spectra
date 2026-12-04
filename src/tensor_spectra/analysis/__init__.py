@@ -15,6 +15,7 @@ from tensor_spectra.analysis.orchestrator import (
     AnalysisError,
     analyze_target,
     attach_attention_aware,
+    calibration_for,
     estimate_result_bytes,
     run,
 )
@@ -27,6 +28,7 @@ __all__ = [
     "analyze_cross_layer",
     "analyze_target",
     "attach_attention_aware",
+    "calibration_for",
     "cluster_similarity",
     "compare_matrices",
     "cross_target_agreement",

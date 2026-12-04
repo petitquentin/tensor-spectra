@@ -50,9 +50,19 @@ def capture_targets(
             _validate_plugin_result(plugin, names, extracted)
             bundles.update(extracted)
 
-    if not activation_groups:
+    # Static targets whose whitening needs projection inputs ride along the same forward.
+    calibrating = tuple(
+        (plugin, calibrated)
+        for plugin, names in static_groups
+        if include_static and (calibrated := plugin.calibration_names(names, config))
+    )
+    if not activation_groups and not calibrating:
         return bundles
 
+    if input_ids is None and not activation_groups:
+        raise CaptureError(
+            "whitening weight targets needs calibration inputs: pass input_ids to capture them"
+        )
     if not isinstance(input_ids, torch.Tensor) or input_ids.ndim != 2:
         raise CaptureError("input_ids must be a two-dimensional torch.Tensor")
     if input_ids.shape[0] != 1:
@@ -80,6 +90,10 @@ def capture_targets(
             plugin: stack.enter_context(plugin.capture_context(model, names, config))
             for plugin, names in activation_groups
         }
+        calibration_states = [
+            (plugin, stack.enter_context(plugin.calibration_context(model, names, config)))
+            for plugin, names in calibrating
+        ]
         with torch.inference_mode():
             output = model(**forward_kwargs)
         for plugin, names in activation_groups:
@@ -93,6 +107,8 @@ def capture_targets(
             )
             _validate_plugin_result(plugin, names, extracted)
             bundles.update(extracted)
+        for plugin, state in calibration_states:
+            bundles = plugin.attach_calibration(bundles, state, model, config)
     return bundles
 
 

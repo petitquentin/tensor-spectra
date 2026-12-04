@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import math
 from pathlib import Path
 
@@ -8,6 +9,7 @@ import torch
 
 from tensor_spectra.analysis import run
 from tensor_spectra.approx import (
+    canonical_signs,
     combined_pareto,
     low_rank_curve,
     quantization_curve,
@@ -15,6 +17,7 @@ from tensor_spectra.approx import (
 )
 from tensor_spectra.config import load_config
 from tensor_spectra.extraction import MatrixRecord, TargetBundle
+from tensor_spectra.testing import synthetic_bundles
 
 CONFIG_PATH = Path(__file__).parent / "configs" / "tiny.yaml"
 
@@ -100,16 +103,6 @@ def test_quantization_granularity_handles_axis_specific_outliers() -> None:
     assert row_error < tensor_error
 
 
-def test_weighted_low_rank_concentrates_correlated_energy() -> None:
-    generator = torch.Generator().manual_seed(13)
-    left = torch.linalg.qr(torch.randn((128, 8), generator=generator)).Q
-    right = torch.linalg.qr(torch.randn((8, 8), generator=generator)).Q
-    matrix = (left * torch.tensor([5.0, 4.0, 3.0, 2.0, 1.0, 1.0, 1.0, 1.0])) @ right.T
-    raw = low_rank_curve(matrix, [1, 2, 3, 4, 8])
-    weighted = low_rank_curve(matrix, [1, 2, 3, 4, 8], whiten=True)
-    assert weighted["k_0.95"] < raw["k_0.95"]
-
-
 def test_combined_memory_accounting_and_budget_monotonicity() -> None:
     generator = torch.Generator().manual_seed(23)
     matrix = torch.randn((16, 8), generator=generator)
@@ -129,6 +122,27 @@ def test_combined_memory_accounting_and_budget_monotonicity() -> None:
         assert point["total_bytes"] == math.ceil(point["total_bits"] / 8)
     errors = [value for value in result["best_error"] if value is not None]
     assert errors == sorted(errors, reverse=True)
+
+
+def test_combined_errors_do_not_depend_on_lapack_singular_vector_signs() -> None:
+    # LAPACK builds return singular pairs with arbitrary joint signs; quantizing the factors
+    # is sign-sensitive, so the decomposition is canonicalized before quantization.
+    generator = torch.Generator().manual_seed(29)
+    matrix = torch.randn((24, 32), generator=generator, dtype=torch.float64)
+    left, singular_values, right_h = torch.linalg.svd(matrix, full_matrices=False)
+    flips = torch.ones_like(singular_values)
+    flips[1::2] = -1
+    options = {"scheme": "affine", "granularity": "per_col"}
+    reference = combined_pareto(matrix, [2, 4, 8], [2, 3, 4], [1.0, 2.0, 4.0], **options)
+    flipped = combined_pareto(
+        matrix,
+        [2, 4, 8],
+        [2, 3, 4],
+        [1.0, 2.0, 4.0],
+        decomposition=canonical_signs((left * flips, singular_values, right_h * flips[:, None])),
+        **options,
+    )
+    assert flipped["surface"] == reference["surface"]
 
 
 def test_approximation_orchestration_is_target_agnostic_and_gated() -> None:
@@ -187,3 +201,36 @@ def test_multi_width_quantization_equals_single_width(granularity, scheme, clip_
         single = quantize_dequantize(matrix, width, **options)
         assert torch.equal(quantized.value, single.value)
         assert quantized.scale_count == single.scale_count
+
+
+@pytest.mark.skipif(not torch.backends.mps.is_available(), reason="needs an Apple MPS device")
+def test_full_analysis_runs_on_mps_captures() -> None:
+    # MPS has no float64: every float64 analysis path must move to the CPU first.
+    config = load_config(CONFIG_PATH)
+    targets = ("queries.Q", "kv_cache.K", "kv_cache.V")
+    config.targets.selected = list(targets)
+    config.approximation.attention_aware.enabled = True
+    config.approximation.low_rank.whiten = True
+    on_cpu = synthetic_bundles("golden", targets=targets, seed=config.seed)
+    on_mps = {
+        name: dataclasses.replace(
+            bundle,
+            records=[
+                dataclasses.replace(record, matrix=record.matrix.to("mps"))
+                for record in bundle.records
+            ],
+        )
+        for name, bundle in on_cpu.items()
+    }
+    reference = run(on_cpu, config)["targets"]["kv_cache.V"]["approximation"]
+    result = run(on_mps, config)["targets"]["kv_cache.V"]["approximation"]
+    for section in ("low_rank", "quantization"):
+        assert result[section]["frobenius_error"] == pytest.approx(
+            reference[section]["frobenius_error"], abs=1e-6
+        )
+    assert result["attention_aware"]["low_rank"]["attention_output_error"] == pytest.approx(
+        reference["attention_aware"]["low_rank"]["attention_output_error"], abs=1e-6
+    )
+    assert result["low_rank"]["whitening"]["frobenius_error"] == pytest.approx(
+        reference["low_rank"]["whitening"]["frobenius_error"], abs=1e-6
+    )

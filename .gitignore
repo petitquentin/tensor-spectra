@@ -224,3 +224,6 @@ tuto-pip.md
 # docs/ is tracked (documentation lives there), except these local-only files
 docs/figures-and-analysis.md
 docs/image.png
+
+# macOS Finder metadata
+.DS_Store
