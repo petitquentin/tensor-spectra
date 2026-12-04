@@ -100,6 +100,10 @@ Low-rank and quantization functional curves are matched by `(layer, head)`, incl
 GQA/MQA query-to-KV head mapping. Full rank and the explicit 32-bit quantization point are exact
 zero-error baselines.
 
+Every point is the error measured at that rank or bit width; curves are never smoothed. Low-rank
+logit error is non-increasing in the rank by construction, but attention-output error and
+quantization errors can rise from one point to the next, and such steps are reported as measured.
+
 Pre- and post-RoPE keys can be captured through architecture-checked hooks and compared directly:
 
 ```python

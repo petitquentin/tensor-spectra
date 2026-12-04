@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -7,7 +8,13 @@ import torch
 from transformers import LlamaConfig, LlamaForCausalLM
 
 from tensor_spectra.analysis import run
-from tensor_spectra.approx import analyze_attention_aware, compare_rope_spectra
+from tensor_spectra.approx import (
+    analyze_attention_aware,
+    causal_attention,
+    compare_rope_spectra,
+    quantize_dequantize,
+    truncated_svd,
+)
 from tensor_spectra.config import ConfigError, load_config
 from tensor_spectra.extraction import MatrixRecord, TargetBundle, capture_targets
 
@@ -54,7 +61,16 @@ def _functional_config():
     return config
 
 
-def test_attention_aware_errors_are_monotonic_and_zero_at_full_fidelity() -> None:
+def _direct_errors(q, k, v, approx_k, approx_v) -> tuple[float, float]:
+    logits, output = causal_attention(q, k, v)
+    approx_logits, approx_output = causal_attention(q, approx_k, approx_v)
+    return (
+        float(torch.linalg.matrix_norm(logits - approx_logits) / torch.linalg.matrix_norm(logits)),
+        float(torch.linalg.matrix_norm(output - approx_output) / torch.linalg.matrix_norm(output)),
+    )
+
+
+def test_attention_aware_errors_are_raw_measurements_and_zero_at_full_fidelity() -> None:
     generator = torch.Generator().manual_seed(51)
     queries = [[torch.randn((8, 4), generator=generator) for _ in range(2)]]
     keys = [[torch.randn((8, 4), generator=generator) for _ in range(2)]]
@@ -68,11 +84,40 @@ def test_attention_aware_errors_are_monotonic_and_zero_at_full_fidelity() -> Non
     result = analyze_attention_aware(bundles, config)
 
     assert result["enabled"] is True
+    quantization = config.approximation.quantization
+    for record in result["records"]:
+        q = queries[0][record["query_unit"]].double()
+        k = keys[0][record["kv_unit"]].double()
+        v = values[0][record["kv_unit"]].double()
+        # Each reported point is the error measured at that rank / bit width, not a
+        # best-so-far envelope.
+        for index, rank in enumerate(record["low_rank"]["ranks"]):
+            logit, output = _direct_errors(q, k, v, truncated_svd(k, rank), truncated_svd(v, rank))
+            assert record["low_rank"]["logit_error"][index] == pytest.approx(logit, abs=1e-9)
+            assert record["low_rank"]["attention_output_error"][index] == pytest.approx(
+                output, abs=1e-9
+            )
+        for index, bits in enumerate(record["quantization"]["bits"]):
+            options = {"scheme": quantization.scheme, "granularity": quantization.granularity}
+            logit, output = _direct_errors(
+                q,
+                k,
+                v,
+                quantize_dequantize(k, bits, **options).value,
+                quantize_dequantize(v, bits, **options).value,
+            )
+            assert record["quantization"]["logit_error"][index] == pytest.approx(logit, abs=1e-9)
+            assert record["quantization"]["attention_output_error"][index] == pytest.approx(
+                output, abs=1e-9
+            )
+        # Truncation residuals only lose orthogonal terms: low-rank logit error is
+        # non-increasing in the rank, without any post-processing.
+        logit_curve = record["low_rank"]["logit_error"]
+        assert all(b <= a + 1e-12 for a, b in pairwise(logit_curve))
+
     for section in ("low_rank", "quantization"):
         for metric in ("logit_error", "attention_output_error"):
-            curve = result[section][metric]
-            assert curve == sorted(curve, reverse=True)
-            assert curve[-1] == pytest.approx(0.0, abs=1e-12)
+            assert result[section][metric][-1] == pytest.approx(0.0, abs=1e-12)
 
     analyzed = run(list(bundles.values()), config)
     for target in ("kv_cache.K", "kv_cache.V"):

@@ -182,22 +182,16 @@ def _attention_output_errors(
     )
 
 
-def _monotonic_envelope(values: list[float | None]) -> list[float | None]:
-    best = math.inf
-    result: list[float | None] = []
-    for value in values:
-        if value is None:
-            result.append(None)
-        else:
-            best = min(best, value)
-            result.append(best)
-    return result
-
-
 def analyze_attention_aware(
     bundles: dict[str, TargetBundle], config: TensorSpectraConfig
 ) -> dict[str, Any]:
-    """Measure logit/output error when K and optionally V are approximated."""
+    """Measure logit/output error when K and optionally V are approximated.
+
+    Every reported value is the error measured at that rank or bit width. Low-rank logit
+    errors are non-increasing in the rank by construction (the residual of a truncated SVD
+    only loses orthogonal terms); attention-output and quantization errors carry no such
+    guarantee and are reported as measured, including any non-monotone step.
+    """
     if not config.approximation.attention_aware.enabled:
         return {"enabled": False, "reason": "attention_aware.enabled is false"}
     query_bundle = bundles.get("queries.Q")
@@ -288,13 +282,13 @@ def analyze_attention_aware(
                     "kv_unit": key_record.unit,
                     "low_rank": {
                         "ranks": ranks,
-                        "logit_error": _monotonic_envelope(low_rank_logits),
-                        "attention_output_error": _monotonic_envelope(low_rank_outputs),
+                        "logit_error": low_rank_logits,
+                        "attention_output_error": low_rank_outputs,
                     },
                     "quantization": {
                         "bits": bits,
-                        "logit_error": _monotonic_envelope(quantized_logits),
-                        "attention_output_error": _monotonic_envelope(quantized_outputs),
+                        "logit_error": quantized_logits,
+                        "attention_output_error": quantized_outputs,
                     },
                 }
             )
