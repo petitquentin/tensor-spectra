@@ -24,11 +24,20 @@ OUTPUT_DIR="${OUTPUT_DIR:-runs}"
 FIGURE_DIR="${FIGURE_DIR:-figures/qwen25-3b-instruct-max-analysis}"
 
 export UV_CACHE_DIR="${UV_CACHE_DIR:-/tmp/uv-cache}"
+export PYTORCH_ENABLE_MPS_FALLBACK="${PYTORCH_ENABLE_MPS_FALLBACK:-1}"
 
 SEQUENCE_LENGTHS="${SEQUENCE_LENGTHS:-32,64,128,256}"
 N_SAMPLES="${N_SAMPLES:-1}"
-DEVICE_MAP="${DEVICE_MAP:-auto}"
-DTYPE="${DTYPE:-bfloat16}"
+if [[ -z "${DEVICE_MAP:-}" ]]; then
+  DEVICE_MAP="$(uv run python -c 'import torch; print("mps" if torch.backends.mps.is_available() else "cuda" if torch.cuda.is_available() else "cpu")')"
+fi
+if [[ -z "${DTYPE:-}" ]]; then
+  if [[ "$DEVICE_MAP" == "cpu" ]]; then
+    DTYPE="float32"
+  else
+    DTYPE="float16"
+  fi
+fi
 ATTN_IMPLEMENTATION="${ATTN_IMPLEMENTATION:-sdpa}"
 
 TARGETS="${TARGETS:-kv_cache.K,kv_cache.V,queries.Q,hidden_states,mlp_activations,attention_probs,weights.q_proj,weights.k_proj,weights.v_proj,weights.o_proj,weights.up_proj,weights.gate_proj,weights.down_proj}"

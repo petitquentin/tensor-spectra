@@ -308,7 +308,9 @@ def _invalid_result(shape: tuple[int, int], issue: str) -> dict[str, Any]:
 def _analyze_batch(batch: torch.Tensor, options: SpectralOptions) -> list[dict[str, Any]]:
     """Analyze finite matrices stacked as ``[N, R, C]``."""
     shape = (batch.shape[1], batch.shape[2])
-    svd_input = batch if min(shape) >= _ACCELERATOR_SVD_MIN_DIM else batch.cpu()
+    # Small matrices are faster on CPU; MPS has no SVD kernel (aten::_linalg_svd).
+    on_accelerator = min(shape) >= _ACCELERATOR_SVD_MIN_DIM and batch.device.type != "mps"
+    svd_input = batch if on_accelerator else batch.cpu()
     if options.compute_singular_vectors:
         left, singular_values, right_h = torch.linalg.svd(svd_input, full_matrices=False)
     else:

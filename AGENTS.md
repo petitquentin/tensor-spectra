@@ -21,7 +21,11 @@ uv run python benchmarks/bench_analysis.py --preset tinyllama --stages crosslaye
 TENSOR_SPECTRA_UPDATE_GOLDEN=1 uv run pytest tests/test_golden.py   # only for intended changes
 ```
 
-CI (`.github/workflows/ci.yml`) runs ruff check, ruff format --check, and pytest.
+CI (`.github/workflows/ci.yml`) runs ruff check, ruff format --check, pytest, and a package build.
+
+Branches: work goes to `dev`; never push to `main`. `main` only takes merge-commit pull requests
+from `dev`, and every push to `main` publishes a new version to PyPI (`release.yml`), so a
+`dev` → `main` pull request must bump `project.version` above the latest PyPI release.
 
 ## Layout
 

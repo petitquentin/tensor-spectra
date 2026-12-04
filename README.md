@@ -94,3 +94,14 @@ Numerical regressions are guarded by golden-output tests (`tests/test_golden.py`
 [`benchmarks/bench_analysis.py`](benchmarks/README.md) on synthetic, model-shaped inputs.
 
 Contributor and AI-agent orientation (commands, layout, conventions) is in [AGENTS.md](AGENTS.md).
+
+### Branches and releases
+
+- `dev` is the integration branch: push work and open feature pull requests against `dev`.
+- `main` only receives pull requests from `dev`, merged with a merge commit. Each merge into
+  `main` is a release: the `Release` workflow runs the CI, publishes the package to PyPI, then
+  tags `vX.Y.Z` and creates the GitHub release.
+- Before opening the `dev` → `main` pull request, bump `project.version` in `pyproject.toml`
+  above the latest version on PyPI. The `Release gate` checks reject pull requests into `main`
+  that do not come from `dev` or that reuse a published version; branch rules on `main` require
+  these checks and the CI to pass.
