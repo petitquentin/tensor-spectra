@@ -16,7 +16,7 @@ CENTERED_CACHE_MAX_BYTES = 64 * 2**20
 def _as_matrix(value: torch.Tensor) -> torch.Tensor:
     if not isinstance(value, torch.Tensor) or value.ndim != 2 or min(value.shape) <= 0:
         raise CrossLayerError("cross-layer inputs must be non-empty matrices")
-    return value.detach().to(dtype=torch.float64, device="cpu")
+    return value.detach().to(device="cpu").to(dtype=torch.float64)
 
 
 class MatrixFeatures:

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import math
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from tensor_spectra.approx import (
 )
 from tensor_spectra.config import load_config
 from tensor_spectra.extraction import MatrixRecord, TargetBundle
+from tensor_spectra.testing import synthetic_bundles
 
 CONFIG_PATH = Path(__file__).parent / "configs" / "tiny.yaml"
 
@@ -199,3 +201,36 @@ def test_multi_width_quantization_equals_single_width(granularity, scheme, clip_
         single = quantize_dequantize(matrix, width, **options)
         assert torch.equal(quantized.value, single.value)
         assert quantized.scale_count == single.scale_count
+
+
+@pytest.mark.skipif(not torch.backends.mps.is_available(), reason="needs an Apple MPS device")
+def test_full_analysis_runs_on_mps_captures() -> None:
+    # MPS has no float64: every float64 analysis path must move to the CPU first.
+    config = load_config(CONFIG_PATH)
+    targets = ("queries.Q", "kv_cache.K", "kv_cache.V")
+    config.targets.selected = list(targets)
+    config.approximation.attention_aware.enabled = True
+    config.approximation.low_rank.whiten = True
+    on_cpu = synthetic_bundles("golden", targets=targets, seed=config.seed)
+    on_mps = {
+        name: dataclasses.replace(
+            bundle,
+            records=[
+                dataclasses.replace(record, matrix=record.matrix.to("mps"))
+                for record in bundle.records
+            ],
+        )
+        for name, bundle in on_cpu.items()
+    }
+    reference = run(on_cpu, config)["targets"]["kv_cache.V"]["approximation"]
+    result = run(on_mps, config)["targets"]["kv_cache.V"]["approximation"]
+    for section in ("low_rank", "quantization"):
+        assert result[section]["frobenius_error"] == pytest.approx(
+            reference[section]["frobenius_error"], abs=1e-6
+        )
+    assert result["attention_aware"]["low_rank"]["attention_output_error"] == pytest.approx(
+        reference["attention_aware"]["low_rank"]["attention_output_error"], abs=1e-6
+    )
+    assert result["low_rank"]["whitening"]["frobenius_error"] == pytest.approx(
+        reference["low_rank"]["whitening"]["frobenius_error"], abs=1e-6
+    )

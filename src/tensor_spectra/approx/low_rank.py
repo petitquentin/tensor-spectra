@@ -18,7 +18,7 @@ def _matrix(value: torch.Tensor) -> torch.Tensor:
         raise ApproximationError("approximation input must be a non-empty matrix")
     if not bool(torch.isfinite(value).all()):
         raise ApproximationError("approximation input must contain only finite values")
-    return value.detach().to(dtype=torch.float64, device="cpu")
+    return value.detach().to(device="cpu").to(dtype=torch.float64)
 
 
 def resolve_ranks(ranks: Sequence[int | float], matrix_shape: tuple[int, int]) -> list[int]:
