@@ -1,0 +1,89 @@
+# Figures and interactive explorer
+
+Both read saved result files only (no model). Panel-by-panel interpretation is in [figures-and-analysis.md](figures-and-analysis.md).
+
+## Static figures
+
+`python -m tensor_spectra figures` renders schema-valid result files without loading models. The catalogue is designed around
+scientific comparisons rather than individual matrix traces:
+
+For generation commands, panel-by-panel definitions, interpretation guidance, and caveats, see
+[`docs/figures-and-analysis.md`](figures-and-analysis.md).
+
+- normalized spectral envelopes for early/middle/late depth, with 10–90% bands and fitted-decay
+  annotations;
+- normalized effective/energy rank, stable rank, and condition-number profiles over depth and
+  sequence length, including head/sample dispersion;
+- condition-specific layer-by-unit maps for rank, conditioning, and decay diagnostics;
+- row/column norm tails and outlier-channel fractions;
+- CKA, principal-angle, and spectral-divergence matrices with adjacent-layer curves, a dendrogram,
+  and depth-cluster labels;
+- reconstruction, quantization, memory-Pareto, and attention-aware functional-error panels;
+- one cross-target `target_comparison` figure for Q/K/V rank scaling and cluster agreement.
+
+Plots that require a single matrix population select the longest requested model/length condition
+and state it in the title; they never silently pool different sequence lengths. Use
+`--sequence-lengths` or `figures.filters.sequence_lengths` to choose another condition.
+
+```bash
+uv run python -m tensor_spectra figures \
+  --input runs/experiment/result.json \
+  --format png \
+  --out figures
+```
+
+Inputs may be individual JSON files or directories. Figures can be narrowed by catalogue entry and
+by target, model, sequence length, layer, or unit:
+
+```bash
+uv run python -m tensor_spectra figures \
+  --input runs/ \
+  --format pgf \
+  --out paper/figures \
+  --only inter_layer,approximation,target_comparison \
+  --targets queries.Q,kv_cache.K,kv_cache.V \
+  --sequence-lengths 4096 16384
+```
+
+To plot the largest and smallest singular values against Layer ID, as in
+[`image.png`](image.png), run:
+
+```bash
+uv run python -m tensor_spectra figures \
+  --input runs/experiment/result.json \
+  --out figures/per-layer-svd \
+  --only singular_values_depth,singular_value_ratio_depth
+```
+
+This writes endpoint and largest-to-smallest ratio plots per target, model, and
+sequence length, with median curves
+and individual unit/sample points. It requires saved spectra (`spectra` or `full`
+verbosity). Full spectra supply the true minimum, including zeros; truncated
+top-k spectra supply only the largest value. See the
+[figure guide](figures-and-analysis.md) for details.
+
+PNG output uses the headless Agg backend with fixed metadata and styling. PGF output is deterministic
+and TeX-engine-independent, containing an inputable `pgfpicture`. Missing spectra or sidecars emit a
+warning and skip only the affected figure; summary and aggregate figures continue rendering.
+
+## Interactive web explorer
+
+`python -m tensor_spectra explore` starts a local Plotly Dash explorer backed by the same pure selectors as the static
+figures. Launch it with an optional initial result:
+
+```bash
+uv run python -m tensor_spectra explore \
+  --input runs/experiment/result.json \
+  --port 8050
+```
+
+Open `http://127.0.0.1:8050` in a browser. A result can also be loaded later through the path field
+or upload control. Loading by path allows the server to resolve adjacent NPZ sidecars; uploaded
+summary-only JSON remains fully usable for aggregate views.
+
+The explorer offers reactive target, view, metric, sequence-length, layer, unit, and visible-series
+controls. It covers spectra, depth/length rank plots, heatmaps, norms, inter-layer structure, and
+approximation curves. The current plot can be exported as PNG or SVG. Result and view state stay in
+memory and do not depend on browser storage.
+
+Use `--host 0.0.0.0` only when intentionally exposing the explorer beyond the local machine.

@@ -9,8 +9,8 @@ from typing import Any
 import numpy as np
 import torch
 
-from tensor_spectra.approx.low_rank import resolve_ranks, truncated_svd
-from tensor_spectra.approx.quant import quantize_dequantize
+from tensor_spectra.approx.low_rank import _matrix, reconstruct, resolve_ranks, svd64
+from tensor_spectra.approx.quant import _quantize_dequantize_many
 from tensor_spectra.config import TensorSpectraConfig
 from tensor_spectra.extraction import MatrixRecord, TargetBundle
 
@@ -37,14 +37,6 @@ def causal_attention(
     return logits, probabilities @ v
 
 
-def _relative_error(reference: torch.Tensor, approximation: torch.Tensor) -> float:
-    difference = torch.linalg.matrix_norm(reference - approximation)
-    denominator = torch.linalg.matrix_norm(reference)
-    if denominator == 0:
-        return 0.0 if difference == 0 else math.inf
-    return float((difference / denominator).item())
-
-
 def _by_layer(bundle: TargetBundle) -> dict[int, list[MatrixRecord]]:
     grouped: dict[int, list[MatrixRecord]] = defaultdict(list)
     for record in bundle.records:
@@ -65,10 +57,129 @@ def _kv_record(records: list[MatrixRecord], query_index: int, query_count: int) 
     return records[query_index // (query_count // len(records))]
 
 
-def _reconstruct(matrix: torch.Tensor, rank: int) -> torch.Tensor:
-    if rank >= min(matrix.shape):
-        return matrix.detach().to(dtype=torch.float64, device="cpu")
-    return truncated_svd(matrix, rank)
+def _low_rank_versions(matrix: torch.Tensor, ranks: list[int]) -> list[torch.Tensor]:
+    """Rank-k reconstructions for every requested rank from a single SVD."""
+    exact = matrix.detach().to(dtype=torch.float64, device="cpu")
+    if all(rank >= min(matrix.shape) for rank in ranks):
+        return [exact for _ in ranks]
+    decomposition = svd64(matrix)
+    return [
+        exact if rank >= min(matrix.shape) else reconstruct(decomposition, rank) for rank in ranks
+    ]
+
+
+def _quantized_versions(
+    matrix: torch.Tensor, bits: list[int], config: TensorSpectraConfig
+) -> list[torch.Tensor]:
+    quantization = config.approximation.quantization
+    return [
+        quantized.value
+        for quantized in _quantize_dequantize_many(
+            _matrix(matrix),
+            bits,
+            scheme=quantization.scheme,
+            granularity=quantization.granularity,
+            group_size=quantization.group_size,
+            clip_percentile=quantization.clip_percentile,
+        )
+    ]
+
+
+# Upper bound on the float64 [n, T, T] logits tensor materialized per batch of approximations.
+_ATTENTION_BATCH_BYTES = 512 * 2**20
+
+
+def _gram(matrix: torch.Tensor) -> torch.Tensor:
+    return matrix.transpose(0, 1) @ matrix
+
+
+def _logit_errors(
+    query_gram: torch.Tensor,
+    key_gram: torch.Tensor,
+    delta_grams: list[torch.Tensor],
+) -> list[float]:
+    """Relative Frobenius errors of Q K^T under each key approximation.
+
+    Uses the exact identity ||Q A^T||_F^2 = <Q^T Q, A^T A>_F, so the [T, T] logits are
+    never formed: cost is O(d^2) per approximation instead of O(T^2 d).
+    """
+    denominator = float((query_gram * key_gram).sum().clamp_min(0).sqrt().item())
+    errors: list[float] = []
+    for delta_gram in delta_grams:
+        numerator = float((query_gram * delta_gram).sum().clamp_min(0).sqrt().item())
+        if denominator == 0:
+            errors.append(0.0 if numerator == 0 else math.inf)
+        else:
+            errors.append(numerator / denominator)
+    return errors
+
+
+def _causal_outputs(
+    queries: torch.Tensor,
+    keys: torch.Tensor,
+    values: torch.Tensor,
+    mask: torch.Tensor,
+) -> torch.Tensor:
+    """Causal attention outputs for a batch ``[n, T, d]`` of keys/values (float64)."""
+    logits = queries @ keys.transpose(-1, -2) / math.sqrt(queries.shape[-1])
+    probabilities = torch.softmax(logits.masked_fill(mask, -torch.inf), dim=-1)
+    return probabilities @ values
+
+
+def _output_errors(
+    queries: torch.Tensor,
+    baseline_output: torch.Tensor,
+    approximated_keys: torch.Tensor,
+    approximated_values: torch.Tensor,
+    mask: torch.Tensor,
+) -> list[float | None]:
+    """Relative attention-output errors for stacked ``[n, T, d]`` approximations.
+
+    Approximations are processed in batches bounded by ``_ATTENTION_BATCH_BYTES``.
+    """
+    tokens = queries.shape[0]
+    chunk = max(1, _ATTENTION_BATCH_BYTES // max(tokens * tokens * 8, 1))
+    denominator = torch.linalg.matrix_norm(baseline_output)
+    errors: list[float | None] = []
+    for start in range(0, len(approximated_keys), chunk):
+        outputs = _causal_outputs(
+            queries,
+            approximated_keys[start : start + chunk],
+            approximated_values[start : start + chunk],
+            mask,
+        )
+        differences = torch.linalg.matrix_norm(outputs - baseline_output).cpu()
+        for difference in differences:
+            if denominator == 0:
+                errors.append(0.0 if difference == 0 else math.inf)
+            else:
+                errors.append(float(difference / denominator.item()))
+    return errors
+
+
+def _attention_output_errors(
+    query: torch.Tensor,
+    key: dict[str, Any],
+    value: dict[str, Any],
+    device: torch.device,
+    masks: dict[tuple[int, str], torch.Tensor],
+) -> tuple[list[float | None], list[float | None]]:
+    """Low-rank and quantized output errors, on ``device`` with a CPU fallback on OOM."""
+    tokens = query.shape[0]
+    mask_key = (tokens, str(device))
+    if mask_key not in masks:
+        masks[mask_key] = torch.triu(
+            torch.ones(tokens, tokens, dtype=torch.bool, device=device), diagonal=1
+        )
+    mask = masks[mask_key]
+    q = query.to(device)
+    baseline = _causal_outputs(q, key["exact"].to(device), value["exact"].to(device), mask)
+    return (
+        _output_errors(q, baseline, key["low_rank_on"](device), value["low_rank_on"](device), mask),
+        _output_errors(
+            q, baseline, key["quantized_on"](device), value["quantized_on"](device), mask
+        ),
+    )
 
 
 def _monotonic_envelope(values: list[float | None]) -> list[float | None]:
@@ -106,7 +217,39 @@ def analyze_attention_aware(
     ranks = resolve_ranks(config.approximation.low_rank.ranks, (rank_ceiling, rank_ceiling))
     bits = sorted(set(config.approximation.quantization.bits))
     records: list[dict[str, Any]] = []
+    # KV heads are shared by several query heads under GQA: approximate each KV matrix once,
+    # together with the Gram matrices of its approximation errors (for logit errors).
+    approximations: dict[int, dict[str, Any]] = {}
+
+    def approximated(record: MatrixRecord) -> dict[str, Any]:
+        if id(record) not in approximations:
+            exact = record.matrix.detach().to(dtype=torch.float64, device="cpu")
+            low_rank = _low_rank_versions(record.matrix, ranks)
+            quantized = _quantized_versions(record.matrix, bits, config)
+            stacks: dict[tuple[str, str], torch.Tensor] = {}
+
+            def on_device(name: str, items: list[torch.Tensor]) -> Any:
+                def get(device: torch.device) -> torch.Tensor:
+                    key = (name, str(device))
+                    if key not in stacks:
+                        stacks[key] = torch.stack(items).to(device)
+                    return stacks[key]
+
+                return get
+
+            approximations[id(record)] = {
+                "exact": exact,
+                "gram": _gram(exact),
+                "low_rank_on": on_device("low_rank", low_rank),
+                "quantized_on": on_device("quantized", quantized),
+                "low_rank_delta_grams": [_gram(exact - item) for item in low_rank],
+                "quantized_delta_grams": [_gram(exact - item) for item in quantized],
+            }
+        return approximations[id(record)]
+
+    masks: dict[tuple[int, str], torch.Tensor] = {}
     for layer in sorted(queries):
+        approximations.clear()
         query_records = queries[layer]
         for query_index, query_record in enumerate(query_records):
             key_record = _kv_record(keys[layer], query_index, len(query_records))
@@ -115,54 +258,29 @@ def analyze_attention_aware(
                 if values is not None
                 else None
             )
-            q = query_record.matrix
-            k = key_record.matrix
-            v = value_record.matrix if value_record is not None else None
-            baseline_logits = q.double() @ k.double().T / math.sqrt(q.shape[1])
-            baseline_output = causal_attention(q, k, v)[1] if v is not None else None
-            low_rank_logits: list[float] = []
-            low_rank_outputs: list[float | None] = []
-            for rank in ranks:
-                approximated_key = _reconstruct(k, rank)
-                approximated_value = _reconstruct(v, rank) if v is not None else None
-                logits = q.double() @ approximated_key.T / math.sqrt(q.shape[1])
-                low_rank_logits.append(_relative_error(baseline_logits, logits))
-                if v is not None and approximated_value is not None and baseline_output is not None:
-                    output = causal_attention(q, approximated_key, approximated_value)[1]
-                    low_rank_outputs.append(_relative_error(baseline_output, output))
-                else:
-                    low_rank_outputs.append(None)
-            quantized_logits: list[float] = []
-            quantized_outputs: list[float | None] = []
-            quantization = config.approximation.quantization
-            for width in bits:
-                approximated_key = quantize_dequantize(
-                    k,
-                    width,
-                    scheme=quantization.scheme,
-                    granularity=quantization.granularity,
-                    group_size=quantization.group_size,
-                    clip_percentile=quantization.clip_percentile,
-                ).value
-                approximated_value = (
-                    quantize_dequantize(
-                        v,
-                        width,
-                        scheme=quantization.scheme,
-                        granularity=quantization.granularity,
-                        group_size=quantization.group_size,
-                        clip_percentile=quantization.clip_percentile,
-                    ).value
-                    if v is not None
-                    else None
-                )
-                logits = q.double() @ approximated_key.T / math.sqrt(q.shape[1])
-                quantized_logits.append(_relative_error(baseline_logits, logits))
-                if v is not None and approximated_value is not None and baseline_output is not None:
-                    output = causal_attention(q, approximated_key, approximated_value)[1]
-                    quantized_outputs.append(_relative_error(baseline_output, output))
-                else:
-                    quantized_outputs.append(None)
+            # Approximations and causal attention are evaluated in float64 on the CPU;
+            # keep every operand there even when capture ran on an accelerator.
+            q = query_record.matrix.detach().to(dtype=torch.float64, device="cpu")
+            key = approximated(key_record)
+            query_gram = _gram(q)
+            low_rank_logits = _logit_errors(query_gram, key["gram"], key["low_rank_delta_grams"])
+            quantized_logits = _logit_errors(query_gram, key["gram"], key["quantized_delta_grams"])
+            if value_record is not None:
+                value = approximated(value_record)
+                # Softmax over [T, T] dominates; run it where the capture lives (GPU when
+                # available, still float64) and fall back to the CPU if memory is short.
+                device = query_record.matrix.device
+                try:
+                    low_rank_outputs, quantized_outputs = _attention_output_errors(
+                        q, key, value, device, masks
+                    )
+                except torch.OutOfMemoryError:
+                    low_rank_outputs, quantized_outputs = _attention_output_errors(
+                        q, key, value, torch.device("cpu"), masks
+                    )
+            else:
+                low_rank_outputs = [None] * len(ranks)
+                quantized_outputs = [None] * len(bits)
             records.append(
                 {
                     "layer": layer,

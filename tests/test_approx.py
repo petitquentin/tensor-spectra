@@ -165,3 +165,25 @@ def test_approximation_orchestration_is_target_agnostic_and_gated() -> None:
     config.approximation.enabled = False
     disabled = run([bundle], config)["targets"]["weights.q_proj"]["approximation"]
     assert disabled["enabled"] is False
+
+
+@pytest.mark.parametrize("granularity", ["per_tensor", "per_row", "per_col", "per_group"])
+@pytest.mark.parametrize("scheme", ["affine", "symmetric"])
+@pytest.mark.parametrize("clip_percentile", [None, 99.0])
+def test_multi_width_quantization_equals_single_width(granularity, scheme, clip_percentile):
+    from tensor_spectra.approx.low_rank import _matrix
+    from tensor_spectra.approx.quant import _quantize_dequantize_many, quantize_dequantize
+
+    matrix = torch.randn(13, 7, generator=torch.Generator().manual_seed(1))
+    options = {
+        "scheme": scheme,
+        "granularity": granularity,
+        "group_size": 5,
+        "clip_percentile": clip_percentile,
+    }
+    widths = [2, 3, 4, 8, 32]
+    many = _quantize_dequantize_many(_matrix(matrix), widths, **options)
+    for width, quantized in zip(widths, many, strict=True):
+        single = quantize_dequantize(matrix, width, **options)
+        assert torch.equal(quantized.value, single.value)
+        assert quantized.scale_count == single.scale_count

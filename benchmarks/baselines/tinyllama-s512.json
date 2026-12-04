@@ -1,0 +1,54 @@
+{
+  "preset": "tinyllama",
+  "shape": {
+    "n_layers": 22,
+    "n_q_heads": 32,
+    "n_kv_heads": 4,
+    "d_head": 64,
+    "hidden_size": 2048,
+    "seq_len": 512,
+    "layer_blocks": 3
+  },
+  "targets": [
+    "kv_cache.K",
+    "kv_cache.V",
+    "queries.Q"
+  ],
+  "overrides": [],
+  "matrix_count": 880,
+  "repeat": 1,
+  "environment": {
+    "python": "3.13.9",
+    "torch": "2.12.1+cu130",
+    "torch_threads": 24,
+    "cpu_count": 32,
+    "platform": "Linux-6.8.0-149-generic-x86_64-with-glibc2.35",
+    "cuda_available": false
+  },
+  "stages": {
+    "spectral": {
+      "median_s": 0.9907707019010559,
+      "runs_s": [
+        0.9907707019010559
+      ]
+    },
+    "crosslayer": {
+      "median_s": 83.18990627594758,
+      "runs_s": [
+        83.18990627594758
+      ]
+    },
+    "approximation": {
+      "median_s": 35.380540785961784,
+      "runs_s": [
+        35.380540785961784
+      ]
+    },
+    "functional": {
+      "median_s": 30.931545719970018,
+      "runs_s": [
+        30.931545719970018
+      ]
+    }
+  }
+}

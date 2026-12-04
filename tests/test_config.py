@@ -1,4 +1,6 @@
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 import yaml
@@ -6,6 +8,13 @@ import yaml
 from tensor_spectra.config import ConfigError, config_hash, dump_config, load_config
 
 CONFIG_PATH = Path(__file__).parent / "configs" / "tiny.yaml"
+
+
+@pytest.fixture(autouse=True)
+def hub_info(monkeypatch) -> Mock:
+    info = Mock(side_effect=AssertionError("unexpected Hub lookup"))
+    monkeypatch.setattr("tensor_spectra.config.io.HfApi.model_info", info)
+    return info
 
 
 def _config_with_change(tmp_path: Path, dotted_path: str, value: object) -> Path:
@@ -49,7 +58,8 @@ def test_equals_style_override_is_supported() -> None:
     ("dotted_path", "value", "expected_message"),
     [
         ("model.dtype", "float7", "model.dtype"),
-        ("model.revision", "main", "model.revision"),
+        ("model.revision", "", "model.revision"),
+        ("model.revision", 123, "model.revision"),
         ("data.n_samples", -1, "data.n_samples"),
         ("data.sequence_lengths", [], "data.sequence_lengths"),
         ("targets.selected", ["not_a_target"], "targets.selected"),
@@ -98,3 +108,112 @@ def test_attention_aware_requires_queries() -> None:
 def test_malformed_override_is_rejected(overrides: list[str]) -> None:
     with pytest.raises(ConfigError):
         load_config(CONFIG_PATH, overrides)
+
+
+@pytest.mark.parametrize("revision", [None, "main", "release-v1"])
+def test_symbolic_or_null_yaml_revision_is_pinned(tmp_path, hub_info, revision) -> None:
+    hub_info.side_effect = None
+    hub_info.return_value = SimpleNamespace(sha="b" * 40)
+    path = _config_with_change(tmp_path, "model.revision", revision)
+
+    config = load_config(path)
+
+    assert config.model.revision == "b" * 40
+    hub_info.assert_called_once_with(config.model.hf_id, revision=revision or "main")
+
+
+def test_missing_yaml_revision_is_pinned_before_dumping_and_hashing(tmp_path, hub_info) -> None:
+    data = yaml.safe_load(CONFIG_PATH.read_text(encoding="utf-8"))
+    del data["model"]["revision"]
+    path = tmp_path / "latest.yaml"
+    path.write_text(yaml.safe_dump(data), encoding="utf-8")
+    hub_info.side_effect = None
+    hub_info.return_value = SimpleNamespace(sha="b" * 40)
+
+    config = load_config(path)
+    resolved_path = tmp_path / "resolved.yaml"
+    dump_config(config, resolved_path)
+    reloaded = load_config(resolved_path)
+
+    assert reloaded.model.revision == "b" * 40
+    assert config_hash(config) == config_hash(reloaded)
+    hub_info.assert_called_once_with(config.model.hf_id, revision="main")
+
+
+@pytest.mark.parametrize(
+    "model_id", ["other/model", "hf-internal-testing/tiny-random-LlamaForCausalLM"]
+)
+def test_explicit_model_selection_discards_yaml_revision(hub_info, model_id) -> None:
+    hub_info.side_effect = None
+    hub_info.return_value = SimpleNamespace(sha="c" * 40)
+
+    config = load_config(CONFIG_PATH, model_id=model_id)
+
+    assert config.model.hf_id == model_id
+    assert config.model.revision == "c" * 40
+    assert config.model.dtype == "float32"
+    hub_info.assert_called_once_with(model_id, revision="main")
+
+
+@pytest.mark.parametrize("with_revision", [False, True])
+def test_dotted_model_selection_uses_new_models_revision(hub_info, with_revision) -> None:
+    hub_info.side_effect = None
+    hub_info.return_value = SimpleNamespace(sha="d" * 40)
+    overrides = ["--model.hf_id=other/model"]
+    if with_revision:
+        overrides.extend(["--model.revision", "release-v1"])
+
+    config = load_config(CONFIG_PATH, overrides)
+
+    assert config.model.hf_id == "other/model"
+    assert config.model.revision == "d" * 40
+    hub_info.assert_called_once_with(
+        "other/model", revision="release-v1" if with_revision else "main"
+    )
+
+
+def test_model_only_uses_defaults_and_pinned_sha_needs_no_hub(hub_info) -> None:
+    config = load_config(model_id="other/model", revision="b" * 40)
+
+    assert config.model.hf_id == "other/model"
+    assert config.model.revision == "b" * 40
+    assert config.targets.selected == ["kv_cache.K", "kv_cache.V"]
+    assert config.data.sequence_lengths == [1024]
+    hub_info.assert_not_called()
+
+
+def test_pinned_revision_override_preserves_yaml_model(hub_info) -> None:
+    config = load_config(CONFIG_PATH, revision="b" * 40)
+
+    assert config.model.hf_id == "hf-internal-testing/tiny-random-LlamaForCausalLM"
+    assert config.model.revision == "b" * 40
+    hub_info.assert_not_called()
+
+
+def test_explicit_model_selection_honors_dotted_revision(hub_info) -> None:
+    config = load_config(CONFIG_PATH, ["--model.revision", "b" * 40], model_id="other/model")
+
+    assert config.model.hf_id == "other/model"
+    assert config.model.revision == "b" * 40
+    hub_info.assert_not_called()
+
+
+def test_resolution_failure_explains_model_revision_and_offline_alternative(hub_info) -> None:
+    hub_info.side_effect = RuntimeError("Hub is unavailable")
+
+    with pytest.raises(ConfigError) as error:
+        load_config(model_id="other/model")
+
+    assert "other/model" in str(error.value)
+    assert "main" in str(error.value)
+    assert "Hub is unavailable" in str(error.value)
+    assert "40-character commit SHA" in str(error.value)
+
+
+@pytest.mark.parametrize("sha", [None, "not-a-commit"])
+def test_invalid_resolved_commit_is_rejected(hub_info, sha) -> None:
+    hub_info.side_effect = None
+    hub_info.return_value = SimpleNamespace(sha=sha)
+
+    with pytest.raises(ConfigError, match="did not return a valid commit SHA"):
+        load_config(model_id="other/model")

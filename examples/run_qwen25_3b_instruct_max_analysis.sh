@@ -26,7 +26,7 @@ FIGURE_DIR="${FIGURE_DIR:-figures/qwen25-3b-instruct-max-analysis}"
 export UV_CACHE_DIR="${UV_CACHE_DIR:-/tmp/uv-cache}"
 export PYTORCH_ENABLE_MPS_FALLBACK="${PYTORCH_ENABLE_MPS_FALLBACK:-1}"
 
-SEQUENCE_LENGTHS="${SEQUENCE_LENGTHS:-32,64}"
+SEQUENCE_LENGTHS="${SEQUENCE_LENGTHS:-32,64,128,256}"
 N_SAMPLES="${N_SAMPLES:-1}"
 if [[ -z "${DEVICE_MAP:-}" ]]; then
   DEVICE_MAP="$(uv run python -c 'import torch; print("mps" if torch.backends.mps.is_available() else "cuda" if torch.cuda.is_available() else "cpu")')"
@@ -41,7 +41,7 @@ fi
 ATTN_IMPLEMENTATION="${ATTN_IMPLEMENTATION:-sdpa}"
 
 TARGETS="${TARGETS:-kv_cache.K,kv_cache.V,queries.Q,hidden_states,mlp_activations,attention_probs,weights.q_proj,weights.k_proj,weights.v_proj,weights.o_proj,weights.up_proj,weights.gate_proj,weights.down_proj}"
-FIGURES="${FIGURES:-spectra,rank_depth,rank_length,heatmap,norms,inter_layer,approximation}"
+FIGURES="${FIGURES:-spectra,singular_values_depth,singular_value_ratio_depth,rank_depth,rank_length,heatmap,norms,inter_layer,approximation,target_comparison}"
 GRANULARITY="${GRANULARITY:-per_unit}"
 OUTPUT_VERBOSITY="${OUTPUT_VERBOSITY:-full}"
 TOP_K_VECTORS="${TOP_K_VECTORS:-32}"
@@ -103,6 +103,14 @@ fi
 
 if [[ "${NO_FIGURES:-0}" == "1" ]]; then
   cmd+=(--no-figures)
+fi
+
+if [[ "${AGGREGATE_EXISTING:-1}" == "1" ]]; then
+  cmd+=(--aggregate-existing)
+fi
+
+if [[ "${FLAT_OUTPUT:-0}" == "1" ]]; then
+  cmd+=(--flat-output)
 fi
 
 "${cmd[@]}"

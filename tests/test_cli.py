@@ -1,13 +1,17 @@
 from __future__ import annotations
 
+import json
 from types import SimpleNamespace
+from unittest.mock import Mock
 
+import pytest
 import torch
 
 from tensor_spectra.cli import runner
-from tensor_spectra.config import load_config
+from tensor_spectra.config import TensorSpectraConfig, config_hash, load_config
 from tensor_spectra.data import BenchmarkSample
 from tensor_spectra.logging import read, validate_document
+from tensor_spectra.pipeline import run as pipeline_run
 
 CONFIG_PATH = "tests/configs/tiny.yaml"
 
@@ -71,7 +75,7 @@ def test_end_to_end_reproducibility_override_and_skip_existing(tmp_path, monkeyp
 
     config = load_config(CONFIG_PATH, false_a)
     monkeypatch.setattr(
-        runner,
+        pipeline_run,
         "load_model_and_tokenizer",
         lambda _config: (_ for _ in ()).throw(AssertionError("model must not load")),
     )
@@ -93,7 +97,7 @@ def test_malformed_sample_is_recorded_and_run_continues(tmp_path, monkeypatch) -
         metadata={"kind": "valid"},
     )
     malformed = SimpleNamespace(input_ids="not-a-tensor")
-    monkeypatch.setattr(runner, "load_benchmark_samples", lambda *_args: [malformed, valid])
+    monkeypatch.setattr(pipeline_run, "load_benchmark_samples", lambda *_args: [malformed, valid])
 
     outcome = runner.run_pipeline(config)
     document = read(outcome.output_path)
@@ -114,9 +118,9 @@ def test_dry_run_reports_grid_and_does_not_load_data_or_analyze(monkeypatch) -> 
     def forbidden(*_args, **_kwargs):
         raise AssertionError("dry-run must not load samples, extract tensors, or analyze")
 
-    monkeypatch.setattr(runner, "load_benchmark_samples", forbidden)
-    monkeypatch.setattr(runner, "capture_targets", forbidden)
-    monkeypatch.setattr(runner, "analyze_targets", forbidden)
+    monkeypatch.setattr(pipeline_run, "load_benchmark_samples", forbidden)
+    monkeypatch.setattr(pipeline_run, "capture_targets", forbidden)
+    monkeypatch.setattr(pipeline_run, "analyze_target", forbidden)
 
     plan = runner.dry_run_plan(config)
 
@@ -135,3 +139,112 @@ def test_dry_run_reports_grid_and_does_not_load_data_or_analyze(monkeypatch) -> 
         for length in config.data.sequence_lengths
         for sample in range(config.data.n_samples)
     }
+
+
+@pytest.mark.parametrize("model_option", ["--model", "--model.hf_id"])
+@pytest.mark.parametrize("with_config", [False, True])
+@pytest.mark.parametrize(
+    "revision_args",
+    [[], ["--revision", "b" * 40], ["--model.revision=" + "b" * 40], ["--revision=release"]],
+)
+def test_cli_selects_model_and_revision(
+    monkeypatch, model_option, with_config, revision_args
+) -> None:
+    hub_info = Mock(return_value=SimpleNamespace(sha="b" * 40))
+    monkeypatch.setattr("tensor_spectra.config.io.HfApi.model_info", hub_info)
+    run = Mock()
+    monkeypatch.setattr(runner, "run_pipeline", run)
+    config_args = ["--config", CONFIG_PATH] if with_config else []
+
+    assert (
+        runner.main(
+            [
+                "run",
+                *config_args,
+                f"{model_option}=other/model",
+                *revision_args,
+                "--model.dtype",
+                "float32",
+                "--data.sequence_lengths",
+                "[8]",
+            ]
+        )
+        == 0
+    )
+
+    config = run.call_args.args[0]
+    assert config.model.hf_id == "other/model"
+    assert config.model.revision == "b" * 40
+    assert config.model.dtype == "float32"
+    assert config.data.sequence_lengths == [8]
+    if not revision_args:
+        hub_info.assert_called_once_with("other/model", revision="main")
+    elif revision_args == ["--revision=release"]:
+        hub_info.assert_called_once_with("other/model", revision="release")
+    else:
+        hub_info.assert_not_called()
+
+
+def test_model_only_run_records_resolved_revision_and_hash(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    pinned = load_config(CONFIG_PATH).model
+    hub_info = Mock(return_value=SimpleNamespace(sha=pinned.revision))
+    monkeypatch.setattr("tensor_spectra.config.io.HfApi.model_info", hub_info)
+
+    assert (
+        runner.main(
+            [
+                "run",
+                "--model",
+                pinned.hf_id,
+                "--model.dtype=float32",
+                "--model.device_map=cpu",
+                *_base_overrides(str(tmp_path), "model-only"),
+            ]
+        )
+        == 0
+    )
+
+    document = read(tmp_path / "model-only" / "result.json")
+    validate_document(document)
+    resolved = TensorSpectraConfig.model_validate(document["run"]["config"])
+    assert resolved.model.revision == pinned.revision
+    assert document["run"]["model_metadata"]["revision"] == pinned.revision
+    assert document["run"]["config_hash"] == config_hash(resolved)
+    assert len(document["samples"]) == 1
+    hub_info.assert_called_once_with(pinned.hf_id, revision="main")
+
+
+def test_model_only_dry_run_reports_resolved_revision(monkeypatch, capsys) -> None:
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    pinned = load_config(CONFIG_PATH).model
+    monkeypatch.setattr(
+        "tensor_spectra.config.io.HfApi.model_info",
+        Mock(return_value=SimpleNamespace(sha=pinned.revision)),
+    )
+
+    assert runner.main(["run", "--model", pinned.hf_id, "--model.dtype=float32", "--dry-run"]) == 0
+
+    plan = json.loads(capsys.readouterr().out)
+    assert plan["model"]["revision"] == pinned.revision
+    assert plan["all_targets_supported"] is True
+
+
+def test_run_requires_model_or_config(capsys) -> None:
+    with pytest.raises(SystemExit) as error:
+        runner.main(["run"])
+
+    assert error.value.code == 2
+    assert "run requires --model HF_ID or --config PATH" in capsys.readouterr().err
+
+
+def test_run_help_explains_model_revision_and_overrides(capsys) -> None:
+    with pytest.raises(SystemExit) as error:
+        runner.main(["run", "--help"])
+
+    assert error.value.code == 0
+    help_text = capsys.readouterr().out
+    assert "--model HF_ID" in help_text
+    assert "--revision REVISION" in help_text
+    assert "latest main" in help_text
+    assert "--dotted.path VALUE" in help_text
