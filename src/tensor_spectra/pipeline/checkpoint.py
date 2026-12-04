@@ -22,7 +22,9 @@ import torch
 from tensor_spectra.config import TensorSpectraConfig, config_hash
 from tensor_spectra.logging import result_path
 
-CHECKPOINT_FORMAT = 1
+# Bump whenever the analysis payload changes meaning, so a resumed run recomputes samples
+# instead of mixing old and new results. 2: whitened low-rank curves moved to a whitening block.
+CHECKPOINT_FORMAT = 2
 
 
 @dataclass(frozen=True, slots=True)

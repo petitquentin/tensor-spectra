@@ -173,9 +173,7 @@ def whitened_low_rank_curve(
     singular values alone. Ranks are resolved against ``matrix``'s own shape.
     """
     value = _matrix(matrix)
-    resolved = resolve_ranks(ranks, tuple(value.shape))
-    _check_norms(error_norms)
-    weight = factor.detach().to(dtype=torch.float64, device="cpu")
+    weight = factor.detach().to(device="cpu").to(dtype=torch.float64)
     if side == "right":
         if weight.shape[0] != value.shape[1]:
             raise ApproximationError("a right weighting factor needs one row per matrix column")
@@ -186,5 +184,22 @@ def whitened_low_rank_curve(
         weighted = weight @ value
     else:
         raise ApproximationError("side must be 'left' or 'right'")
-    singular_values = torch.linalg.svdvals(weighted)[: min(value.shape)]
+    return weighted_low_rank_curve(weighted, tuple(value.shape), ranks, error_norms=error_norms)
+
+
+def weighted_low_rank_curve(
+    weighted: torch.Tensor,
+    matrix_shape: tuple[int, int],
+    ranks: Sequence[int | float],
+    *,
+    error_norms: Sequence[str] = ("frobenius", "spectral"),
+) -> dict[str, Any]:
+    """Whitened curve from an already weighted matrix (``M F`` or ``F M``).
+
+    Ranks are resolved against the original ``matrix_shape``.
+    """
+    resolved = resolve_ranks(ranks, matrix_shape)
+    _check_norms(error_norms)
+    value = weighted.detach().to(device="cpu").to(dtype=torch.float64)
+    singular_values = torch.linalg.svdvals(value)[: min(matrix_shape)]
     return _tail_curves(singular_values, resolved, error_norms)

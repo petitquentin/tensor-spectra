@@ -99,12 +99,19 @@ def test_key_whitening_measures_the_logit_error_of_every_reading_query_head() ->
                     # Weighted by the reading queries: ||Q (K - K_hat)^T|| / ||Q K^T||.
                     stacked = torch.cat([reader.matrix.double() for reader in readers])
                     plain = _relative(stacked @ residual.T, stacked @ matrix.T)
+                    # The optimal K_hat = [K Q^T]_k (Q^T)^+ attains the reported error.
+                    best = truncated_svd(matrix @ stacked.T, rank) @ torch.linalg.pinv(stacked.T)
+                    attained = _relative(stacked @ (matrix - best).T, stacked @ matrix.T)
                 else:
                     # Weighted by their causal attention: ||A (V - V_hat)|| / ||A V||.
                     attention = torch.cat(
                         [causal_probabilities(reader.matrix, key) for reader in readers]
                     )
                     plain = _relative(attention @ residual, attention @ matrix)
+                    # The optimal V_hat = A^+ [A V]_k attains the reported error.
+                    best = torch.linalg.pinv(attention) @ truncated_svd(attention @ matrix, rank)
+                    attained = _relative(attention @ (matrix - best), attention @ matrix)
+                assert whitened == pytest.approx(attained, abs=1e-9)
                 assert whitened <= plain + 1e-10
         sources = {record["low_rank"]["whitening"]["source"] for record in records}
         assert sources == {"queries.Q" if target == "kv_cache.K" else "attention probabilities"}
@@ -207,6 +214,26 @@ def test_weight_whitening_captures_each_projection_input() -> None:
     result = run(bundles, config)["targets"]["weights.o_proj"]["approximation"]["low_rank"]
     assert result["whitening"]["applied"] is True
     assert result["whitening"]["source"] == "o_proj inputs"
+
+
+def test_cache_and_weights_can_be_whitened_in_the_same_capture() -> None:
+    model = _tiny_llama()
+    config = _whitening_config("queries.Q", "kv_cache.K", "kv_cache.V", "weights.v_proj")
+    bundles = capture_targets(model, torch.tensor([[3, 1, 4, 1, 5, 9, 2, 6]]), config)
+    assert bundles["kv_cache.K"].calibration is None
+    calibration = bundles["weights.v_proj"].calibration
+    assert calibration is not None
+    assert all(inputs.device.type == "cpu" for inputs in calibration.values())
+
+    targets = run(bundles, config)["targets"]
+    for target, source in (
+        ("kv_cache.K", "queries.Q"),
+        ("kv_cache.V", "attention probabilities"),
+        ("weights.v_proj", "v_proj inputs"),
+    ):
+        whitening = targets[target]["approximation"]["low_rank"]["whitening"]
+        assert whitening["applied"] is True
+        assert whitening["source"] == source
 
 
 def test_model_only_run_reads_one_sample_to_whiten_weights(tmp_path, monkeypatch) -> None:

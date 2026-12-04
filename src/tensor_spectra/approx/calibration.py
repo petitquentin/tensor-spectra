@@ -35,16 +35,20 @@ _UNSUPPORTED_REASON = "no input-weighted norm is defined for this target"
 
 @dataclass(frozen=True, slots=True)
 class Calibration:
-    """Weighting factor ``F`` of a whitened norm: ``||E F||_F`` (right) or ``||F E||_F`` (left)."""
+    """A record's matrix in its whitened norm: ``M F`` (right side) or ``F M`` (left side).
 
-    factor: torch.Tensor
+    The optimal rank-k error in that norm is the SVD tail of ``weighted``.
+    """
+
+    weighted: torch.Tensor
     side: Side
     source: str
     sample_count: int
 
-    def apply(self, matrix: torch.Tensor) -> torch.Tensor:
-        value = matrix.detach().to(dtype=torch.float64, device="cpu")
-        return value @ self.factor if self.side == "right" else self.factor @ value
+
+def cpu64(value: torch.Tensor) -> torch.Tensor:
+    """Detached float64 CPU copy (move first: MPS has no float64)."""
+    return value.detach().to(device="cpu").to(dtype=torch.float64)
 
 
 def _symmetric_root(gram: torch.Tensor) -> torch.Tensor:
@@ -61,16 +65,20 @@ def weighting_factor(samples: torch.Tensor, side: Side) -> torch.Tensor:
     more samples than dimensions, the symmetric root of the Gram matrix is smaller. Both give
     identical weighted singular values.
     """
-    value = samples.detach().to(dtype=torch.float64, device="cpu")
+    value = cpu64(samples)
     if value.shape[0] > value.shape[1]:
         return _symmetric_root(value.transpose(0, 1) @ value)
     return value.transpose(0, 1) if side == "right" else value
 
 
 def causal_probabilities(queries: torch.Tensor, keys: torch.Tensor) -> torch.Tensor:
-    """Causally masked softmax attention probabilities ``[T, T]`` for one head (float64)."""
-    q = queries.detach().to(dtype=torch.float64, device="cpu")
-    k = keys.detach().to(dtype=torch.float64, device="cpu")
+    """Causally masked softmax attention probabilities ``[T, T]`` for one head (float64).
+
+    Uses the plain causal mask and ``1/sqrt(d_head)`` scaling, like the attention-aware
+    analysis: sliding windows, logit soft-capping, and custom query scaling are not modeled.
+    """
+    q = cpu64(queries)
+    k = cpu64(keys)
     logits = q @ k.transpose(0, 1) / math.sqrt(q.shape[1])
     mask = torch.triu(torch.ones_like(logits, dtype=torch.bool), diagonal=1)
     return torch.softmax(logits.masked_fill(mask, -torch.inf), dim=-1)
@@ -106,6 +114,9 @@ class CalibrationProvider:
         key_bundle = self._bundles.get("kv_cache.K")
         self._queries = _by_layer(query_bundle) if query_bundle is not None else None
         self._keys = _by_layer(key_bundle) if key_bundle is not None else None
+        # Projection inputs are shared by every head of q/k/v (and up/gate): build each Gram
+        # root once. Keyed by tensor identity; the bundles keep those tensors alive.
+        self._input_roots: dict[int, torch.Tensor] = {}
 
     def unavailable_reason(self, target: str) -> str | None:
         """Why ``target`` cannot be whitened in this sample, or ``None`` when it can."""
@@ -127,10 +138,18 @@ class CalibrationProvider:
         reason = self.unavailable_reason(target)
         if reason is not None:
             raise ValueError(f"{target} cannot be whitened: {reason}")
+        matrix = cpu64(record.matrix)
         if target.startswith("weights."):
             inputs = self._bundles[target].calibration[(record.layer, record.unit)]  # type: ignore[index]
+            if inputs.shape[0] <= inputs.shape[1]:
+                weighted = matrix @ cpu64(inputs).transpose(0, 1)  # W X^T: [out, tokens]
+            else:
+                key = id(inputs)
+                if key not in self._input_roots:
+                    self._input_roots[key] = weighting_factor(inputs, "right")
+                weighted = matrix @ self._input_roots[key]
             return Calibration(
-                weighting_factor(inputs, "right"),
+                weighted,
                 "right",
                 f"{target.removeprefix('weights.')} inputs",
                 int(inputs.shape[0]),
@@ -141,22 +160,18 @@ class CalibrationProvider:
         kv_index = 0 if record.unit is None else record.unit
         readers = [queries[index].matrix for index in _readers(len(queries), kv_count, kv_index)]
         if target == "kv_cache.K":
-            samples = torch.cat(readers)
+            samples = torch.cat([cpu64(reader) for reader in readers])
             return Calibration(
-                weighting_factor(samples, "right"), "right", "queries.Q", int(samples.shape[0])
+                matrix @ weighting_factor(samples, "right"),
+                "right",
+                "queries.Q",
+                int(samples.shape[0]),
             )
         assert self._keys is not None
         keys = self._keys[record.layer][kv_index].matrix
-        if len(readers) == 1:
-            probabilities = causal_probabilities(readers[0], keys)
-            return Calibration(probabilities, "left", "attention probabilities", len(probabilities))
-        gram = sum(
-            (
-                probabilities.transpose(0, 1) @ probabilities
-                for probabilities in (causal_probabilities(query, keys) for query in readers)
-            ),
-            start=torch.zeros((keys.shape[0], keys.shape[0]), dtype=torch.float64),
-        )
+        # ||[A_1; ...; A_g] (V - V_hat)||: stack each head's A_h V ([g T, d]) instead of
+        # forming the [T, T] Gram, whose eigendecomposition is O(T^3).
+        weighted = torch.cat([causal_probabilities(query, keys) @ matrix for query in readers])
         return Calibration(
-            _symmetric_root(gram), "left", "attention probabilities", len(readers) * keys.shape[0]
+            weighted, "left", "attention probabilities", len(readers) * keys.shape[0]
         )

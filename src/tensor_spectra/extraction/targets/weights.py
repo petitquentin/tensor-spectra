@@ -73,7 +73,7 @@ class WeightsPlugin(TargetPlugin):
         self, selected_names: tuple[str, ...], config: TensorSpectraConfig
     ) -> tuple[str, ...]:
         whitened = set(config.whitened_targets())
-        return tuple(name for name in selected_names if name in whitened)
+        return tuple(name for name in selected_names if name in whitened and name in self.names)
 
     @contextmanager
     def calibration_context(
@@ -97,7 +97,8 @@ class WeightsPlugin(TargetPlugin):
                 value = args[0] if args else next(iter(kwargs.values()))
                 if value is not last[0]:
                     last[0] = value
-                    last[1] = detached_fp32(value.reshape(-1, value.shape[-1]))
+                    # Copy to the CPU: inputs of every layer are kept until analysis.
+                    last[1] = value.detach().reshape(-1, value.shape[-1]).to(device="cpu").float()
                 captured[(layer_index, name)] = last[1]
 
             return hook

@@ -20,7 +20,7 @@ from tensor_spectra.analysis import (
     cross_target_agreement,
 )
 from tensor_spectra.config import TensorSpectraConfig
-from tensor_spectra.data import BenchmarkSample, load_benchmark_samples
+from tensor_spectra.data import BenchmarkSample, build_benchmark_adapter, load_benchmark_samples
 from tensor_spectra.extraction import TargetBundle, capture_targets, default_registry
 from tensor_spectra.logging import LoggedSample, result_path, write_many
 from tensor_spectra.models import describe, input_device, load_model_and_tokenizer
@@ -175,6 +175,22 @@ def _analyze_and_checkpoint(
     return checkpoint
 
 
+def _calibration_input_ids(
+    config: TensorSpectraConfig, tokenizer: Any, device: torch.device
+) -> torch.Tensor | None:
+    """Token IDs whose forward pass records projection inputs for whitened weights.
+
+    Only model-only runs need this: activation runs capture weights, and their calibration
+    inputs, with their first sample. The first sample of the first sequence length is used.
+    """
+    if not config.whitened_targets():
+        return None
+    adapter = build_benchmark_adapter(config, tokenizer)
+    if adapter is None:
+        return None
+    return adapter.samples(config.data.sequence_lengths[0])[0].input_ids.to(device)
+
+
 def run_pipeline(
     config: TensorSpectraConfig,
     *,
@@ -204,13 +220,6 @@ def run_pipeline(
     static_only = all(_is_static(target) for target in config.targets.selected)
     samples = [] if static_only else load_benchmark_samples(config, tokenizer)
     device = input_device(model)
-    # Whitened weights need projection inputs: a model-only run then reads the first benchmark
-    # sample as calibration data (activation runs use the sample that captures the weights).
-    calibration_ids = (
-        load_benchmark_samples(config, tokenizer)[0].input_ids.to(device)
-        if static_only and config.whitened_targets()
-        else None
-    )
 
     successes: list[LoggedSample] = []
     successful_sample_count = 0
@@ -242,6 +251,7 @@ def run_pipeline(
             record(restored, None)
         else:
             try:
+                calibration_ids = _calibration_input_ids(config, tokenizer, device)
                 bundles = capture_targets(
                     model,
                     calibration_ids,

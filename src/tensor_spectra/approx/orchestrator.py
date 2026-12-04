@@ -8,7 +8,7 @@ import numpy as np
 
 from tensor_spectra.approx.calibration import CalibrationProvider
 from tensor_spectra.approx.combined import combined_pareto
-from tensor_spectra.approx.low_rank import low_rank_curve, svd64, whitened_low_rank_curve
+from tensor_spectra.approx.low_rank import low_rank_curve, svd64, weighted_low_rank_curve
 from tensor_spectra.approx.quant import quantization_curve
 from tensor_spectra.config import TensorSpectraConfig
 from tensor_spectra.extraction import TargetBundle
@@ -82,11 +82,10 @@ def analyze_bundle_approximation(
                 "source": weighting.source,
                 "side": weighting.side,
                 "sample_count": weighting.sample_count,
-                **whitened_low_rank_curve(
-                    record.matrix,
+                **weighted_low_rank_curve(
+                    weighting.weighted,
+                    tuple(record.matrix.shape),
                     low_rank_config.ranks,
-                    weighting.factor,
-                    side=weighting.side,
                     error_norms=low_rank_config.error_norms,
                 ),
             }
