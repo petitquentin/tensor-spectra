@@ -90,7 +90,11 @@ def _parser() -> argparse.ArgumentParser:
     figures_parser.add_argument("--units", nargs="+", type=int)
     figures_parser.add_argument("--dpi", type=int, default=200)
     explore_parser = subparsers.add_parser("explore", help="launch the interactive web explorer")
-    explore_parser.add_argument("--input", help="optional initial result JSON or directory")
+    explore_parser.add_argument(
+        "--input",
+        nargs="+",
+        help="optional initial result JSON files or directories (several are overlaid)",
+    )
     explore_parser.add_argument("--host", default="127.0.0.1")
     explore_parser.add_argument("--port", type=int, default=8050)
     explore_parser.add_argument("--debug", action="store_true")

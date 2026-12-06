@@ -30,12 +30,17 @@ dependencies = [
     "transformers>=4.45",
 ]
 
+[project.optional-dependencies]
+# PDF export from the web explorer (rendered on the server; needs Chrome or Chromium).
+pdf = ["kaleido>=1.0"]
+
 [project.urls]
 Repository = "https://github.com/petitquentin/tensor-spectra"
 Issues = "https://github.com/petitquentin/tensor-spectra/issues"
 
 [dependency-groups]
 dev = [
+    "kaleido>=1.0",
     "pytest>=8.3",
     "pytest-cov>=5.0",
     "ruff>=0.9",

@@ -1,19 +1,26 @@
-"""Pure explorer state, controls, and Plotly figure construction."""
+"""Pure explorer state, controls, overlays, export, and Plotly figure construction."""
 
 from __future__ import annotations
 
 import base64
+import itertools
 import json
+import math
+from collections import Counter, defaultdict
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import plotly.graph_objects as go
+from plotly.colors import qualitative
 from plotly.subplots import make_subplots
 
 from tensor_spectra.logging import ResultValidationError, validate_document
 from tensor_spectra.viz.data import (
     ResultRun,
+    TargetOccurrence,
     ViewFilters,
     approximation_data,
     heatmap_data,
@@ -40,6 +47,23 @@ METRICS = (
     "energy_rank_0.95",
     "condition_number",
 )
+SERIES_NAMES = ("row", "column", "frobenius_error", "spectral_error", "whitened", "sqnr_db")
+EXPORT_SIZE = (1400, 800)
+_MAX_SPECTRUM_TRACES = 24
+_PALETTE = qualitative.Plotly
+
+
+class ExportError(RuntimeError):
+    """A figure could not be exported in the requested format."""
+
+
+@dataclass(frozen=True, slots=True)
+class Series:
+    """One (result, target) pair drawn in a view; overlays draw several."""
+
+    label: str
+    run: ResultRun
+    target: str
 
 
 def run_to_store(run: ResultRun) -> dict[str, Any]:
@@ -70,40 +94,129 @@ def decode_uploaded_result(contents: str, filename: str | None = None) -> Result
     return ResultRun(Path(filename or "uploaded-result.json"), document, str(model))
 
 
-def control_options(run: ResultRun, target: str | None = None) -> dict[str, Any]:
-    """Return deterministic control values available in one result document."""
-    grouped = select_targets([run])
-    targets = list(grouped)
-    active_target = target if target in grouped else (targets[0] if targets else None)
-    occurrences = grouped.get(active_target, []) if active_target else []
-    lengths = sorted(
-        {item.sequence_length for item in occurrences if item.sequence_length is not None}
+def _identity(run: ResultRun) -> tuple[str, str, str]:
+    metadata = run.document.get("run", {})
+    return (
+        str(run.path),
+        str(metadata.get("config_hash")),
+        json.dumps(metadata.get("timestamps"), sort_keys=True, default=str),
     )
+
+
+class ResultLibrary:
+    """Validated result documents of one explorer session, kept on the server.
+
+    The browser only holds keys: documents are not shipped back and re-validated on every
+    interaction, which matters once several runs are overlaid.
+    """
+
+    def __init__(self) -> None:
+        self._runs: dict[str, ResultRun] = {}
+        self._keys = itertools.count()
+
+    def add(self, run: ResultRun) -> str:
+        identity = _identity(run)
+        for key, existing in self._runs.items():
+            if _identity(existing) == identity:
+                return key
+        key = f"run-{next(self._keys)}"
+        self._runs[key] = run
+        return key
+
+    def get(self, keys: Sequence[str] | None) -> list[ResultRun]:
+        return [self._runs[key] for key in keys or () if key in self._runs]
+
+    def clear(self) -> None:
+        self._runs.clear()
+
+
+def run_label(run: ResultRun) -> str:
+    name = run.document.get("run", {}).get("run_name")
+    return str(name) if name else run.path.stem
+
+
+def unique_run_labels(runs: Sequence[ResultRun]) -> list[str]:
+    """Run names, numbered when several loaded results share one."""
+    labels = [run_label(run) for run in runs]
+    counts = Counter(labels)
+    seen: dict[str, int] = defaultdict(int)
+    unique = []
+    for label in labels:
+        if counts[label] > 1:
+            seen[label] += 1
+            label = f"{label} [{seen[label]}]"
+        unique.append(label)
+    return unique
+
+
+def _as_runs(runs: ResultRun | Sequence[ResultRun]) -> list[ResultRun]:
+    return [runs] if isinstance(runs, ResultRun) else list(runs)
+
+
+def _as_targets(targets: str | Sequence[str] | None) -> list[str]:
+    if targets is None:
+        return []
+    return [targets] if isinstance(targets, str) else list(dict.fromkeys(targets))
+
+
+def overlay_series(
+    runs: ResultRun | Sequence[ResultRun], targets: str | Sequence[str] | None
+) -> list[Series]:
+    """Every selected (run, target) pair present in the results, labelled for a legend."""
+    run_list = _as_runs(runs)
+    target_list = _as_targets(targets)
+    multi_run, multi_target = len(run_list) > 1, len(target_list) > 1
+    series = []
+    for label, run in zip(unique_run_labels(run_list), run_list, strict=True):
+        present = select_targets([run])
+        for target in target_list:
+            if target in present:
+                parts = ([label] if multi_run else []) + ([target] if multi_target else [])
+                series.append(Series(" · ".join(parts) or target, run, target))
+    return series
+
+
+def control_options(
+    runs: ResultRun | Sequence[ResultRun], target: str | Sequence[str] | None = None
+) -> dict[str, Any]:
+    """Return deterministic control values available in the selected results and targets."""
+    run_list = _as_runs(runs)
+    grouped = select_targets(run_list)
+    targets = list(grouped)
+    active = [name for name in _as_targets(target) if name in grouped] or targets[:1]
+    lengths: set[int] = set()
     layers: set[int] = set()
     units: set[int] = set()
-    for occurrence in occurrences:
-        for layer in occurrence.result.get("layers", []):
-            layers.add(int(layer["layer"]))
-            for unit in layer.get("units", []):
-                if unit.get("unit") is not None:
-                    units.add(int(unit["unit"]))
+    for name in active:
+        for occurrence in grouped[name]:
+            if occurrence.sequence_length is not None:
+                lengths.add(occurrence.sequence_length)
+            for layer in occurrence.result.get("layers", []):
+                layers.add(int(layer["layer"]))
+                for unit in layer.get("units", []):
+                    if unit.get("unit") is not None:
+                        units.add(int(unit["unit"]))
+    series = [
+        select_targets([item.run]).get(item.target, []) for item in overlay_series(run_list, active)
+    ]
     availability = {
-        "spectra": bool(spectrum_series(occurrences)),
-        "rank_depth": bool(rank_depth_series(occurrences)),
-        "rank_length": bool(rank_length_series(occurrences)),
-        "heatmap": heatmap_data(occurrences) is not None,
-        "norms": bool(norm_series(occurrences)),
-        "inter_layer": inter_layer_data(occurrences) is not None,
-        "approximation": approximation_data(occurrences) is not None,
+        "spectra": any(spectrum_series(occurrences) for occurrences in series),
+        "rank_depth": any(rank_depth_series(occurrences) for occurrences in series),
+        "rank_length": any(rank_length_series(occurrences) for occurrences in series),
+        "heatmap": any(heatmap_data(occurrences) is not None for occurrences in series),
+        "norms": any(norm_series(occurrences) for occurrences in series),
+        "inter_layer": any(inter_layer_data(occurrences) is not None for occurrences in series),
+        "approximation": any(approximation_data(occurrences) is not None for occurrences in series),
     }
-    available_views = [view for view in VIEW_NAMES if availability[view]]
     return {
+        "runs": unique_run_labels(run_list),
         "targets": targets,
-        "target": active_target,
-        "sequence_lengths": lengths,
+        "target": active[0] if active else None,
+        "selected_targets": active,
+        "sequence_lengths": sorted(lengths),
         "layers": sorted(layers),
         "units": sorted(units),
-        "views": available_views,
+        "views": [view for view in VIEW_NAMES if availability[view]],
         "metrics": list(METRICS),
         "single_target": len(targets) <= 1,
     }
@@ -129,13 +242,30 @@ def empty_figure(message: str) -> go.Figure:
     return figure
 
 
+def figure_to_pdf(
+    figure: go.Figure | dict[str, Any], *, width: int = EXPORT_SIZE[0], height: int = EXPORT_SIZE[1]
+) -> bytes:
+    """Render a figure to PDF on the server (browsers can only export PNG and SVG)."""
+    try:
+        import kaleido  # noqa: F401
+    except ImportError as exc:
+        raise ExportError("PDF export needs Kaleido: pip install 'tensor-spectra[pdf]'") from exc
+    try:
+        return go.Figure(figure).to_image(format="pdf", width=width, height=height)
+    except Exception as exc:  # Kaleido reports a missing browser with several error types.
+        raise ExportError(
+            f"PDF export failed ({exc}). Kaleido needs Chrome or Chromium: install one, "
+            "or run plotly_get_chrome."
+        ) from exc
+
+
 def _filtered_occurrences(
     run: ResultRun,
     target: str,
     sequence_lengths: list[int] | None,
     layers: list[int] | None,
     units: list[int] | None,
-) -> tuple[list[Any], ViewFilters]:
+) -> tuple[list[TargetOccurrence], ViewFilters]:
     filters = ViewFilters(
         targets=frozenset({target}),
         sequence_lengths=frozenset(sequence_lengths) if sequence_lengths else None,
@@ -149,113 +279,183 @@ def _visible(name: str, visible_series: list[str] | None) -> bool:
     return not visible_series or name in visible_series
 
 
-def build_figure(
-    run: ResultRun,
-    target: str,
-    view: str,
-    *,
-    metric: str = "effective_rank",
-    sequence_lengths: list[int] | None = None,
-    layers: list[int] | None = None,
-    units: list[int] | None = None,
-    visible_series: list[str] | None = None,
-) -> go.Figure:
-    """Build the current reactive Plotly view from explicit in-memory state."""
-    if view not in VIEW_NAMES:
-        return empty_figure(f"Unknown view: {view}")
-    occurrences, filters = _filtered_occurrences(run, target, sequence_lengths, layers, units)
-    if not occurrences:
-        return empty_figure("No data matches the current filters")
+def _color(index: int) -> str:
+    return _PALETTE[index % len(_PALETTE)]
 
-    figure: go.Figure
-    if view == "spectra":
-        series = spectrum_series(occurrences, filters)
-        if not series:
-            return empty_figure("Spectra are unavailable (summary-only result or missing sidecar)")
-        figure = make_subplots(rows=1, cols=2, subplot_titles=("Spectrum", "Cumulative energy"))
-        for item in series[:24]:
-            label = f"L{item['layer']}/U{item['unit']}"
-            indices = np.arange(1, len(item["values"]) + 1)
+
+@dataclass(frozen=True, slots=True)
+class _Drawn:
+    """A series with its filtered occurrences, as handed to a view builder."""
+
+    series: Series
+    occurrences: list[TargetOccurrence]
+    filters: ViewFilters
+
+
+_HEATMAP_METRICS = {
+    "effective_rank": ("rank", "effective_entropy"),
+    "stable_rank": ("rank", "stable"),
+    "energy_rank_0.95": ("energy_rank", "0.95"),
+    "condition_number": ("condition_number",),
+}
+
+
+def _spectra(drawn: list[_Drawn], metric: str, visible: list[str] | None) -> go.Figure | str:
+    figure = make_subplots(rows=1, cols=2, subplot_titles=("Spectrum", "Cumulative energy"))
+    overlay = len(drawn) > 1
+    budget = max(1, _MAX_SPECTRUM_TRACES // len(drawn))
+    for index, item in enumerate(drawn):
+        for position, curve in enumerate(spectrum_series(item.occurrences, item.filters)[:budget]):
+            unit_label = f"L{curve['layer']}/U{curve['unit']}"
+            name = f"{item.series.label} {unit_label}" if overlay else unit_label
+            style: dict[str, Any] = {
+                "legendgroup": item.series.label if overlay else unit_label,
+                "hovertemplate": f"{name}<br>index %{{x}}<br>%{{y:.4g}}<extra></extra>",
+            }
+            if overlay:
+                style["line"] = {"color": _color(index)}
+            indices = np.arange(1, len(curve["values"]) + 1)
             figure.add_trace(
-                go.Scatter(x=indices, y=item["values"], name=label, legendgroup=label),
+                go.Scatter(
+                    x=indices,
+                    y=curve["values"],
+                    name=item.series.label if overlay else name,
+                    showlegend=not overlay or position == 0,
+                    **style,
+                ),
                 row=1,
                 col=1,
             )
             figure.add_trace(
-                go.Scatter(
-                    x=indices,
-                    y=item["energy"],
-                    name=label,
-                    legendgroup=label,
-                    showlegend=False,
-                ),
+                go.Scatter(x=indices, y=curve["energy"], name=name, showlegend=False, **style),
                 row=1,
                 col=2,
             )
-        figure.update_yaxes(type="log", title="Singular value", row=1, col=1)
-        figure.update_yaxes(title="Energy", range=[0, 1.02], row=1, col=2)
-    elif view == "rank_depth":
-        data = rank_depth_series(occurrences, filters)
-        if metric not in data:
-            return empty_figure(f"Metric {metric} is unavailable")
-        figure = go.Figure(
+    if not figure.data:
+        return "Spectra are unavailable (summary-only result or missing sidecar)"
+    figure.update_yaxes(type="log", title="Singular value", row=1, col=1)
+    figure.update_yaxes(title="Energy", range=[0, 1.02], row=1, col=2)
+    return figure
+
+
+def _rank_depth(drawn: list[_Drawn], metric: str, visible: list[str] | None) -> go.Figure | str:
+    figure = go.Figure()
+    overlay = len(drawn) > 1
+    for index, item in enumerate(drawn):
+        points = rank_depth_series(item.occurrences, item.filters).get(metric)
+        if not points:
+            continue
+        figure.add_trace(
             go.Scatter(
-                x=[point[0] for point in data[metric]],
-                y=[point[1] for point in data[metric]],
+                x=[point[0] for point in points],
+                y=[point[1] for point in points],
                 mode="lines+markers",
-                name=metric,
+                name=item.series.label if overlay else metric,
+                line={"color": _color(index)} if overlay else None,
             )
         )
-        figure.update_xaxes(title="Layer")
-        figure.update_yaxes(title=metric.replace("_", " "))
-    elif view == "rank_length":
-        data = rank_length_series(occurrences)
-        if not data:
-            return empty_figure("Rank-vs-length is unavailable for this target")
-        figure = go.Figure(
+    if not figure.data:
+        return f"Metric {metric} is unavailable"
+    figure.update_xaxes(title="Layer")
+    figure.update_yaxes(title=metric.replace("_", " "))
+    return figure
+
+
+def _rank_length(drawn: list[_Drawn], metric: str, visible: list[str] | None) -> go.Figure | str:
+    figure = go.Figure()
+    overlay = len(drawn) > 1
+    for index, item in enumerate(drawn):
+        points = rank_length_series(item.occurrences)
+        if not points:
+            continue
+        figure.add_trace(
             go.Scatter(
-                x=[point[0] for point in data],
-                y=[point[1] for point in data],
+                x=[point[0] for point in points],
+                y=[point[1] for point in points],
                 mode="lines+markers",
-                name="effective rank",
+                name=item.series.label if overlay else "effective rank",
+                line={"color": _color(index)} if overlay else None,
             )
         )
-        figure.update_xaxes(title="Sequence length", type="log")
-        figure.update_yaxes(title="Effective rank", type="log")
-    elif view == "heatmap":
-        metric_paths = {
-            "effective_rank": ("rank", "effective_entropy"),
-            "stable_rank": ("rank", "stable"),
-            "energy_rank_0.95": ("energy_rank", "0.95"),
-            "condition_number": ("condition_number",),
-        }
-        data = heatmap_data(occurrences, metric_paths[metric], filters)
-        if data is None:
-            return empty_figure(f"Heatmap metric {metric} is unavailable")
+    if not figure.data:
+        return "Rank-vs-length is unavailable for this target"
+    figure.update_xaxes(title="Sequence length", type="log")
+    figure.update_yaxes(title="Effective rank", type="log")
+    return figure
+
+
+def _grid(count: int) -> tuple[int, int]:
+    columns = min(3, count)
+    return math.ceil(count / columns), columns
+
+
+def _heatmap(drawn: list[_Drawn], metric: str, visible: list[str] | None) -> go.Figure | str:
+    panels = [
+        (item.series.label, data)
+        for item in drawn
+        if (data := heatmap_data(item.occurrences, _HEATMAP_METRICS[metric], item.filters))
+        is not None
+    ]
+    if not panels:
+        return f"Heatmap metric {metric} is unavailable"
+    if len(panels) == 1:
+        data = panels[0][1]
         figure = go.Figure(
             go.Heatmap(z=data["matrix"], x=data["units"], y=data["layers"], colorbar_title=metric)
         )
         figure.update_xaxes(title="Unit")
         figure.update_yaxes(title="Layer")
-    elif view == "norms":
-        data = norm_series(occurrences, filters)
-        if not data:
-            return empty_figure("Norm summaries are unavailable")
-        figure = go.Figure()
-        for name, values in data.items():
-            if _visible(name, visible_series):
-                figure.add_trace(
-                    go.Bar(
-                        x=[item[0] for item in values],
-                        y=[item[1] for item in values],
-                        name=f"{name} norms",
-                    )
+        return figure
+    # Heatmaps cannot be superposed: one panel per series, sharing one color scale.
+    rows, columns = _grid(len(panels))
+    figure = make_subplots(rows=rows, cols=columns, subplot_titles=[label for label, _ in panels])
+    for index, (_, data) in enumerate(panels):
+        row, column = divmod(index, columns)
+        figure.add_trace(
+            go.Heatmap(z=data["matrix"], x=data["units"], y=data["layers"], coloraxis="coloraxis"),
+            row=row + 1,
+            col=column + 1,
+        )
+    figure.update_xaxes(title="Unit")
+    figure.update_yaxes(title="Layer")
+    figure.update_layout(coloraxis={"colorbar": {"title": metric}})
+    return figure
+
+
+def _norms(drawn: list[_Drawn], metric: str, visible: list[str] | None) -> go.Figure | str:
+    figure = go.Figure()
+    overlay = len(drawn) > 1
+    for index, item in enumerate(drawn):
+        for name, values in norm_series(item.occurrences, item.filters).items():
+            if not _visible(name, visible):
+                continue
+            figure.add_trace(
+                go.Bar(
+                    x=[value[0] for value in values],
+                    y=[value[1] for value in values],
+                    name=f"{item.series.label} {name} norms" if overlay else f"{name} norms",
+                    marker={"color": _color(index), "opacity": 1.0 if name == "row" else 0.55}
+                    if overlay
+                    else None,
                 )
-        figure.update_yaxes(title="Mean norm")
-    elif view == "inter_layer":
-        data = inter_layer_data(occurrences)
-        if data is None:
-            return empty_figure("Inter-layer analysis is unavailable")
+            )
+    if not figure.data:
+        return "Norm summaries are unavailable"
+    figure.update_yaxes(title="Mean norm")
+    figure.update_layout(barmode="group")
+    return figure
+
+
+def _inter_layer(drawn: list[_Drawn], metric: str, visible: list[str] | None) -> go.Figure | str:
+    panels = [
+        (index, item.series.label, data)
+        for index, item in enumerate(drawn)
+        if (data := inter_layer_data(item.occurrences)) is not None
+    ]
+    if not panels:
+        return "Inter-layer analysis is unavailable"
+    if len(panels) == 1:
+        data = panels[0][2]
         figure = make_subplots(rows=1, cols=2, subplot_titles=("Similarity", "Adjacent layers"))
         figure.add_trace(go.Heatmap(z=data["matrix"], colorbar_title="similarity"), row=1, col=1)
         figure.add_trace(
@@ -266,56 +466,152 @@ def build_figure(
         figure.update_xaxes(title="Layer", row=1, col=1)
         figure.update_yaxes(title="Layer", row=1, col=1)
         figure.update_xaxes(title="Layer pair", row=1, col=2)
-    else:
-        data = approximation_data(occurrences)
-        if data is None:
-            return empty_figure("Approximation analysis is unavailable")
-        figure = make_subplots(
-            rows=1, cols=3, subplot_titles=("Low rank", "Quantization", "Combined Pareto")
+        return figure
+    # One similarity matrix per series; the adjacent-layer curves are superposed below.
+    count = len(panels)
+    figure = make_subplots(
+        rows=2,
+        cols=count,
+        specs=[[{} for _ in panels], [{"colspan": count}, *([None] * (count - 1))]],
+        subplot_titles=[*(label for _, label, _ in panels), "Adjacent layers"],
+        vertical_spacing=0.14,
+    )
+    for column, (index, label, data) in enumerate(panels, start=1):
+        figure.add_trace(
+            go.Heatmap(z=data["matrix"], coloraxis="coloraxis", name=label), row=1, col=column
         )
-        low_rank = data.get("low_rank", {})
-        for name in ("frobenius_error", "spectral_error"):
-            if name in low_rank and _visible(name, visible_series):
-                figure.add_trace(
-                    go.Scatter(
-                        x=low_rank.get("ranks", []),
-                        y=low_rank[name],
-                        mode="lines+markers",
-                        name=name,
-                    ),
-                    row=1,
-                    col=1,
-                )
-        quantization = data.get("quantization", {})
-        for name in ("frobenius_error", "sqnr_db"):
-            if name in quantization and _visible(name, visible_series):
-                figure.add_trace(
-                    go.Scatter(
-                        x=quantization.get("bits", []),
-                        y=quantization[name],
-                        mode="lines+markers",
-                        name=f"quant {name}",
-                    ),
-                    row=1,
-                    col=2,
-                )
-        records = data.get("records", [])
-        pareto = records[0].get("combined", {}).get("pareto", []) if records else []
-        if pareto:
+        figure.update_xaxes(title="Layer", row=1, col=column)
+        figure.update_yaxes(title="Layer", row=1, col=column)
+        figure.add_trace(
+            go.Scatter(
+                y=data.get("adjacent_curve", []),
+                mode="lines+markers",
+                name=label,
+                line={"color": _color(index)},
+            ),
+            row=2,
+            col=1,
+        )
+    figure.update_xaxes(title="Layer pair", row=2, col=1)
+    figure.update_layout(coloraxis={"colorbar": {"title": "similarity"}})
+    return figure
+
+
+def _approximation_curves(
+    data: dict[str, Any], visible: list[str] | None
+) -> list[tuple[int, str, str, Any, Any]]:
+    """(subplot column, name, dash, x, y) of every curve one series contributes."""
+    curves = []
+    low_rank = data.get("low_rank", {})
+    for name, dash in (("frobenius_error", "solid"), ("spectral_error", "dash")):
+        if name in low_rank and _visible(name, visible):
+            curves.append((1, name, dash, low_rank.get("ranks", []), low_rank[name]))
+    whitening = low_rank.get("whitening")
+    if (
+        isinstance(whitening, dict)
+        and whitening.get("applied")
+        and "frobenius_error" in whitening
+        and _visible("whitened", visible)
+    ):
+        ranks = whitening.get("ranks", low_rank.get("ranks", []))
+        curves.append((1, "whitened frobenius_error", "dot", ranks, whitening["frobenius_error"]))
+    quantization = data.get("quantization", {})
+    for name, dash in (("frobenius_error", "solid"), ("sqnr_db", "dash")):
+        if name in quantization and _visible(name, visible):
+            curves.append(
+                (2, f"quant {name}", dash, quantization.get("bits", []), quantization[name])
+            )
+    records = data.get("records", [])
+    pareto = records[0].get("combined", {}).get("pareto", []) if records else []
+    if pareto:
+        curves.append(
+            (
+                3,
+                "Pareto",
+                "solid",
+                [point["bits_per_value"] for point in pareto],
+                [point["frobenius_error"] for point in pareto],
+            )
+        )
+    return curves
+
+
+def _approximation(drawn: list[_Drawn], metric: str, visible: list[str] | None) -> go.Figure | str:
+    figure = make_subplots(
+        rows=1, cols=3, subplot_titles=("Low rank", "Quantization", "Combined Pareto")
+    )
+    overlay = len(drawn) > 1
+    found = False
+    for index, item in enumerate(drawn):
+        data = approximation_data(item.occurrences)
+        if data is None:
+            continue
+        found = True
+        color = {"color": _color(index)} if overlay else {}
+        for column, name, dash, x, y in _approximation_curves(data, visible):
             figure.add_trace(
                 go.Scatter(
-                    x=[point["bits_per_value"] for point in pareto],
-                    y=[point["frobenius_error"] for point in pareto],
+                    x=x,
+                    y=y,
                     mode="lines+markers",
-                    name="Pareto",
+                    name=f"{item.series.label} {name}" if overlay else name,
+                    legendgroup=item.series.label if overlay else None,
+                    line={**color, "dash": dash},
                 ),
                 row=1,
-                col=3,
+                col=column,
             )
+    if not found:
+        return "Approximation analysis is unavailable"
+    return figure
+
+
+_BUILDERS: dict[str, Callable[[list[_Drawn], str, list[str] | None], go.Figure | str]] = {
+    "spectra": _spectra,
+    "rank_depth": _rank_depth,
+    "rank_length": _rank_length,
+    "heatmap": _heatmap,
+    "norms": _norms,
+    "inter_layer": _inter_layer,
+    "approximation": _approximation,
+}
+
+
+def build_figure(
+    runs: ResultRun | Sequence[ResultRun],
+    targets: str | Sequence[str],
+    view: str,
+    *,
+    metric: str = "effective_rank",
+    sequence_lengths: list[int] | None = None,
+    layers: list[int] | None = None,
+    units: list[int] | None = None,
+    visible_series: list[str] | None = None,
+) -> go.Figure:
+    """Build the current Plotly view, overlaying every selected (run, target) pair."""
+    if view not in VIEW_NAMES:
+        return empty_figure(f"Unknown view: {view}")
+    drawn = []
+    for series in overlay_series(runs, targets):
+        occurrences, filters = _filtered_occurrences(
+            series.run, series.target, sequence_lengths, layers, units
+        )
+        if occurrences:
+            drawn.append(_Drawn(series, occurrences, filters))
+    if not drawn:
+        return empty_figure("No data matches the current filters")
+    figure = _BUILDERS[view](drawn, metric, visible_series)
+    if isinstance(figure, str):
+        return empty_figure(figure)
+    view_title = view.replace("_", " ")
+    if len(drawn) == 1:
+        title = f"{drawn[0].series.target}: {view_title}"
+    else:
+        title = f"{view_title}: {', '.join(item.series.label for item in drawn)}"
     figure.update_layout(
         template="plotly_white",
-        title=f"{target}: {view.replace('_', ' ')}",
+        title=title,
         transition_duration=0,
-        uirevision=f"{target}:{view}",
+        uirevision=f"{'|'.join(_as_targets(targets))}:{view}",
     )
     return figure

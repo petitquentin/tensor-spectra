@@ -29,7 +29,7 @@ cli: argument parsing only → pipeline / viz / web
 | `pipeline` | End-to-end run with per-sample and per-target failure isolation; per-sample checkpoints and `--resume` (`checkpoint.py`) | `run_pipeline`, `dry_run_plan`, `CheckpointStore` |
 | `cli` | `python -m tensor_spectra {run,figures,explore}` parsing and dispatch | `main` |
 | `viz` | Model-free result loading (`data/results.py`), series per figure family (`data/*`), Matplotlib builders per family (`figures/*`), registry/writing (`figures/render.py`) | `load_results`, `render_figures` |
-| `web` | Dash explorer reusing `viz.data` series | `run_server` |
+| `web` | Dash explorer reusing `viz.data` series; overlays of several (run, target) pairs, server-side result library, PDF export via the optional Kaleido | `run_server`, `build_figure` |
 | `results` | `TypedDict`s of in-memory analysis results | `SpectralMetrics`, `TargetResult`, `AnalysisResult` |
 | `testing` | Deterministic, model-shaped synthetic bundles for tests and benchmarks | `synthetic_bundles`, `PRESETS` |
 

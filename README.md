@@ -14,11 +14,13 @@ figure renderer and the interactive explorer read without loading the model.
 Install the PyPI package (Python 3.10 or newer):
 
 ```bash
-python -m pip install tensor-spectra==0.2.0
+python -m pip install tensor-spectra
 python -m tensor_spectra --help
 ```
 
-The distribution is named `tensor-spectra`; the Python import is `tensor_spectra`.
+The distribution is named `tensor-spectra`; the Python import is `tensor_spectra`. PDF export from
+the web explorer needs the `pdf` extra (`pip install 'tensor-spectra[pdf]'`, plus Chrome or
+Chromium).
 
 ## Quick start
 
