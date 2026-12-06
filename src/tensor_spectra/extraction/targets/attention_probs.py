@@ -78,12 +78,18 @@ class AttentionProbsPlugin(TargetPlugin):
         handles = []
 
         def hook_for(layer_index: int):
-            def hook(module: torch.nn.Module, args: tuple[Any, ...], output: Any) -> None:
+            def hook(module: torch.nn.Module, args: tuple[Any, ...], output: Any) -> Any:
                 weights = (
                     output[1] if isinstance(output, (tuple, list)) and len(output) > 1 else None
                 )
-                if isinstance(weights, torch.Tensor):
-                    captured[layer_index] = weights
+                if not isinstance(weights, torch.Tensor):
+                    return None
+                # Move each layer's probabilities off the accelerator as soon as they exist and
+                # hand the CPU copy on: otherwise every layer stays on the device until the
+                # forward ends (n_layers x heads x T^2, ~17 GB for a 1B model at T=4096).
+                host = weights.detach().to(device="cpu")
+                captured[layer_index] = host
+                return type(output)((output[0], host, *output[2:]))
 
             return hook
 

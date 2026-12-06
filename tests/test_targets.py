@@ -308,3 +308,39 @@ def test_cli_mixed_activation_and_static_targets_is_reproducible(tmp_path, monke
     assert set(first["samples"][0]["targets"]) == {"kv_cache.K", "hidden_states"}
     assert first["model_level"] == second["model_level"]
     assert first["samples"] == second["samples"]
+
+
+def _accelerator() -> str | None:
+    if torch.cuda.is_available():
+        return "cuda"
+    if torch.backends.mps.is_available():
+        return "mps"
+    return None
+
+
+@pytest.mark.skipif(_accelerator() is None, reason="needs a CUDA or MPS device")
+def test_attention_probabilities_leave_the_accelerator_layer_by_layer() -> None:
+    device = _accelerator()
+    model = _model().to(device)
+    config = _config()
+    config.targets.selected = ["attention_probs"]
+    config.data.sequence_lengths = [6]
+    config.targets.attention_probs.max_sequence_length = 6
+    input_ids = torch.tensor([[1, 2, 3, 4, 5, 6]], device=device)
+    plugin = default_registry.resolve("attention_probs")
+    names = ("attention_probs",)
+    with torch.inference_mode(), plugin.capture_context(model, names, config) as state:
+        output = model(input_ids=input_ids, **plugin.forward_kwargs(names, config))
+    # The model output carries the CPU copies: no layer's probabilities stay on the device.
+    assert all(tensor.device.type == "cpu" for tensor in output.attentions)
+    assert all(a is b for a, b in zip(output.attentions, state["attentions"], strict=True))
+
+    bundle = capture_targets(model, input_ids, config)["attention_probs"]
+    reference = _model().eval()
+    reference.config._attn_implementation = "eager"
+    with torch.inference_mode():
+        expected = reference(input_ids=input_ids.cpu(), output_attentions=True).attentions
+    for record in bundle.records:
+        torch.testing.assert_close(
+            record.matrix, expected[record.layer][0, record.unit], rtol=1e-4, atol=1e-5
+        )
