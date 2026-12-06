@@ -211,3 +211,30 @@ def test_cross_target_ari_and_orchestrator_integration() -> None:
     assert first_result == second_result
     assert first_result["enabled"] is True
     assert first_result["clustering"]["labels"] == second_result["clustering"]["labels"]
+
+
+@pytest.mark.parametrize("dim", [0, 1])
+def test_layer_concatenation_is_never_kept_alive(dim: int) -> None:
+    from tensor_spectra.analysis.crosslayer.features import MatrixFeatures
+    from tensor_spectra.analysis.crosslayer.measures import compare_matrices
+
+    generator = torch.Generator().manual_seed(4)
+    shape = (5, 7) if dim == 1 else (7, 5)
+
+    def parts() -> list[torch.Tensor]:
+        return [torch.randn(shape, generator=generator) for _ in range(3)]
+
+    left, right = parts(), parts()
+    lazy = [MatrixFeatures.concatenated(left, dim), MatrixFeatures.concatenated(right, dim)]
+    eager = [MatrixFeatures(torch.cat(left, dim)), MatrixFeatures(torch.cat(right, dim))]
+    assert lazy[0].shape == eager[0].shape
+    torch.testing.assert_close(lazy[0].matrix, eager[0].matrix, rtol=0, atol=0)
+    torch.testing.assert_close(lazy[0].as_float64(), eager[0].as_float64(), rtol=0, atol=0)
+    for measure in ("cka", "principal_angles", "spectral_divergence", "procrustes", "raw"):
+        expected = compare_matrices(*eager, measure, top_k=3)
+        actual = compare_matrices(*lazy, measure, top_k=3)
+        assert actual.similarity == pytest.approx(expected.similarity, rel=1e-12, abs=1e-12)
+        assert actual.distance == pytest.approx(expected.distance, rel=1e-12, abs=1e-12)
+    # Only references to the unit matrices are held: no concatenated copy stays cached.
+    assert all(features._matrix is None for features in lazy)
+    assert all(a is b for a, b in zip(lazy[0]._parts, left, strict=True))

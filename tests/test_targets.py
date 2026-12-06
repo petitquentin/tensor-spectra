@@ -344,3 +344,17 @@ def test_attention_probabilities_leave_the_accelerator_layer_by_layer() -> None:
         torch.testing.assert_close(
             record.matrix, expected[record.layer][0, record.unit], rtol=1e-4, atol=1e-5
         )
+
+
+def test_attention_probabilities_report_the_runtime_dtype_of_a_bfloat16_model() -> None:
+    model = _model().to(torch.bfloat16)
+    config = _config()
+    config.targets.selected = ["attention_probs"]
+    config.data.sequence_lengths = [6]
+    config.targets.attention_probs.max_sequence_length = 6
+    bundle = capture_targets(model, torch.tensor([[1, 2, 3, 4, 5, 6]]), config)["attention_probs"]
+    # Converted to float32 layer by layer in the hook, yet labelled with the model's dtype.
+    assert bundle.meta["runtime_dtype"] == "bfloat16"
+    assert all(record.matrix.dtype == torch.float32 for record in bundle.records)
+    for record in bundle.records:
+        torch.testing.assert_close(record.matrix.sum(dim=-1), torch.ones(6), rtol=0, atol=2e-2)

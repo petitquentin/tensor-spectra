@@ -75,6 +75,7 @@ class AttentionProbsPlugin(TargetPlugin):
         seen: set[int] = set()
         layers = decoder_layers(model) or ()
         captured: list[torch.Tensor | None] = [None] * len(layers)
+        runtime_dtypes: list[torch.dtype] = []
         handles = []
 
         def hook_for(layer_index: int):
@@ -87,7 +88,10 @@ class AttentionProbsPlugin(TargetPlugin):
                 # Move each layer's probabilities off the accelerator as soon as they exist and
                 # hand the CPU copy on: otherwise every layer stays on the device until the
                 # forward ends (n_layers x heads x T^2, ~17 GB for a 1B model at T=4096).
-                host = weights.detach().to(device="cpu")
+                # Converting here, one layer at a time, also avoids holding every layer in
+                # both the runtime dtype and float32 when records are built.
+                runtime_dtypes.append(weights.dtype)
+                host = weights.detach().to(device="cpu").to(dtype=torch.float32)
                 captured[layer_index] = host
                 return type(output)((output[0], host, *output[2:]))
 
@@ -110,6 +114,7 @@ class AttentionProbsPlugin(TargetPlugin):
                 "forced": True,
                 "implementation": "eager",
                 "attentions": captured,
+                "runtime_dtypes": runtime_dtypes,
             }
         finally:
             for handle in handles:
@@ -154,7 +159,9 @@ class AttentionProbsPlugin(TargetPlugin):
                     "n_units": architecture["n_heads"],
                     "R": input_ids.shape[-1],
                     "C": input_ids.shape[-1],
-                    "runtime_dtype": dtype_name(attentions[0].dtype),
+                    "runtime_dtype": dtype_name(
+                        (state.get("runtime_dtypes") or [attentions[0].dtype])[0]
+                    ),
                     "kernel_forced": bool(state["forced"]),
                 },
             )
