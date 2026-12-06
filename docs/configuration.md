@@ -154,6 +154,9 @@ without `--resume` discards existing checkpoints.
 uv run python -m tensor_spectra run --config my-run.yaml --resume
 ```
 
-Failures during one sample are recorded once per selected target under `failures`; later samples
-continue normally. `aggregates.run_summary` reports successful samples, failed samples, target
+Failures are isolated per target: a target that fails in one sample (for instance
+`attention_probs` running out of memory) is recorded under `failures` with that sample, and the
+other targets of the sample are still captured and analyzed. A static target whose capture fails
+with the first sample is retried with the next one. A sample with any failed extraction is not
+checkpointed, so `--resume` captures it again. `aggregates.run_summary` reports successful samples, failed samples, target
 failures, and the total analyzed matrix count.

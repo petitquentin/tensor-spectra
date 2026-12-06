@@ -358,12 +358,14 @@ Each attention-aware record contains `layer`, `query_unit`, `kv_unit`,
 
 ## Failures
 
-Failures are collected without necessarily aborting the whole run. Each failure
-entry records:
+Failures are collected per sample and per target without aborting the run: the
+other targets of a sample with a failure are still reported. Each failure entry
+records:
 
 - `sample_id`: sample index, or `null` for model-level failures.
 - `target`: target name, or `null` when not target-specific.
-- `stage`: failing stage, such as `extraction` or `analysis`.
+- `stage`: `extraction`, `analysis`, or `attention_aware` (the joint Q/K/V analysis, with
+  `target: null`).
 - `error`: error message.
 
 Run-level aggregate failure counts are available in
