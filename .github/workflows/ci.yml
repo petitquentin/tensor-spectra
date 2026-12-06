@@ -27,7 +27,7 @@ jobs:
       - name: Lint and format check
         run: uv run ruff check . && uv run ruff format --check .
       - name: Test
-        run: uv run pytest
+        run: uv run pytest -rs  # list skip reasons: optional backends (Chrome, LaTeX, GPU)
 
   latex:
     name: PGF figures compile
