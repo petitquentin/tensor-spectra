@@ -6,6 +6,7 @@ The run logic itself lives in :mod:`tensor_spectra.pipeline`.
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import sys
 from collections.abc import Sequence
@@ -109,6 +110,10 @@ def _split_values(values: Sequence[str] | None) -> list[str] | None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Parse CLI arguments and return a process exit code."""
+    # Progress lines must reach a redirected log (nohup, cluster jobs) as they are printed,
+    # not when a block buffer fills: a long run would otherwise look stalled.
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(line_buffering=True)
     parser = _parser()
     try:
         args, overrides = parser.parse_known_args(argv)
