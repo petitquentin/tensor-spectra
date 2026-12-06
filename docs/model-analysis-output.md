@@ -122,7 +122,8 @@ For each matrix retained at `per_unit` granularity, TensorSpectra calculates:
 - `col_norm_stats`: column norm summary and outlier count when
   `analysis.per_col_norms` is enabled.
 - `column_stats`: per-column dynamic range and excess kurtosis when
-  `analysis.per_col_norms` is enabled.
+  `analysis.per_col_norms` is enabled (vectors, stored in the NPZ sidecar as
+  `dynamic_range_ref` / `excess_kurtosis_ref` when it is enabled).
 - `row_value_stats`: per-row value-statistic vectors when
   `analysis.per_row_value_stats` is enabled.
 - `col_value_stats`: per-column value-statistic vectors when
@@ -411,7 +412,11 @@ between sequence lengths.
 - `full`: keeps singular values, singular vectors, and raw matrices.
 
 When `output.save_sidecar_npz` is enabled, large arrays such as singular values,
-singular vectors, raw matrices, and optional row/column value-statistic vectors
-are moved from JSON into `result.npz`. The JSON stores `*_ref` references that
-can be loaded with
-`tensor_spectra.logging.resolve_array`.
+singular vectors, raw matrices, per-column statistics (`column_stats`), and optional
+row/column value-statistic vectors are moved from JSON into `result.npz`. The JSON
+stores `*_ref` references that can be loaded with
+`tensor_spectra.logging.resolve_array`. Without the sidecar they are written inline as
+JSON lists.
+
+`result.json` is written compact (no indentation), which keeps real runs about 2.7 times
+smaller; read one with `python -m json.tool result.json` or `jq .`.
