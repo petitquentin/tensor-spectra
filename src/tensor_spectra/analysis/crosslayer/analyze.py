@@ -10,10 +10,18 @@ from tensor_spectra.analysis.crosslayer.common import CrossLayerError
 from tensor_spectra.analysis.crosslayer.similarity import FeatureCache, similarity_matrix
 from tensor_spectra.config import TensorSpectraConfig
 from tensor_spectra.extraction import TargetBundle
+from tensor_spectra.spectral.decomposition import DecompositionCache
 
 
-def analyze_cross_layer(bundle: TargetBundle, config: TensorSpectraConfig) -> dict[str, Any]:
-    """Compute configured measures and clustering for one target bundle."""
+def analyze_cross_layer(
+    bundle: TargetBundle,
+    config: TensorSpectraConfig,
+    decompositions: DecompositionCache | None = None,
+) -> dict[str, Any]:
+    """Compute configured measures and clustering for one target bundle.
+
+    ``decompositions`` shares per-matrix decompositions with the approximation stage.
+    """
     if not config.cross_layer.enabled:
         return {"enabled": False, "reason": "cross_layer.enabled is false"}
     if config.cross_layer.targets is not None and bundle.target not in config.cross_layer.targets:
@@ -29,6 +37,7 @@ def analyze_cross_layer(bundle: TargetBundle, config: TensorSpectraConfig) -> di
                 top_k=config.cross_layer.top_k_subspace,
                 per_unit_matching=config.cross_layer.per_unit_matching,
                 cache=cache,
+                decompositions=decompositions,
             )
         except CrossLayerError as exc:
             measures[measure] = {"enabled": False, "error": str(exc)}
@@ -45,6 +54,7 @@ def analyze_cross_layer(bundle: TargetBundle, config: TensorSpectraConfig) -> di
                 top_k=config.cross_layer.top_k_subspace,
                 per_unit_matching=config.cross_layer.per_unit_matching,
                 cache=cache,
+                decompositions=decompositions,
             )
         except CrossLayerError as exc:
             clustering_source = None

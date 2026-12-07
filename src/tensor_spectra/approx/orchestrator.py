@@ -8,10 +8,11 @@ import numpy as np
 
 from tensor_spectra.approx.calibration import CalibrationProvider
 from tensor_spectra.approx.combined import combined_pareto
-from tensor_spectra.approx.low_rank import low_rank_curve, svd64, weighted_low_rank_curve
+from tensor_spectra.approx.low_rank import low_rank_curve, resolve_ranks, weighted_low_rank_curve
 from tensor_spectra.approx.quant import quantization_curve
 from tensor_spectra.config import TensorSpectraConfig
 from tensor_spectra.extraction import TargetBundle
+from tensor_spectra.spectral.decomposition import DecompositionCache
 
 
 def _mean_curve(records: list[dict[str, Any]], section: str, key: str) -> list[float | None]:
@@ -48,11 +49,14 @@ def analyze_bundle_approximation(
     bundle: TargetBundle,
     config: TensorSpectraConfig,
     calibration: CalibrationProvider | None = None,
+    decompositions: DecompositionCache | None = None,
 ) -> dict[str, Any]:
     """Compute per-record curves and target means without target-specific assumptions.
 
     With ``approximation.low_rank.whiten``, ``calibration`` supplies the input weighting of
     each record (see :mod:`tensor_spectra.approx.calibration`); the raw curve is always kept.
+    ``decompositions`` may hold decompositions already computed by another stage (e.g.
+    cross-layer analysis); each record's entry is dropped once its curves are computed.
     """
     if not config.approximation.enabled:
         return {"enabled": False, "reason": "approximation.enabled is false"}
@@ -65,9 +69,13 @@ def analyze_bundle_approximation(
     quantization_config = config.approximation.quantization
     combined_config = config.approximation.combined
     provider, skipped_whitening = _whitening_plan(bundle, config, calibration)
+    cache = decompositions if decompositions is not None else DecompositionCache()
     records: list[dict[str, Any]] = []
     for record in bundle.records:
-        decomposition = svd64(record.matrix)
+        # Every curve reads the singular values and at most max(ranks) leading vectors.
+        shape = (int(record.matrix.shape[0]), int(record.matrix.shape[1]))
+        decomposition = cache.get(record.matrix, max(resolve_ranks(low_rank_config.ranks, shape)))
+        cache.discard(record.matrix)
         low_rank = low_rank_curve(
             record.matrix,
             low_rank_config.ranks,

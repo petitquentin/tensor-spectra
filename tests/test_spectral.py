@@ -284,3 +284,73 @@ def test_batched_analysis_matches_single_matrix_results(options: SpectralOptions
         same(result, single)
     assert batched[2]["issues"] == ["zero_matrix"]
     assert batched[3]["valid"] is False
+
+
+# Leading decompositions through the Gram matrix ---------------------------------------------
+
+
+def _decaying(rows: int, cols: int, seed: int = 3) -> torch.Tensor:
+    generator = torch.Generator().manual_seed(seed)
+    scales = torch.arange(1, cols + 1, dtype=torch.float64) ** -0.8
+    return torch.randn(rows, cols, generator=generator, dtype=torch.float64) * scales + 0.05
+
+
+@pytest.mark.parametrize("shape", [(160, 400), (400, 160), (200, 200)])
+def test_gram_decomposition_matches_an_exact_svd(shape: tuple[int, int]) -> None:
+    from tensor_spectra.spectral.decomposition import GRAM_MIN_SIDE, canonical_signs, leading_svd64
+
+    assert min(shape) >= GRAM_MIN_SIDE
+    matrix = _decaying(*shape)
+    rank = 24
+    left, singular_values, right_h = leading_svd64(matrix.float(), rank)
+    exact_left, exact_values, exact_right_h = canonical_signs(
+        torch.linalg.svd(matrix.float().double(), full_matrices=False)
+    )
+
+    assert left.shape == (shape[0], rank) and right_h.shape == (rank, shape[1])
+    assert singular_values.shape == exact_values.shape
+    torch.testing.assert_close(singular_values, exact_values, rtol=0, atol=1e-12 * exact_values[0])
+    # Same canonical signs, so the vectors themselves agree.
+    torch.testing.assert_close(left, exact_left[:, :rank], rtol=0, atol=1e-9)
+    torch.testing.assert_close(right_h, exact_right_h[:rank], rtol=0, atol=1e-9)
+    torch.testing.assert_close(
+        left.T @ left, torch.eye(rank, dtype=torch.float64), atol=1e-10, rtol=0
+    )
+
+
+def test_rank_deficient_leading_vectors_fall_back_to_an_exact_svd() -> None:
+    from tensor_spectra.spectral.decomposition import leading_svd64
+
+    generator = torch.Generator().manual_seed(5)
+    low_rank = torch.randn(150, 4, generator=generator) @ torch.randn(4, 300, generator=generator)
+    left, singular_values, right_h = leading_svd64(low_rank, 8)
+
+    assert bool(torch.isfinite(left).all() and torch.isfinite(right_h).all())
+    torch.testing.assert_close(left.T @ left, torch.eye(8, dtype=torch.float64), atol=1e-10, rtol=0)
+    reconstruction = (left[:, :4] * singular_values[:4]) @ right_h[:4]
+    torch.testing.assert_close(reconstruction, low_rank.double(), atol=1e-4, rtol=0)
+
+
+def test_decomposition_cache_computes_each_matrix_once_at_the_planned_rank(monkeypatch) -> None:
+    from tensor_spectra.spectral import decomposition
+
+    calls: list[int] = []
+    original = decomposition.leading_svd64
+
+    def counting(matrix: torch.Tensor, rank: int):
+        calls.append(rank)
+        return original(matrix, rank)
+
+    monkeypatch.setattr(decomposition, "leading_svd64", counting)
+    cache = decomposition.DecompositionCache(lambda shape: 12)
+    matrix = _decaying(40, 60).float()
+
+    first = cache.get(matrix, 4)
+    assert first[0].shape[1] == 12
+    assert cache.get(matrix, 12) is first
+    assert calls == [12]
+    cache.get(matrix, 20)  # more vectors than planned: recomputed once
+    assert calls == [12, 20]
+    cache.discard(matrix)
+    cache.get(matrix, 0)
+    assert calls == [12, 20, 12]

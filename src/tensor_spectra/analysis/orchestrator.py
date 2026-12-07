@@ -13,6 +13,7 @@ import torch
 
 from tensor_spectra.approx import analyze_attention_aware, analyze_bundle_approximation
 from tensor_spectra.approx.calibration import CalibrationProvider
+from tensor_spectra.approx.low_rank import resolve_ranks
 from tensor_spectra.config import TensorSpectraConfig
 from tensor_spectra.extraction import MatrixRecord, TargetBundle
 from tensor_spectra.results import AnalysisResult, TargetResult
@@ -22,6 +23,7 @@ from tensor_spectra.spectral import (
     analyze_spectrum,
     randomized_singular_values,
 )
+from tensor_spectra.spectral.decomposition import DecompositionCache
 
 from .crosslayer import analyze_cross_layer, cross_target_agreement
 from .subspaces import principal_angles
@@ -158,6 +160,18 @@ def _cross_layer_trends(
     }
 
 
+def _decomposition_cache(config: TensorSpectraConfig) -> DecompositionCache:
+    """A cache whose decompositions keep enough vectors for cross-layer and approximation."""
+
+    def rank_for(shape: tuple[int, int]) -> int:
+        rank = config.cross_layer.top_k_subspace if config.cross_layer.enabled else 0
+        if config.approximation.enabled:
+            rank = max(rank, *resolve_ranks(config.approximation.low_rank.ranks, shape))
+        return rank
+
+    return DecompositionCache(rank_for)
+
+
 def _analyze_target(
     bundle: TargetBundle,
     config: TensorSpectraConfig,
@@ -197,6 +211,8 @@ def _analyze_target(
         layer: _aggregate(metrics for _, metrics in items)
         for layer, items in records_by_layer.items()
     }
+    # Cross-layer analysis and approximation decompose the same single-unit layers.
+    decompositions = _decomposition_cache(config)
     target_result: dict[str, Any] = {
         "static": bundle.static,
         "axes": dict(bundle.records[0].axes),
@@ -207,8 +223,8 @@ def _analyze_target(
         if config.analysis.cross_layer_summary
         else {},
         "cross_unit_principal_angles": _cross_unit_angles(records_by_layer, config),
-        "inter_layer_similarity": analyze_cross_layer(bundle, config),
-        "approximation": analyze_bundle_approximation(bundle, config, calibration),
+        "inter_layer_similarity": analyze_cross_layer(bundle, config, decompositions),
+        "approximation": analyze_bundle_approximation(bundle, config, calibration, decompositions),
     }
 
     if config.analysis.granularity != "per_model":

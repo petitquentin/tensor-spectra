@@ -8,6 +8,7 @@ from typing import Literal
 import torch
 
 from tensor_spectra.analysis.crosslayer.common import CrossLayerError
+from tensor_spectra.spectral.decomposition import DecompositionCache, leading_svd64
 
 # Centered float64 copies are cached per layer only up to this size, so long sequences
 # (e.g. 65k tokens x 4k channels = 2 GiB per layer) fall back to recomputing per pair.
@@ -32,6 +33,7 @@ class MatrixFeatures:
     __slots__ = (
         "_basis_k",
         "_centered",
+        "_decompositions",
         "_dim",
         "_gram",
         "_left",
@@ -43,17 +45,26 @@ class MatrixFeatures:
         "_spectrum",
     )
 
-    def __init__(self, matrix: torch.Tensor) -> None:
+    def __init__(
+        self, matrix: torch.Tensor, decompositions: DecompositionCache | None = None
+    ) -> None:
+        """``decompositions`` shares this matrix's decomposition with other stages."""
         if not isinstance(matrix, torch.Tensor) or matrix.ndim != 2 or min(matrix.shape) <= 0:
             raise CrossLayerError("cross-layer inputs must be non-empty matrices")
         self._matrix: torch.Tensor | None = matrix
+        self._decompositions = decompositions
         self._parts: tuple[torch.Tensor, ...] = (matrix,)
         self._dim = 0
         self._shape = (int(matrix.shape[0]), int(matrix.shape[1]))
         self._reset()
 
     @classmethod
-    def concatenated(cls, parts: Sequence[torch.Tensor], dim: int) -> MatrixFeatures:
+    def concatenated(
+        cls,
+        parts: Sequence[torch.Tensor],
+        dim: int,
+        decompositions: DecompositionCache | None = None,
+    ) -> MatrixFeatures:
         """Features of ``torch.cat(parts, dim)`` that never keep the concatenation alive.
 
         A whole-layer representation (all heads side by side) is as large as the layer's
@@ -62,7 +73,7 @@ class MatrixFeatures:
         the float64 matrix is assembled when a derived quantity needs it.
         """
         if len(parts) == 1:
-            return cls(parts[0])
+            return cls(parts[0], decompositions)
         for part in parts:
             if not isinstance(part, torch.Tensor) or part.ndim != 2 or min(part.shape) <= 0:
                 raise CrossLayerError("cross-layer inputs must be non-empty matrices")
@@ -71,6 +82,7 @@ class MatrixFeatures:
             raise CrossLayerError("concatenated parts do not share their other dimension")
         features = cls.__new__(cls)
         features._matrix = None
+        features._decompositions = None
         features._parts = tuple(parts)
         features._dim = dim
         size = sum(int(part.shape[dim]) for part in parts)
@@ -144,7 +156,10 @@ class MatrixFeatures:
         return self._self_norm
 
     def _decompose(self, k: int) -> None:
-        left, singular_values, right_h = torch.linalg.svd(self.as_float64(), full_matrices=False)
+        if self._matrix is not None and self._decompositions is not None:
+            left, singular_values, right_h = self._decompositions.get(self._matrix, k)
+        else:
+            left, singular_values, right_h = leading_svd64(self.as_float64(), k)
         self._spectrum = singular_values
         self._basis_k = k
         self._left = left[:, :k].contiguous()
@@ -160,7 +175,8 @@ class MatrixFeatures:
 
     def spectrum(self) -> torch.Tensor:
         if self._spectrum is None:
-            self._spectrum = torch.linalg.svdvals(self.as_float64())
+            self._decompose(0)
+        assert self._spectrum is not None
         return self._spectrum
 
 

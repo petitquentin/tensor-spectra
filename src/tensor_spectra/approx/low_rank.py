@@ -8,6 +8,12 @@ from typing import Any
 
 import torch
 
+from tensor_spectra.spectral.decomposition import (
+    Decomposition,
+    canonical_signs,
+    leading_svd64,
+)
+
 
 class ApproximationError(ValueError):
     """Raised when an approximation input or option is invalid."""
@@ -42,25 +48,11 @@ def resolve_ranks(ranks: Sequence[int | float], matrix_shape: tuple[int, int]) -
     return sorted(resolved)
 
 
-Decomposition = tuple[torch.Tensor, torch.Tensor, torch.Tensor]
-
-
-def canonical_signs(decomposition: Decomposition) -> Decomposition:
-    """Fix the sign of each singular pair so the largest-magnitude entry of ``u_i`` is positive.
-
-    Singular vectors are only defined up to a joint sign flip of ``(u_i, v_i)``, and LAPACK
-    builds pick different signs. Reconstructions are sign-invariant, but quantizing the
-    factors (combined low-rank + quantization) is not, so the convention makes those errors
-    reproducible across platforms.
-    """
-    left, singular_values, right_h = decomposition
-    pivots = left.abs().argmax(dim=0, keepdim=True)
-    signs = torch.where(torch.gather(left, 0, pivots) < 0, -1.0, 1.0).to(left.dtype)
-    return left * signs, singular_values, right_h * signs.reshape(-1, 1)
-
-
 def svd64(matrix: torch.Tensor) -> Decomposition:
-    """Economy float64 SVD ``(U, S, Vh)`` with canonical signs, for reuse across curves."""
+    """Exact economy float64 SVD ``(U, S, Vh)`` with canonical signs (all vectors).
+
+    Analyses that only need the leading vectors use :func:`leading_svd64` instead.
+    """
     return canonical_signs(torch.linalg.svd(_matrix(matrix), full_matrices=False))
 
 
@@ -134,7 +126,8 @@ def low_rank_curve(
 ) -> dict[str, Any]:
     """Compute exact SVD-tail reconstruction errors for every requested rank.
 
-    ``decomposition`` may carry a precomputed :func:`svd64` of ``matrix``.
+    ``decomposition`` may carry a precomputed :func:`svd64` or :func:`leading_svd64` of
+    ``matrix`` with at least ``max(ranks)`` leading vectors.
     """
     value = _matrix(matrix)
     resolved = resolve_ranks(ranks, tuple(value.shape))
@@ -200,6 +193,5 @@ def weighted_low_rank_curve(
     """
     resolved = resolve_ranks(ranks, matrix_shape)
     _check_norms(error_norms)
-    value = weighted.detach().to(device="cpu").to(dtype=torch.float64)
-    singular_values = torch.linalg.svdvals(value)[: min(matrix_shape)]
+    singular_values = leading_svd64(weighted, 0)[1][: min(matrix_shape)]
     return _tail_curves(singular_values, resolved, error_norms)

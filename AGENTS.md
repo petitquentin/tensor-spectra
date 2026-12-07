@@ -35,7 +35,8 @@ src/tensor_spectra/
   models/        pinned loading, architecture introspection
   data/          benchmark adapters -> BenchmarkSample
   extraction/    registry + driver; targets/<family>.py plugins -> MatrixRecord/TargetBundle
-  spectral/      pure per-matrix engine (engine.py), randomized SVD
+  spectral/      pure per-matrix engine (engine.py), randomized SVD, float64 leading
+                 decompositions via the Gram matrix + shared cache (decomposition.py)
   analysis/      orchestrator.py (run/analyze_target), crosslayer/ package
   approx/        low_rank, quant, combined, functional (attention-aware), orchestrator
   logging/       result document, result.schema.json, NPZ sidecars
@@ -60,8 +61,11 @@ docs/            user docs; history/ holds the original SPECS.md and past audits
 - Cross-layer, approximation, and attention-aware math runs in `float64`, on the CPU except the
   attention-output softmax (capture device, CPU fallback on OOM); captures may be on GPU, so move
   operands explicitly before mixing tensors.
-- Never recompute a per-matrix decomposition inside a pairwise loop: cache it
-  (`analysis/crosslayer/features.py`, `approx.low_rank.svd64`).
+- Never recompute a per-matrix decomposition inside a pairwise loop or across stages: cache it
+  (`analysis/crosslayer/features.py`; `spectral.decomposition.DecompositionCache`, shared by
+  cross-layer and approximation for each target). Use `leading_svd64` when only the singular
+  values and the leading vectors are needed (it goes through the smaller Gram matrix for large
+  matrices); `approx.low_rank.svd64` is the exact full SVD.
 - Heavy stacks (matplotlib, plotly, dash) must stay lazily imported; `run` must not import them.
 - Failures are isolated per sample and per target and recorded under `failures`.
 - When a result field is added, removed, or renamed, update `results.py` (tests/test_results.py

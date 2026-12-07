@@ -26,7 +26,8 @@ def combined_pareto(
 ) -> dict[str, Any]:
     """Quantize truncated-SVD factors and select the best point under each budget.
 
-    ``decomposition`` may carry a precomputed ``svd64(matrix)`` to avoid recomputing it.
+    ``decomposition`` may carry a precomputed ``svd64(matrix)`` (or a leading decomposition
+    with at least ``max(ranks)`` vectors) to avoid recomputing it.
     """
     value = _matrix(matrix)
     resolved_ranks = resolve_ranks(ranks, tuple(value.shape))

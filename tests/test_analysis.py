@@ -244,3 +244,58 @@ def test_summary_result_stays_under_tiny_model_budget() -> None:
     result = run([matrices], config)
 
     assert estimate_result_bytes(result) < 2 * 1024 * 1024
+
+
+def _wide_bundle(target: str, *, layers: int = 3, rows: int = 160, cols: int = 224) -> TargetBundle:
+    generator = torch.Generator().manual_seed(9)
+    base = torch.randn(rows, cols, generator=generator)
+    scales = torch.arange(1, cols + 1, dtype=torch.float32) ** -0.6
+    return bundle(
+        target,
+        [
+            record(
+                target,
+                layer,
+                None,
+                (base + 0.5 * torch.randn(rows, cols, generator=generator)) * scales,
+            )
+            for layer in range(layers)
+        ],
+    )
+
+
+def _wide_config():
+    config = load_config(CONFIG_PATH)
+    config.targets.selected = ["hidden_states"]
+    config.approximation.low_rank.ranks = [4, 8, 16, 32]
+    config.approximation.combined.enabled = True
+    config.cross_layer.top_k_subspace = 16
+    return config
+
+
+def test_cross_layer_and_approximation_share_one_decomposition_per_matrix(monkeypatch) -> None:
+    from tensor_spectra.spectral import decomposition
+
+    calls: list[tuple[tuple[int, ...], int]] = []
+    original = decomposition.leading_svd64
+
+    def counting(matrix: torch.Tensor, rank: int):
+        calls.append((tuple(matrix.shape), rank))
+        return original(matrix, rank)
+
+    monkeypatch.setattr(decomposition, "leading_svd64", counting)
+    run({"hidden_states": _wide_bundle("hidden_states")}, _wide_config())
+    # One decomposition per layer, at the largest rank either stage needs.
+    assert calls == [((160, 224), 32)] * 3
+
+
+def test_gram_decompositions_reproduce_exact_svd_results(monkeypatch) -> None:
+    from golden.harness import diff, normalize
+    from tensor_spectra.spectral import decomposition
+
+    bundles = {"hidden_states": _wide_bundle("hidden_states")}
+    config = _wide_config()
+    gram = run(bundles, config)
+    monkeypatch.setattr(decomposition, "GRAM_MIN_SIDE", 10**9)
+    exact = run(bundles, config)
+    assert diff(normalize(exact), normalize(gram)) == []
