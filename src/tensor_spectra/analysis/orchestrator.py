@@ -14,6 +14,7 @@ import torch
 from tensor_spectra.approx import analyze_attention_aware, analyze_bundle_approximation
 from tensor_spectra.approx.calibration import CalibrationProvider
 from tensor_spectra.approx.low_rank import resolve_ranks
+from tensor_spectra.approx.orchestrator import approximation_skip_reason
 from tensor_spectra.config import TensorSpectraConfig
 from tensor_spectra.extraction import MatrixRecord, TargetBundle
 from tensor_spectra.results import AnalysisResult, TargetResult
@@ -23,7 +24,11 @@ from tensor_spectra.spectral import (
     analyze_spectrum,
     randomized_singular_values,
 )
-from tensor_spectra.spectral.decomposition import DecompositionCache
+from tensor_spectra.spectral.decomposition import (
+    GRAM_MIN_SIDE,
+    Decomposition,
+    DecompositionCache,
+)
 
 from .crosslayer import analyze_cross_layer, cross_target_agreement
 from .subspaces import principal_angles
@@ -172,6 +177,32 @@ def _decomposition_cache(config: TensorSpectraConfig) -> DecompositionCache:
     return DecompositionCache(rank_for)
 
 
+def _shared_spectral_decompositions(
+    bundle: TargetBundle,
+    records: list[MatrixRecord],
+    config: TensorSpectraConfig,
+    options: SpectralOptions,
+    decompositions: DecompositionCache,
+) -> list[Decomposition | None] | None:
+    """Float64 decompositions the spectral stage can reuse instead of its own fp32 SVD.
+
+    Approximation decomposes every record of its targets in float64 anyway; for large
+    matrices (smaller side at least ``GRAM_MIN_SIDE``) the spectral stage computes that
+    decomposition first, through the shared cache, and skips its fp32 SVD. Small matrices,
+    cheap in a batched fp32 SVD, keep it and add nothing to the cache.
+    """
+    if approximation_skip_reason(bundle.target, config) is not None:
+        return None
+    rank = options.top_k_vectors if options.compute_singular_vectors else 0
+    shared = [
+        decompositions.get(record.matrix, rank)
+        if min(record.matrix.shape) >= GRAM_MIN_SIDE
+        else None
+        for record in records
+    ]
+    return shared if any(item is not None for item in shared) else None
+
+
 def _analyze_target(
     bundle: TargetBundle,
     config: TensorSpectraConfig,
@@ -180,6 +211,8 @@ def _analyze_target(
 ) -> dict[str, Any]:
     records_by_layer: dict[int, list[tuple[MatrixRecord, dict[str, Any]]]] = defaultdict(list)
     all_metrics: list[dict[str, Any]] = []
+    # The spectral stage, cross-layer analysis and approximation share float64 decompositions.
+    decompositions = _decomposition_cache(config)
     ordered = sorted(
         bundle.records,
         key=lambda item: (item.layer, -1 if item.unit is None else item.unit),
@@ -200,7 +233,11 @@ def _analyze_target(
         ]
     else:
         # One batched engine call per target: same-shape matrices share SVD/stat kernels.
-        spectra = analyze_matrices([record.matrix for record in ordered], options)
+        spectra = analyze_matrices(
+            [record.matrix for record in ordered],
+            options,
+            _shared_spectral_decompositions(bundle, ordered, config, options, decompositions),
+        )
     for record, metrics in zip(ordered, spectra, strict=True):
         if config.output.verbosity == "summary":
             metrics.pop("singular_values", None)
@@ -211,8 +248,6 @@ def _analyze_target(
         layer: _aggregate(metrics for _, metrics in items)
         for layer, items in records_by_layer.items()
     }
-    # Cross-layer analysis and approximation decompose the same single-unit layers.
-    decompositions = _decomposition_cache(config)
     target_result: dict[str, Any] = {
         "static": bundle.static,
         "axes": dict(bundle.records[0].axes),

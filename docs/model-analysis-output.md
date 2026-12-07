@@ -98,7 +98,10 @@ For each matrix retained at `per_unit` granularity, TensorSpectra calculates:
 - `flags.rope_applied`: whether RoPE has been applied when known.
 - `flags.hook_point`: extraction hook point when relevant.
 - `shape`: matrix shape as `[rows, columns]`.
-- `analysis_dtype`: currently always `float32`.
+- `analysis_dtype`: precision of the decomposition the spectrum comes from: `float32` (the
+  engine's own SVD), or `float64` when a run reused the float64 decomposition shared with
+  approximation (smaller side of at least 128, target with approximation curves). Values are
+  stored as float32 either way.
 - `valid`: whether numerical analysis succeeded for this matrix.
 - `issues`: issue flags such as `zero_matrix`, `non_finite_input`, or
   `invalid_spectrum`.

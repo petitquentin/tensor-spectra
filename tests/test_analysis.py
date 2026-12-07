@@ -299,3 +299,38 @@ def test_gram_decompositions_reproduce_exact_svd_results(monkeypatch) -> None:
     monkeypatch.setattr(decomposition, "GRAM_MIN_SIDE", 10**9)
     exact = run(bundles, config)
     assert diff(normalize(exact), normalize(gram)) == []
+
+
+def test_spectral_stage_reuses_the_shared_float64_decomposition(monkeypatch) -> None:
+    from golden.harness import diff, normalize
+    from tensor_spectra.spectral import engine
+
+    bundles = {"hidden_states": _wide_bundle("hidden_states")}
+    config = _wide_config()
+    config.cross_layer.enabled = False
+    svd_calls: list[int] = []
+    original_svdvals = torch.linalg.svdvals
+
+    def counting_svdvals(value: torch.Tensor) -> torch.Tensor:
+        svd_calls.append(len(value))
+        return original_svdvals(value)
+
+    monkeypatch.setattr(engine.torch.linalg, "svdvals", counting_svdvals)
+    shared = run(bundles, config)["targets"]["hidden_states"]
+    assert svd_calls == []
+
+    config.approximation.enabled = False
+    fp32 = run(bundles, config)["targets"]["hidden_states"]
+    assert svd_calls == [3]
+
+    def units(result) -> list[dict]:
+        return [
+            {key: value for key, value in unit.items() if key != "analysis_dtype"}
+            for layer in result["layers"]
+            for unit in layer["units"]
+        ]
+
+    assert {unit["analysis_dtype"] for layer in shared["layers"] for unit in layer["units"]} == {
+        "float64"
+    }
+    assert diff(normalize(units(fp32)), normalize(units(shared))) == []

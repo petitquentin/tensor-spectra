@@ -54,7 +54,8 @@ Every target is normalized before analysis, so analysis code never branches on m
 ## Invariants and conventions
 
 - Analysis is target-agnostic: anything target-specific belongs in an extraction plugin.
-- Spectral metrics are computed in `float32`; approximation, cross-layer, and attention-aware
+- Spectral metrics are computed in `float32` (from the shared float64 decomposition for large
+  matrices of targets with approximation curves); approximation, cross-layer, and attention-aware
   computations use `float64` (on the CPU, except attention outputs, which run on the capture
   device with a CPU fallback). Attention logit errors use the exact Gram identity
   `||Q A^T||_F^2 = <Q^T Q, A^T A>_F` instead of forming `[T, T]` logits.

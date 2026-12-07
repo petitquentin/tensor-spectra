@@ -45,6 +45,15 @@ def _whitening_plan(
     return calibration, None
 
 
+def approximation_skip_reason(target: str, config: TensorSpectraConfig) -> str | None:
+    """Why approximation curves are not computed for ``target``, or ``None`` if they are."""
+    if not config.approximation.enabled:
+        return "approximation.enabled is false"
+    if config.approximation.targets is not None and target not in config.approximation.targets:
+        return "target is excluded by approximation.targets"
+    return None
+
+
 def analyze_bundle_approximation(
     bundle: TargetBundle,
     config: TensorSpectraConfig,
@@ -58,13 +67,9 @@ def analyze_bundle_approximation(
     ``decompositions`` may hold decompositions already computed by another stage (e.g.
     cross-layer analysis); each record's entry is dropped once its curves are computed.
     """
-    if not config.approximation.enabled:
-        return {"enabled": False, "reason": "approximation.enabled is false"}
-    if (
-        config.approximation.targets is not None
-        and bundle.target not in config.approximation.targets
-    ):
-        return {"enabled": False, "reason": "target is excluded by approximation.targets"}
+    skip_reason = approximation_skip_reason(bundle.target, config)
+    if skip_reason is not None:
+        return {"enabled": False, "reason": skip_reason}
     low_rank_config = config.approximation.low_rank
     quantization_config = config.approximation.quantization
     combined_config = config.approximation.combined

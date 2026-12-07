@@ -63,9 +63,9 @@ docs/            user docs; history/ holds the original SPECS.md and past audits
   operands explicitly before mixing tensors.
 - Never recompute a per-matrix decomposition inside a pairwise loop or across stages: cache it
   (`analysis/crosslayer/features.py`; `spectral.decomposition.DecompositionCache`, shared by
-  cross-layer and approximation for each target). Use `leading_svd64` when only the singular
-  values and the leading vectors are needed (it goes through the smaller Gram matrix for large
-  matrices); `approx.low_rank.svd64` is the exact full SVD.
+  the spectral stage, cross-layer and approximation for each target). Use `leading_svd64` when
+  only the singular values and the leading vectors are needed (it goes through the smaller Gram
+  matrix for large matrices); `approx.low_rank.svd64` is the exact full SVD.
 - Heavy stacks (matplotlib, plotly, dash) must stay lazily imported; `run` must not import them.
 - Failures are isolated per sample and per target and recorded under `failures`.
 - When a result field is added, removed, or renamed, update `results.py` (tests/test_results.py

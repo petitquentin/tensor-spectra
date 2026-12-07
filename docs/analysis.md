@@ -9,6 +9,12 @@ norms, stable/effective/numerical/energy ranks, condition number, power-law or e
 row/column norm summaries, per-column dynamic range and kurtosis, and optional coherence/top-k
 singular vectors described in the specification.
 
+In a run, matrices whose smaller side has at least 128 entries and whose target has
+approximation curves skip the fp32 SVD: the engine reads the float64 decomposition that
+approximation and cross-layer analysis share (see below), rounded to float32, and the result
+says `analysis_dtype: float64`. Its singular values are at least as accurate as an fp32 SVD;
+singular vectors may come out with the opposite sign (they are only defined up to sign).
+
 ```python
 import torch
 
@@ -79,7 +85,8 @@ pareto = combined_pareto(matrix, [1, 2, 4], [2, 4, 8], [1.0, 2.0, 4.0])
 
 Absolute and fractional ranks are supported. The curves only need the singular values and the
 leading `max(ranks)` singular vectors. In a run, each per-layer matrix is decomposed once in
-float64 and shared with cross-layer analysis (principal angles and spectral divergence). When the
+float64 and shared with cross-layer analysis (principal angles and spectral divergence) and,
+for large matrices, the spectral engine. When the
 smaller side has at least 128 entries, the decomposition comes from the eigendecomposition of
 the smaller Gram matrix (`A Aᵀ` or `Aᵀ A`) instead of an SVD: 1.5x to 15x faster, with singular
 values within about `1e-12 · σ₁` of an exact SVD. The analysis falls back to an exact SVD when a
@@ -128,6 +135,11 @@ zero-error baselines.
 Every point is the error measured at that rank or bit width; curves are never smoothed. Low-rank
 logit error is non-increasing in the rank by construction, but attention-output error and
 quantization errors can rise from one point to the next, and such steps are reported as measured.
+
+Cost: logit errors use Gram matrices and never form the `[T, T]` logits. Attention outputs are
+computed in float64 for the exact keys/values and every approximation, by blocks of 512 query
+rows that only read the keys before them, so the masked upper triangle is skipped (results are
+identical to a full masked softmax). This stage still grows as `T²` per query head.
 
 Pre- and post-RoPE keys can be captured through architecture-checked hooks and compared directly:
 

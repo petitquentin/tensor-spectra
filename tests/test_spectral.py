@@ -354,3 +354,46 @@ def test_decomposition_cache_computes_each_matrix_once_at_the_planned_rank(monke
     cache.discard(matrix)
     cache.get(matrix, 0)
     assert calls == [12, 20, 12]
+
+
+def test_shared_float64_decompositions_replace_the_fp32_svd() -> None:
+    from tensor_spectra.spectral import analyze_matrices
+    from tensor_spectra.spectral.decomposition import leading_svd64
+
+    generator = torch.Generator().manual_seed(5)
+    scales = torch.arange(1, 301, dtype=torch.float32) ** -0.7
+    matrices = [torch.randn(200, 300, generator=generator) * scales for _ in range(2)]
+    options = SpectralOptions(compute_singular_vectors=True, top_k_vectors=8)
+
+    fp32 = analyze_matrices(matrices, options)
+    shared = analyze_matrices(
+        matrices, options, [leading_svd64(matrices[0], 8), leading_svd64(matrices[1], 8)]
+    )
+
+    for expected, actual in zip(fp32, shared, strict=True):
+        assert expected["analysis_dtype"] == "float32"
+        assert actual["analysis_dtype"] == "float64"
+        np.testing.assert_allclose(
+            actual["singular_values"], expected["singular_values"], rtol=1e-4, atol=1e-6
+        )
+        assert actual["rank"]["algebraic"] == expected["rank"]["algebraic"]
+        assert actual["energy_rank"] == expected["energy_rank"]
+        assert actual["norms"]["spectral"] == pytest.approx(expected["norms"]["spectral"], 1e-5)
+        assert actual["coherence"] == pytest.approx(expected["coherence"], rel=1e-4)
+        for side in ("left", "right"):
+            ours = actual["singular_vectors"][side]
+            theirs = expected["singular_vectors"][side]
+            assert ours.shape == theirs.shape == (200 if side == "left" else 300, 8)
+            # Vectors are defined up to a joint sign flip per pair.
+            np.testing.assert_allclose(
+                (ours * theirs).sum(dim=0).abs(), torch.ones(8), rtol=0, atol=1e-4
+            )
+        assert actual["col_norm_stats"] == expected["col_norm_stats"]
+
+
+def test_shared_decompositions_must_match_the_matrices() -> None:
+    from tensor_spectra.spectral import analyze_matrices
+    from tensor_spectra.spectral.engine import SpectralInputError
+
+    with pytest.raises(SpectralInputError, match="one entry"):
+        analyze_matrices([torch.eye(3), torch.eye(3)], decompositions=[None])
