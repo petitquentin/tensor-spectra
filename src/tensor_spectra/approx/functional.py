@@ -85,8 +85,11 @@ def _quantized_versions(
     ]
 
 
-# Upper bound on the float64 [n, T, T] logits tensor materialized per batch of approximations.
+# Upper bound on the float64 [n, block, T] logits tensor materialized per batch of approximations.
 _ATTENTION_BATCH_BYTES = 512 * 2**20
+# Query rows per causal block: block i only reads the keys before its end, which skips almost
+# all of the masked upper triangle (about 2x less work at T = 4096).
+_QUERY_BLOCK = 512
 
 
 def _gram(matrix: torch.Tensor) -> torch.Tensor:
@@ -120,10 +123,23 @@ def _causal_outputs(
     values: torch.Tensor,
     mask: torch.Tensor,
 ) -> torch.Tensor:
-    """Causal attention outputs for a batch ``[n, T, d]`` of keys/values (float64)."""
-    logits = queries @ keys.transpose(-1, -2) / math.sqrt(queries.shape[-1])
-    probabilities = torch.softmax(logits.masked_fill(mask, -torch.inf), dim=-1)
-    return probabilities @ values
+    """Causal attention outputs for a batch ``[n, T, d]`` of keys/values (float64).
+
+    Query rows are processed in blocks of ``mask.shape[0]``: a block ending at row ``e`` only
+    forms logits against the first ``e`` keys and masks its own diagonal square with
+    ``mask``, the strict upper triangle of a ``[block, block]`` square. Masked entries
+    contribute exactly zero to the softmax, so the result equals the full masked softmax.
+    """
+    tokens = queries.shape[0]
+    block = mask.shape[0]
+    scale = math.sqrt(queries.shape[-1])
+    outputs = values.new_empty((values.shape[0], tokens, values.shape[-1]))
+    for start in range(0, tokens, block):
+        end = min(start + block, tokens)
+        logits = queries[start:end] @ keys[:, :end].transpose(-1, -2) / scale
+        logits[..., start:].masked_fill_(mask[: end - start, : end - start], -torch.inf)
+        outputs[:, start:end] = torch.softmax(logits, dim=-1) @ values[:, :end]
+    return outputs
 
 
 def _output_errors(
@@ -138,7 +154,7 @@ def _output_errors(
     Approximations are processed in batches bounded by ``_ATTENTION_BATCH_BYTES``.
     """
     tokens = queries.shape[0]
-    chunk = max(1, _ATTENTION_BATCH_BYTES // max(tokens * tokens * 8, 1))
+    chunk = max(1, _ATTENTION_BATCH_BYTES // max(mask.shape[0] * tokens * 8, 1))
     denominator = torch.linalg.matrix_norm(baseline_output)
     errors: list[float | None] = []
     for start in range(0, len(approximated_keys), chunk):
@@ -165,15 +181,17 @@ def _attention_output_errors(
     masks: dict[tuple[int, str], torch.Tensor],
 ) -> tuple[list[float | None], list[float | None]]:
     """Low-rank and quantized output errors, on ``device`` with a CPU fallback on OOM."""
-    tokens = query.shape[0]
-    mask_key = (tokens, str(device))
+    block = min(query.shape[0], _QUERY_BLOCK)
+    mask_key = (block, str(device))
     if mask_key not in masks:
         masks[mask_key] = torch.triu(
-            torch.ones(tokens, tokens, dtype=torch.bool, device=device), diagonal=1
+            torch.ones(block, block, dtype=torch.bool, device=device), diagonal=1
         )
     mask = masks[mask_key]
     q = query.to(device)
-    baseline = _causal_outputs(q, key["exact"].to(device), value["exact"].to(device), mask)
+    baseline = _causal_outputs(
+        q, key["exact"].to(device).unsqueeze(0), value["exact"].to(device).unsqueeze(0), mask
+    )[0]
     return (
         _output_errors(q, baseline, key["low_rank_on"](device), value["low_rank_on"](device), mask),
         _output_errors(

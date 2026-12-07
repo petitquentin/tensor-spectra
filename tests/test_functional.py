@@ -212,3 +212,21 @@ def test_attention_aware_accepts_accelerator_resident_bundles() -> None:
     expected = analyze_attention_aware(cpu_bundles, config)
     actual = analyze_attention_aware(cuda_bundles, config)
     assert diff(normalize(expected), normalize(actual)) == []
+
+
+@pytest.mark.parametrize("block", [1, 7, 16, 40])
+def test_blocked_causal_outputs_match_the_full_masked_softmax(block) -> None:
+    from tensor_spectra.approx.functional import _causal_outputs
+
+    generator = torch.Generator().manual_seed(3)
+    tokens, channels = 37, 8
+    queries = torch.randn(tokens, channels, generator=generator, dtype=torch.float64)
+    keys = torch.randn(3, tokens, channels, generator=generator, dtype=torch.float64)
+    values = torch.randn(3, tokens, channels, generator=generator, dtype=torch.float64)
+    mask = torch.triu(torch.ones(block, block, dtype=torch.bool), diagonal=1)
+
+    blocked = _causal_outputs(queries, keys, values, mask)
+
+    for index in range(3):
+        _, expected = causal_attention(queries, keys[index], values[index])
+        torch.testing.assert_close(blocked[index], expected, rtol=1e-12, atol=1e-12)
