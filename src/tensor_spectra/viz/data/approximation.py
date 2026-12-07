@@ -54,6 +54,16 @@ def approximation_data(occurrences: Sequence[TargetOccurrence]) -> dict[str, Any
         [block.get("low_rank", {}) for block in blocks],
         ("frobenius_error", "spectral_error", "energy_retained"),
     )
+    whitened = [
+        whitening
+        for block in blocks
+        if isinstance((whitening := block.get("low_rank", {}).get("whitening")), dict)
+        and whitening.get("applied")
+    ]
+    if whitened:
+        result["low_rank"]["whitening"] = _average_curve_section(
+            whitened, ("frobenius_error", "spectral_error", "energy_retained")
+        )
     result["quantization"] = _average_curve_section(
         [block.get("quantization", {}) for block in blocks],
         ("frobenius_error", "mse", "sqnr_db"),

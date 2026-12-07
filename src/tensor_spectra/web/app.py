@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -11,53 +12,86 @@ from dash import Dash, Input, Output, State, callback_context, dcc, html, no_upd
 from tensor_spectra.logging import ResultValidationError
 from tensor_spectra.viz import load_results
 from tensor_spectra.web.data import (
+    EXPORT_SIZE,
     METRICS,
+    SERIES_NAMES,
+    ExportError,
+    ResultLibrary,
     build_figure,
     control_options,
     decode_uploaded_result,
     empty_figure,
-    run_from_store,
-    run_to_store,
+    figure_to_pdf,
     target_selector_style,
+    unique_run_labels,
 )
 
 _CONTROL_STYLE = {"minWidth": "170px", "flex": "1"}
+InitialInput = str | Path | Sequence[str | Path] | None
 
 
 def _options(values: list[Any]) -> list[dict[str, Any]]:
     return [{"label": str(value).replace("_", " "), "value": value} for value in values]
 
 
-def _initial_result(path: str | Path | None) -> tuple[dict[str, Any] | None, str]:
-    if path is None:
-        return None, "Load a result path or upload a result.json file."
-    runs = load_results([path])
-    return run_to_store(runs[0]), f"Loaded {runs[0].path}"
+def _paths(value: InitialInput) -> list[str | Path]:
+    if value is None:
+        return []
+    if isinstance(value, (str, Path)):
+        value = [value]
+    paths: list[str | Path] = []
+    for item in value:
+        if isinstance(item, str):
+            # The path box accepts several paths separated by commas or new lines.
+            paths.extend(
+                part.strip() for part in item.replace("\n", ",").split(",") if part.strip()
+            )
+        else:
+            paths.append(item)
+    return paths
 
 
-def create_app(initial_path: str | Path | None = None) -> Dash:
+def _loaded_status(runs: list[Any], total: int) -> str:
+    if len(runs) == 1:
+        message = f"Loaded {runs[0].path} ({runs[0].model})"
+    else:
+        message = f"Loaded {len(runs)} results"
+    return message if total <= 1 else f"{message}; {total} results available to overlay"
+
+
+def create_app(initial_path: InitialInput = None) -> Dash:
     """Create a configured Dash app without starting a server."""
-    initial_store, initial_status = _initial_result(initial_path)
+    library = ResultLibrary()
+    initial_paths = _paths(initial_path)
+    initial_runs = load_results(initial_paths) if initial_paths else []
+    initial_keys = [library.add(run) for run in initial_runs]
+    initial_status = (
+        _loaded_status(initial_runs, len(initial_runs))
+        if initial_runs
+        else "Load result paths or upload result.json files."
+    )
     app = Dash(__name__, title="TensorSpectra Explorer", suppress_callback_exceptions=True)
     app.layout = html.Div(
         [
-            dcc.Store(id="result-store", data=initial_store, storage_type="memory"),
+            dcc.Store(id="result-store", data=initial_keys, storage_type="memory"),
+            dcc.Download(id="export-download"),
             html.H1("TensorSpectra Explorer"),
             html.Div(
                 [
                     dcc.Input(
                         id="path-input",
                         type="text",
-                        value=str(initial_path or ""),
-                        placeholder="/path/to/result.json",
+                        value=", ".join(str(path) for path in initial_paths),
+                        placeholder="/path/to/result.json, /path/to/runs/ (comma-separated)",
                         style={"flex": "1"},
                     ),
-                    html.Button("Load path", id="load-button", n_clicks=0),
+                    html.Button("Add path", id="load-button", n_clicks=0),
                     dcc.Upload(
                         id="upload-result",
                         children=html.Button("Upload result.json"),
-                        multiple=False,
+                        multiple=True,
                     ),
+                    html.Button("Clear", id="clear-button", n_clicks=0),
                 ],
                 style={"display": "flex", "gap": "8px"},
             ),
@@ -65,12 +99,17 @@ def create_app(initial_path: str | Path | None = None) -> Dash:
             html.Div(
                 [
                     html.Div(
-                        [html.Label("Target"), dcc.Dropdown(id="target-selector")],
+                        [html.Label("Runs"), dcc.Dropdown(id="run-selector", multi=True)],
+                        id="run-control",
+                        style=_CONTROL_STYLE,
+                    ),
+                    html.Div(
+                        [html.Label("Targets"), dcc.Dropdown(id="target-selector", multi=True)],
                         id="target-control",
                         style=_CONTROL_STYLE,
                     ),
                     html.Div(
-                        [html.Label("View"), dcc.Dropdown(id="view-selector")],
+                        [html.Label("View"), dcc.Dropdown(id="view-selector", clearable=False)],
                         style=_CONTROL_STYLE,
                     ),
                     html.Div(
@@ -108,22 +147,8 @@ def create_app(initial_path: str | Path | None = None) -> Dash:
                     html.Label("Visible series"),
                     dcc.Checklist(
                         id="series-selector",
-                        options=_options(
-                            [
-                                "row",
-                                "column",
-                                "frobenius_error",
-                                "spectral_error",
-                                "sqnr_db",
-                            ]
-                        ),
-                        value=[
-                            "row",
-                            "column",
-                            "frobenius_error",
-                            "spectral_error",
-                            "sqnr_db",
-                        ],
+                        options=_options(list(SERIES_NAMES)),
+                        value=list(SERIES_NAMES),
                         inline=True,
                     ),
                 ],
@@ -139,7 +164,7 @@ def create_app(initial_path: str | Path | None = None) -> Dash:
                 [
                     dcc.Dropdown(
                         id="export-format",
-                        options=_options(["png", "svg"]),
+                        options=_options(["png", "svg", "pdf"]),
                         value="png",
                         clearable=False,
                         style={"width": "110px"},
@@ -163,44 +188,80 @@ def create_app(initial_path: str | Path | None = None) -> Dash:
         Output("load-status", "children"),
         Input("load-button", "n_clicks"),
         Input("upload-result", "contents"),
+        Input("clear-button", "n_clicks"),
         State("path-input", "value"),
         State("upload-result", "filename"),
+        State("result-store", "data"),
         prevent_initial_call=True,
     )
     def load_result(
         load_clicks: int,
-        upload_contents: str | None,
+        upload_contents: list[str] | str | None,
+        clear_clicks: int,
         path_value: str | None,
-        upload_filename: str | None,
-    ) -> tuple[dict[str, Any] | Any, str]:
+        upload_filenames: list[str] | str | None,
+        keys: list[str] | None,
+    ) -> tuple[list[str] | Any, str]:
+        trigger = callback_context.triggered_id
+        if trigger == "clear-button":
+            library.clear()
+            return [], "Cleared all results."
         try:
-            trigger = callback_context.triggered_id
             if trigger == "upload-result" and upload_contents:
-                run = decode_uploaded_result(upload_contents, upload_filename)
-            elif load_clicks and path_value:
-                runs = load_results([path_value])
-                run = runs[0]
+                contents = (
+                    upload_contents if isinstance(upload_contents, list) else [upload_contents]
+                )
+                names = upload_filenames if isinstance(upload_filenames, list) else []
+                runs = [
+                    decode_uploaded_result(content, names[index] if index < len(names) else None)
+                    for index, content in enumerate(contents)
+                ]
+            elif trigger == "load-button" and _paths(path_value):
+                runs = load_results(_paths(path_value))
             else:
                 return no_update, "Choose a result file or path."
-            return run_to_store(run), f"Loaded {run.path} ({run.model})"
         except (ResultValidationError, OSError, ValueError) as exc:
             return no_update, f"Error: {exc}"
+        loaded = list(keys or [])
+        for run in runs:
+            key = library.add(run)
+            if key not in loaded:
+                loaded.append(key)
+        return loaded, _loaded_status(runs, len(loaded))
+
+    @app.callback(
+        Output("run-selector", "options"),
+        Output("run-selector", "value"),
+        Output("run-control", "style"),
+        Input("result-store", "data"),
+    )
+    def populate_runs(keys: list[str] | None) -> tuple[list[dict[str, Any]], list[str], Any]:
+        runs = library.get(keys)
+        present = [key for key in keys or [] if library.get([key])]
+        options = [
+            {"label": label, "value": key}
+            for label, key in zip(unique_run_labels(runs), present, strict=True)
+        ]
+        # A new result is overlaid on the others; the selector appears once there are two.
+        return options, present, {**_CONTROL_STYLE, **target_selector_style(len(runs) <= 1)}
 
     @app.callback(
         Output("target-selector", "options"),
         Output("target-selector", "value"),
         Output("target-control", "style"),
-        Input("result-store", "data"),
+        Input("run-selector", "value"),
+        State("target-selector", "value"),
     )
     def populate_targets(
-        data: dict[str, Any] | None,
-    ) -> tuple[list[dict[str, Any]], Any, dict[str, str]]:
-        if not data:
-            return [], None, target_selector_style(True)
-        controls = control_options(run_from_store(data))
+        run_keys: list[str] | None, current: list[str] | None
+    ) -> tuple[list[dict[str, Any]], list[str], dict[str, str]]:
+        runs = library.get(run_keys)
+        if not runs:
+            return [], [], target_selector_style(True)
+        controls = control_options(runs, current)
         return (
             _options(controls["targets"]),
-            controls["target"],
+            controls["selected_targets"],
             {**_CONTROL_STYLE, **target_selector_style(controls["single_target"])},
         )
 
@@ -213,17 +274,21 @@ def create_app(initial_path: str | Path | None = None) -> Dash:
         Output("layer-selector", "value"),
         Output("unit-selector", "options"),
         Output("unit-selector", "value"),
-        Input("result-store", "data"),
+        Input("run-selector", "value"),
         Input("target-selector", "value"),
+        State("view-selector", "value"),
     )
-    def populate_controls(data: dict[str, Any] | None, target: str | None) -> tuple[Any, ...]:
-        if not data:
+    def populate_controls(
+        run_keys: list[str] | None, targets: list[str] | None, view: str | None
+    ) -> tuple[Any, ...]:
+        runs = library.get(run_keys)
+        if not runs or not targets:
             return [], None, [], [], [], [], [], []
-        controls = control_options(run_from_store(data), target)
+        controls = control_options(runs, targets)
         views = controls["views"]
         return (
             _options(views),
-            views[0] if views else None,
+            view if view in views else (views[0] if views else None),
             _options(controls["sequence_lengths"]),
             controls["sequence_lengths"],
             _options(controls["layers"]),
@@ -234,7 +299,7 @@ def create_app(initial_path: str | Path | None = None) -> Dash:
 
     @app.callback(
         Output("explorer-graph", "figure"),
-        Input("result-store", "data"),
+        Input("run-selector", "value"),
         Input("target-selector", "value"),
         Input("view-selector", "value"),
         Input("metric-selector", "value"),
@@ -244,8 +309,8 @@ def create_app(initial_path: str | Path | None = None) -> Dash:
         Input("series-selector", "value"),
     )
     def update_graph(
-        data: dict[str, Any] | None,
-        target: str | None,
+        run_keys: list[str] | None,
+        targets: list[str] | None,
         view: str | None,
         metric: str,
         lengths: list[int] | None,
@@ -253,11 +318,12 @@ def create_app(initial_path: str | Path | None = None) -> Dash:
         units: list[int] | None,
         visible_series: list[str] | None,
     ) -> go.Figure:
-        if not data or not target or not view:
+        runs = library.get(run_keys)
+        if not runs or not targets or not view:
             return empty_figure("Load a result and choose a view")
         return build_figure(
-            run_from_store(data),
-            target,
+            runs,
+            targets,
             view,
             metric=metric,
             sequence_lengths=lengths,
@@ -267,30 +333,52 @@ def create_app(initial_path: str | Path | None = None) -> Dash:
         )
 
     app.clientside_callback(
-        """
-        function(nClicks, format) {
-            if (!nClicks) { return window.dash_clientside.no_update; }
+        f"""
+        function(nClicks, format) {{
+            if (!nClicks) {{ return window.dash_clientside.no_update; }}
+            if (format === 'pdf') {{ return 'Rendering PDF on the server...'; }}
             const graph = document.querySelector('#explorer-graph .js-plotly-plot');
-            if (!graph) { return 'Plot is not ready'; }
-            Plotly.downloadImage(graph, {
+            if (!graph) {{ return 'Plot is not ready'; }}
+            Plotly.downloadImage(graph, {{
                 format: format || 'png',
                 filename: 'tensor_spectra-plot',
-                width: 1400,
-                height: 800,
+                width: {EXPORT_SIZE[0]},
+                height: {EXPORT_SIZE[1]},
                 scale: 1
-            });
+            }});
             return 'Export requested as ' + format.toUpperCase();
-        }
+        }}
         """,
         Output("export-status", "children"),
         Input("export-button", "n_clicks"),
         State("export-format", "value"),
     )
+
+    @app.callback(
+        Output("export-download", "data"),
+        Output("export-status", "children", allow_duplicate=True),
+        Input("export-button", "n_clicks"),
+        State("export-format", "value"),
+        State("explorer-graph", "figure"),
+        prevent_initial_call=True,
+    )
+    def export_pdf(
+        n_clicks: int, export_format: str, figure: dict[str, Any] | None
+    ) -> tuple[Any, Any]:
+        # Browsers only export PNG/SVG: PDF is rendered from the same figure on the server.
+        if export_format != "pdf" or not n_clicks or not figure:
+            return no_update, no_update
+        try:
+            content = figure_to_pdf(figure)
+        except ExportError as exc:
+            return no_update, str(exc)
+        return dcc.send_bytes(content, "tensor_spectra-plot.pdf"), "Exported PDF"
+
     return app
 
 
 def run_server(
-    input_path: str | Path | None = None,
+    input_path: InitialInput = None,
     *,
     host: str = "127.0.0.1",
     port: int = 8050,

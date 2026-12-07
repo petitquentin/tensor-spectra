@@ -58,8 +58,8 @@ class ColumnNormSummary(NormSummary):
 
 
 class ColumnStatistics(TypedDict):
-    dynamic_range: list[float]
-    excess_kurtosis: list[float]
+    dynamic_range: torch.Tensor
+    excess_kurtosis: torch.Tensor
 
 
 class Coherence(TypedDict):

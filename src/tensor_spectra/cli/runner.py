@@ -6,6 +6,7 @@ The run logic itself lives in :mod:`tensor_spectra.pipeline`.
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import sys
 from collections.abc import Sequence
@@ -90,7 +91,11 @@ def _parser() -> argparse.ArgumentParser:
     figures_parser.add_argument("--units", nargs="+", type=int)
     figures_parser.add_argument("--dpi", type=int, default=200)
     explore_parser = subparsers.add_parser("explore", help="launch the interactive web explorer")
-    explore_parser.add_argument("--input", help="optional initial result JSON or directory")
+    explore_parser.add_argument(
+        "--input",
+        nargs="+",
+        help="optional initial result JSON files or directories (several are overlaid)",
+    )
     explore_parser.add_argument("--host", default="127.0.0.1")
     explore_parser.add_argument("--port", type=int, default=8050)
     explore_parser.add_argument("--debug", action="store_true")
@@ -105,6 +110,10 @@ def _split_values(values: Sequence[str] | None) -> list[str] | None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Parse CLI arguments and return a process exit code."""
+    # Progress lines must reach a redirected log (nohup, cluster jobs) as they are printed,
+    # not when a block buffer fills: a long run would otherwise look stalled.
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(line_buffering=True)
     parser = _parser()
     try:
         args, overrides = parser.parse_known_args(argv)

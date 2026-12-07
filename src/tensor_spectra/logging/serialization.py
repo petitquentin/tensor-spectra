@@ -119,6 +119,11 @@ def serialize_value(
 
 def write_json(path: Path, document: dict[str, Any]) -> None:
     path.write_text(
-        json.dumps(document, allow_nan=False, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+        # Compact: indentation made real runs ~2.7x larger (250 MB for Llama-3.2-1B). Use
+        # `python -m json.tool result.json` or `jq .` to read one.
+        json.dumps(
+            document, allow_nan=False, ensure_ascii=False, separators=(",", ":"), sort_keys=True
+        )
+        + "\n",
         encoding="utf-8",
     )

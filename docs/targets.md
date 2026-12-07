@@ -19,6 +19,14 @@ bundles = capture_targets(model, input_ids, config)
 keys = bundles["kv_cache.K"]
 ```
 
+By default the first capture error is raised. Pass `failures={}` to isolate failures per target
+instead: a failing plugin (an out-of-memory error during the forward, a rejected input, a failed
+extraction or calibration) only loses its own targets, which are recorded in the dict as
+`target -> "ErrorType: message"`, and the other targets are still returned. If the shared forward
+itself fails, it is replayed once per plugin; a replayed plugin runs without the forward settings
+of the others (e.g. without the eager attention forced by `attention_probs`). `targets=[...]`
+captures a subset of `targets.selected`.
+
 Each `MatrixRecord` carries explicit axis semantics and RoPE flags. Each `TargetBundle` records
 the layer/unit counts, matrix shape, original runtime dtype, and whether the attention kernel was
 forced. GQA/MQA retains only distinct KV heads by default; set `targets.kv_cache.expand_gqa: true`

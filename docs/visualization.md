@@ -74,21 +74,37 @@ skip only the affected figure; summary and aggregate figures continue rendering.
 ## Interactive web explorer
 
 `python -m tensor_spectra explore` starts a local Plotly Dash explorer backed by the same pure selectors as the static
-figures. Launch it with an optional initial result:
+figures. Launch it with optional initial results (files or directories; several are overlaid):
 
 ```bash
 uv run python -m tensor_spectra explore \
-  --input runs/experiment/result.json \
+  --input runs/baseline/result.json runs/whitened/ \
   --port 8050
 ```
 
-Open `http://127.0.0.1:8050` in a browser. A result can also be loaded later through the path field
-or upload control. Loading by path allows the server to resolve adjacent NPZ sidecars; uploaded
+Open `http://127.0.0.1:8050` in a browser. More results can be added later through the path field
+(comma-separated paths or directories) or the upload control (several files at once); **Clear**
+removes them all. Loading by path allows the server to resolve adjacent NPZ sidecars; uploaded
 summary-only JSON remains fully usable for aggregate views.
 
-The explorer offers reactive target, view, metric, sequence-length, layer, unit, and visible-series
-controls. It covers spectra, depth/length rank plots, heatmaps, norms, inter-layer structure, and
-approximation curves. The current plot can be exported as PNG or SVG. Result and view state stay in
-memory and do not depend on browser storage.
+The explorer offers reactive run, target, view, metric, sequence-length, layer, unit, and
+visible-series controls. It covers spectra, depth/length rank plots, heatmaps, norms, inter-layer
+structure, and approximation curves (including the whitened low-rank curve when a run computed it).
+
+**Overlays.** Selecting several targets, several runs, or both draws every (run, target) pair in the
+same view, one color per pair, labelled `run · target` in the legend (run names that collide are
+numbered). Curves (spectra, rank vs depth or length, norms, approximation) are superposed; heatmaps
+and similarity matrices cannot be, so they get one panel per pair with a shared color scale, and the
+adjacent-layer similarity curves are superposed below them.
+
+**Export.** PNG and SVG are produced by the browser. PDF is rendered on the server from the same
+figure with Kaleido, an optional dependency that drives a local Chrome or Chromium:
+
+```bash
+pip install 'tensor-spectra[pdf]'   # then, without Chrome or Chromium: plotly_get_chrome
+```
+
+Without it, choosing PDF reports what to install instead of failing. Loaded results stay in the
+server's memory (the browser only holds their keys) and view state does not use browser storage.
 
 Use `--host 0.0.0.0` only when intentionally exposing the explorer beyond the local machine.

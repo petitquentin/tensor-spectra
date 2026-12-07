@@ -81,6 +81,10 @@ architecture = describe(model)
 `architecture` normalizes common Hugging Face configuration names into `n_layers`, `n_heads`,
 `n_kv_heads`, `d_head`, `d_ff`, `hidden_size`, `rope`, and `gqa_factor`. CPU loading is supported
 with `model.device_map: cpu`; Hugging Face sharding strategies such as `auto` are passed through.
+The whole model must fit on the selected devices: if Accelerate offloads part of it to CPU RAM or
+disk (its weights are then meta tensors), loading fails with `OffloadedModelError`, which names the
+offloaded modules. Set `model.device_map` to a single device that holds the model (`cuda`, `mps`,
+or `cpu`), use a smaller `model.dtype`, or use a smaller model.
 
 ## End-to-end CLI
 
@@ -154,6 +158,9 @@ without `--resume` discards existing checkpoints.
 uv run python -m tensor_spectra run --config my-run.yaml --resume
 ```
 
-Failures during one sample are recorded once per selected target under `failures`; later samples
-continue normally. `aggregates.run_summary` reports successful samples, failed samples, target
+Failures are isolated per target: a target that fails in one sample (for instance
+`attention_probs` running out of memory) is recorded under `failures` with that sample, and the
+other targets of the sample are still captured and analyzed. A static target whose capture fails
+with the first sample is retried with the next one. A sample with any failed extraction is not
+checkpointed, so `--resume` captures it again. `aggregates.run_summary` reports successful samples, failed samples, target
 failures, and the total analyzed matrix count.

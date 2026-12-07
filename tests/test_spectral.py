@@ -145,8 +145,8 @@ def test_structural_statistics_and_optional_coherence() -> None:
 
     assert set(result["row_norm_stats"]) == {"max", "mean", "p50", "p99"}
     assert result["col_norm_stats"]["outlier_count"] == 1
-    assert result["column_stats"]["dynamic_range"] == [0, 0, 0, 0]
-    assert result["column_stats"]["excess_kurtosis"] == [0, 0, 0, 0]
+    assert result["column_stats"]["dynamic_range"].tolist() == [0, 0, 0, 0]
+    assert result["column_stats"]["excess_kurtosis"].tolist() == [0, 0, 0, 0]
     assert result["coherence"]["value"] == pytest.approx(1, abs=1e-6)
     assert result["coherence"]["k"] == 1
     assert result["singular_vectors"]["left"].shape == (8, 1)

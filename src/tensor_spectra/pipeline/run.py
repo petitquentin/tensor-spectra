@@ -105,7 +105,7 @@ def dry_run_plan(config: TensorSpectraConfig) -> dict[str, Any]:
     }
 
 
-def _failure(sample_id: int | None, target: str, stage: str, error: str) -> dict[str, Any]:
+def _failure(sample_id: int | None, target: str | None, stage: str, error: str) -> dict[str, Any]:
     return {"sample_id": sample_id, "target": target, "stage": stage, "error": error}
 
 
@@ -128,7 +128,12 @@ def _analyze_bundles(
             error = f"{type(exc).__name__}: {exc}"
             failures.append(_failure(sample_id, target, "analysis", error))
             print(f"Sample {sample_id}, target {target} failed: {error}", file=sys.stderr)
-    attach_attention_aware(analyzed_targets, bundles, config)
+    try:
+        attach_attention_aware(analyzed_targets, bundles, config)
+    except Exception as exc:
+        error = f"{type(exc).__name__}: {exc}"
+        failures.append(_failure(sample_id, None, "attention_aware", error))
+        print(f"Sample {sample_id}, attention-aware analysis failed: {error}", file=sys.stderr)
     return analyzed_targets, matrix_count
 
 
@@ -152,6 +157,15 @@ def _logged_sample(
     )
 
 
+def _extraction_failures(
+    sample_id: int | None, errors: dict[str, str], failures: list[dict[str, Any]]
+) -> None:
+    for target, error in errors.items():
+        failures.append(_failure(sample_id, target, "extraction", error))
+        label = "Model-level" if sample_id is None else f"Sample {sample_id}"
+        print(f"{label} extraction of {target} failed: {error}", file=sys.stderr)
+
+
 def _analyze_and_checkpoint(
     bundles: dict[str, TargetBundle],
     config: TensorSpectraConfig,
@@ -159,8 +173,14 @@ def _analyze_and_checkpoint(
     store: CheckpointStore,
     *,
     sample_id: int | None,
+    extraction_errors: dict[str, str],
 ) -> SampleCheckpoint:
+    """Analyze one sample's bundles and checkpoint it unless some extraction failed.
+
+    A sample with failed extractions is not checkpointed, so ``--resume`` captures it again.
+    """
     first_failure = len(failures)
+    _extraction_failures(sample_id, extraction_errors, failures)
     analyzed_targets, matrix_count = _analyze_bundles(
         bundles, config, failures, sample_id=sample_id
     )
@@ -171,7 +191,8 @@ def _analyze_and_checkpoint(
         failures=failures[first_failure:],
         captured_targets=list(bundles),
     )
-    store.save(checkpoint)
+    if not extraction_errors:
+        store.save(checkpoint)
     return checkpoint
 
 
@@ -199,10 +220,14 @@ def run_pipeline(
 ) -> RunOutcome:
     """Execute a complete TensorSpectra run and persist its result.
 
+    A failing target only fails itself: the other targets of its sample are still captured
+    and analyzed. Static targets are captured with the first sample, and those whose
+    capture failed are retried with the next one.
+
     Every analyzed sample is checkpointed under ``<run dir>/.checkpoints``. With
     ``resume=True``, samples whose checkpoint matches the current configuration hash are
-    restored instead of recomputed; samples whose extraction failed are retried. Checkpoints
-    are deleted once the final result is written.
+    restored instead of recomputed; samples with any failed extraction are captured again.
+    Checkpoints are deleted once the final result is written.
     """
     output_path = result_path(config)
     if skip_existing and output_path.is_file():
@@ -250,6 +275,7 @@ def run_pipeline(
             failures.extend(restored.failures)
             record(restored, None)
         else:
+            errors: dict[str, str] = {}
             try:
                 calibration_ids = _calibration_input_ids(config, tokenizer, device)
                 bundles = capture_targets(
@@ -259,33 +285,46 @@ def run_pipeline(
                     attention_mask=None
                     if calibration_ids is None
                     else torch.ones_like(calibration_ids, device=device),
+                    failures=errors,
                 )
             except Exception as exc:
                 error = f"{type(exc).__name__}: {exc}"
-                failures.extend(
-                    _failure(None, target, "extraction", error)
-                    for target in config.targets.selected
-                )
+                errors = dict.fromkeys(config.targets.selected, error)
                 bundles = {}
-            record(_analyze_and_checkpoint(bundles, config, failures, store, sample_id=None), None)
+            record(
+                _analyze_and_checkpoint(
+                    bundles, config, failures, store, sample_id=None, extraction_errors=errors
+                ),
+                None,
+            )
 
-    static_captured = False
+    # Restore every checkpoint first: static targets they hold must not be captured again.
+    restored_samples = (
+        {sample_id: store.load(sample_id) for sample_id in range(len(samples))} if resume else {}
+    )
+    static_targets = [target for target in config.targets.selected if _is_static(target)]
+    captured_static = {
+        target
+        for checkpoint in restored_samples.values()
+        if checkpoint is not None
+        for target in checkpoint.captured_targets
+        if _is_static(target)
+    }
     for sample_id, sample in enumerate(samples):
-        restored = store.load(sample_id) if resume else None
+        restored = restored_samples.get(sample_id)
         if restored is not None:
             print(f"Restored sample {sample_id + 1}/{total} from checkpoint")
             failures.extend(restored.failures)
-            static_captured = static_captured or any(
-                _is_static(target) for target in restored.captured_targets
-            )
             record(restored, sample)
             continue
         print(f"Analyzing sample {sample_id + 1}/{total}")
-        # Static targets do not depend on the input: capture them with the first sample only.
-        include_static = not static_captured
+        # Static targets do not depend on the input: capture each one with a single sample.
         attempted_targets = [
-            target for target in config.targets.selected if include_static or not _is_static(target)
+            target
+            for target in config.targets.selected
+            if not _is_static(target) or target not in captured_static
         ]
+        errors = {}
         try:
             sample_input_ids = sample.input_ids.to(device)
             attention_mask = torch.ones_like(sample_input_ids, device=device)
@@ -294,18 +333,18 @@ def run_pipeline(
                 sample_input_ids,
                 config,
                 attention_mask=attention_mask,
-                include_static=include_static,
+                targets=attempted_targets,
+                failures=errors,
             )
-        except Exception as exc:  # Per-sample isolation is an explicit CLI contract.
+        except Exception as exc:  # Errors common to every target (e.g. a malformed sample).
             error = f"{type(exc).__name__}: {exc}"
-            failures.extend(
-                _failure(sample_id, target, "extraction", error) for target in attempted_targets
-            )
-            print(f"Sample {sample_id} failed: {error}", file=sys.stderr)
-            continue
-        static_captured = static_captured or any(_is_static(target) for target in bundles)
+            errors = dict.fromkeys(attempted_targets, error)
+            bundles = {}
+        captured_static.update(target for target in bundles if target in static_targets)
         record(
-            _analyze_and_checkpoint(bundles, config, failures, store, sample_id=sample_id),
+            _analyze_and_checkpoint(
+                bundles, config, failures, store, sample_id=sample_id, extraction_errors=errors
+            ),
             sample,
         )
     print(

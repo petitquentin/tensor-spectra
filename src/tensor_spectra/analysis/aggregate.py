@@ -271,8 +271,9 @@ def _approximation(targets: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
                 aggregated[key] = sections[0][key]
         if section == "low_rank":
             aggregated["k_0.95_mean"] = scalar_stats(item.get("k_0.95_mean") for item in sections)
+            # A whitening block shares the ranks of its low-rank block and does not repeat them.
             whitened = [
-                item["whitening"]
+                {x_key: item.get(x_key), **item["whitening"]}
                 for item in sections
                 if isinstance(item.get("whitening"), Mapping) and item["whitening"].get("applied")
             ]

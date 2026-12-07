@@ -238,8 +238,10 @@ def _column_norm_summaries(batch: torch.Tensor) -> list[dict[str, float | int]]:
     ]
 
 
-def _column_statistics(batch: torch.Tensor) -> list[dict[str, list[float]]]:
-    dynamic_range = (batch.amax(dim=1) - batch.amin(dim=1)).cpu().tolist()
+def _column_statistics(batch: torch.Tensor) -> list[dict[str, torch.Tensor]]:
+    # Tensors, like the per-axis value statistics, so that results written with an NPZ
+    # sidecar keep these per-column vectors out of the JSON (2048 columns x every unit).
+    dynamic_range = (batch.amax(dim=1) - batch.amin(dim=1)).cpu()
     centered = batch - batch.mean(dim=1, keepdim=True)
     second_moment = centered.square().mean(dim=1)
     fourth_moment = centered.pow(4).mean(dim=1)
@@ -249,9 +251,8 @@ def _column_statistics(batch: torch.Tensor) -> list[dict[str, list[float]]]:
         fourth_moment / safe_second.square() - 3,
         torch.zeros_like(second_moment),
     ).cpu()
-    kurtosis = excess_kurtosis.tolist()
     return [
-        {"dynamic_range": dynamic_range[index], "excess_kurtosis": kurtosis[index]}
+        {"dynamic_range": dynamic_range[index], "excess_kurtosis": excess_kurtosis[index]}
         for index in range(len(batch))
     ]
 

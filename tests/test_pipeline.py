@@ -135,3 +135,130 @@ def test_checkpoint_round_trips_a_full_analysis(tmp_path) -> None:
     assert restored is not None
     assert restored.matrix_count == 7
     assert diff(normalize(analysis), normalize(restored.analysis)) == []
+
+
+def test_failing_target_keeps_the_rest_of_its_sample_and_is_recaptured_on_resume(
+    tmp_path, monkeypatch
+) -> None:
+    from tensor_spectra.extraction.targets.queries import QueriesPlugin
+
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    selected = ("--targets.selected", "[kv_cache.K, kv_cache.V, queries.Q]")
+    reference = pipeline_run.run_pipeline(_config(str(tmp_path / "a"), "run", *selected))
+
+    config = _config(str(tmp_path / "b"), "run", *selected)
+    original_extract = QueriesPlugin.extract
+    extractions: list[int] = []
+
+    def fail_second_sample(self, *args, **kwargs):
+        extractions.append(1)
+        if len(extractions) == 2:
+            raise torch.OutOfMemoryError("simulated")
+        return original_extract(self, *args, **kwargs)
+
+    def interrupted_write(*_args, **_kwargs):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(QueriesPlugin, "extract", fail_second_sample)
+    monkeypatch.setattr(pipeline_run, "write_many", interrupted_write)
+    with pytest.raises(KeyboardInterrupt):
+        pipeline_run.run_pipeline(config)
+    # The partially failed sample is not checkpointed, so a resumed run captures it again.
+    store = CheckpointStore(config)
+    assert sorted(path.name for path in store.directory.iterdir()) == [
+        "sample-000000.pt",
+        "sample-000002.pt",
+    ]
+
+    monkeypatch.undo()
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    monkeypatch.setattr(QueriesPlugin, "extract", fail_second_sample)
+    extractions.clear()
+    partial = pipeline_run.run_pipeline(_config(str(tmp_path / "c"), "run", *selected))
+    document = read(partial.output_path)
+    assert partial.successful_sample_count == 3
+    assert document["failures"] == [
+        {
+            "sample_id": 1,
+            "target": "queries.Q",
+            "stage": "extraction",
+            "error": "OutOfMemoryError: simulated",
+        }
+    ]
+    assert [sorted(sample["targets"]) for sample in document["samples"]] == [
+        ["kv_cache.K", "kv_cache.V", "queries.Q"],
+        ["kv_cache.K", "kv_cache.V"],
+        ["kv_cache.K", "kv_cache.V", "queries.Q"],
+    ]
+    expected = read(reference.output_path)["samples"][1]["targets"]
+    assert (
+        diff(
+            normalize(expected["kv_cache.K"]),
+            normalize(document["samples"][1]["targets"]["kv_cache.K"]),
+        )
+        == []
+    )
+
+    monkeypatch.undo()
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    calls: list[int] = []
+    monkeypatch.setattr(
+        pipeline_run, "capture_targets", _counting(calls, pipeline_run.capture_targets)
+    )
+    resumed = pipeline_run.run_pipeline(config, resume=True)
+    assert len(calls) == 1
+    resumed_document = read(resumed.output_path)
+    assert resumed_document["failures"] == []
+    assert (
+        diff(
+            normalize(read(reference.output_path)["samples"]),
+            normalize(resumed_document["samples"]),
+        )
+        == []
+    )
+
+
+def test_static_target_failing_with_the_first_sample_is_retried_once(tmp_path, monkeypatch) -> None:
+    from tensor_spectra.extraction.targets.weights import WeightsPlugin
+
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    original = WeightsPlugin.extract_static
+    calls: list[int] = []
+
+    def fail_first(self, *args, **kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("weights unavailable")
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(WeightsPlugin, "extract_static", fail_first)
+    config = _config(str(tmp_path), "run", "--targets.selected", "[kv_cache.K, weights.q_proj]")
+    outcome = pipeline_run.run_pipeline(config)
+    document = read(outcome.output_path)
+
+    assert len(calls) == 2  # failed with sample 0, captured with sample 1, never again
+    assert outcome.successful_sample_count == 3
+    assert set(document["model_level"]["targets"]) == {"weights.q_proj"}
+    assert document["failures"] == [
+        {
+            "sample_id": 0,
+            "target": "weights.q_proj",
+            "stage": "extraction",
+            "error": "RuntimeError: weights unavailable",
+        }
+    ]
+
+
+def test_failing_attention_aware_analysis_is_recorded_not_raised(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+
+    def broken(*_args, **_kwargs):
+        raise ValueError("bad layers")
+
+    monkeypatch.setattr(pipeline_run, "attach_attention_aware", broken)
+    outcome = pipeline_run.run_pipeline(_config(str(tmp_path), "run"))
+    document = read(outcome.output_path)
+    assert outcome.successful_sample_count == 3
+    assert {(f["sample_id"], f["target"], f["stage"]) for f in document["failures"]} == {
+        (sample_id, None, "attention_aware") for sample_id in range(3)
+    }

@@ -158,3 +158,29 @@ def test_run_document_carries_schema_valid_aggregates(tmp_path, monkeypatch) -> 
     figure_data = inter_layer_data(occurrences)
     longest = aggregates["by_sequence_length"]["12"]["per_target"]["kv_cache.K"]
     assert figure_data["clustering"] == longest["inter_layer_similarity"]["clustering"]
+
+
+def test_whitened_curves_are_aggregated_on_the_low_rank_ranks() -> None:
+    # Whitening blocks share the ranks of their low-rank block and do not repeat them: a
+    # real Llama-3.2-1B run produced empty run-level whitened curves before this was handled.
+    config = load_config(CONFIG_PATH)
+    config.targets.selected = ["queries.Q", "kv_cache.K", "kv_cache.V"]
+    config.approximation.low_rank.whiten = True
+    config.approximation.attention_aware.enabled = False
+    samples = []
+    for seed in (3, 5):
+        bundles = synthetic_bundles("golden", targets=config.targets.selected, seed=seed)
+        samples.append({"sequence_length": 8, "targets": run(bundles, config)["targets"]})
+    per_sample = [
+        sample["targets"]["kv_cache.K"]["approximation"]["low_rank"] for sample in samples
+    ]
+    assert "ranks" not in per_sample[0]["whitening"]
+
+    low_rank = aggregate_samples(samples, config)["per_target"]["kv_cache.K"]["approximation"][
+        "low_rank"
+    ]
+    whitening = low_rank["whitening"]
+    assert whitening["ranks"] == low_rank["ranks"] == per_sample[0]["ranks"]
+    curves = np.array([item["whitening"]["frobenius_error"] for item in per_sample])
+    assert whitening["frobenius_error"]["mean"] == pytest.approx(curves.mean(axis=0).tolist())
+    assert whitening["frobenius_error"]["count"] == [2] * curves.shape[1]

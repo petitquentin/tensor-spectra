@@ -29,6 +29,39 @@ class ModelLoadError(RuntimeError):
     """Raised when a pinned model/tokenizer pair cannot be loaded."""
 
 
+class OffloadedModelError(ModelLoadError):
+    """Raised when Accelerate offloaded part of a model, leaving weights on the meta device."""
+
+
+def reject_offloaded(model: torch.nn.Module) -> None:
+    """Raise :class:`OffloadedModelError` if any parameter of ``model`` is on the meta device.
+
+    With ``device_map: auto``, Accelerate offloads what does not fit on the accelerators to CPU
+    RAM or disk and replaces those weights by meta tensors, loaded only during the forward.
+    Weight targets, whitening and attention-aware analysis read the weights directly, so such
+    a model cannot be analyzed.
+    """
+    offloaded = [name for name, parameter in model.named_parameters() if parameter.is_meta]
+    if not offloaded:
+        return
+    device_map = getattr(model, "hf_device_map", None) or {}
+    placements = [
+        f"{module} -> {device}"
+        for module, device in device_map.items()
+        if any(not module or name.startswith(f"{module}.") for name in offloaded)
+    ]
+    shown = placements or offloaded
+    where = ", ".join(shown[:4]) + (f", ... ({len(shown)} in total)" if len(shown) > 4 else "")
+    name = getattr(getattr(model, "config", None), "name_or_path", None) or type(model).__name__
+    raise OffloadedModelError(
+        f"'{name}' does not fit on the selected devices: Accelerate offloaded part of it "
+        f"({where}), leaving {len(offloaded)} parameters on the meta device, which TensorSpectra "
+        "cannot read. Set model.device_map to a single device that holds the whole model "
+        "(cuda, mps or cpu), use a smaller model.dtype (bfloat16 or float16), or use a smaller "
+        "model or a larger GPU."
+    )
+
+
 def _split_config(config: TensorSpectraConfig | ModelConfig) -> tuple[ModelConfig, int | None]:
     if isinstance(config, TensorSpectraConfig):
         return config.model, config.seed
@@ -99,4 +132,5 @@ def load_model_and_tokenizer(
 
     if tokenizer is None:
         raise ModelLoadError(f"no tokenizer was returned for '{model_config.hf_id}'")
+    reject_offloaded(model)
     return model, tokenizer

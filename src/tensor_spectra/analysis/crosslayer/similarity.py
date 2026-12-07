@@ -27,22 +27,25 @@ def _records_by_layer(bundle: TargetBundle) -> dict[int, list[MatrixRecord]]:
     }
 
 
-def _layer_matrix(records: Sequence[MatrixRecord], *, static: bool, target: str) -> torch.Tensor:
+def _layer_parts(
+    records: Sequence[MatrixRecord], *, static: bool, target: str
+) -> tuple[list[torch.Tensor], int]:
+    """The unit matrices of one layer and the axis they are concatenated along."""
     matrices = [record.matrix for record in records]
     if len(matrices) == 1:
-        return matrices[0]
+        return matrices, 0
     if not static:
         if len({matrix.shape[0] for matrix in matrices}) != 1:
             raise CrossLayerError("activation units do not share their token dimension")
-        return torch.cat(matrices, dim=1)
+        return matrices, 1
     if target == "weights.o_proj":
-        return torch.cat(matrices, dim=1)
+        return matrices, 1
     if target in {"weights.q_proj", "weights.k_proj", "weights.v_proj"}:
-        return torch.cat(matrices, dim=0)
+        return matrices, 0
     if len({matrix.shape[1] for matrix in matrices}) == 1:
-        return torch.cat(matrices, dim=0)
+        return matrices, 0
     if len({matrix.shape[0] for matrix in matrices}) == 1:
-        return torch.cat(matrices, dim=1)
+        return matrices, 1
     raise CrossLayerError("static units cannot be combined on a shared input or output axis")
 
 
@@ -111,9 +114,8 @@ def _layer_features(
     # Unit -1 marks a whole-layer representation (concatenated units) in the shared cache.
     for layer, records in grouped.items():
         if (layer, -1) not in cache:
-            cache[(layer, -1)] = MatrixFeatures(
-                _layer_matrix(records, static=bundle.static, target=bundle.target)
-            )
+            parts, dim = _layer_parts(records, static=bundle.static, target=bundle.target)
+            cache[(layer, -1)] = MatrixFeatures.concatenated(parts, dim)
     return {layer: cache[(layer, -1)] for layer in grouped}
 
 

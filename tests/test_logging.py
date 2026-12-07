@@ -296,3 +296,56 @@ def test_read_rejects_non_standard_nan_constant(tmp_path: Path) -> None:
 
     with pytest.raises(ResultValidationError, match="non-finite JSON constant"):
         read(path)
+
+
+@pytest.mark.parametrize("sidecar", [True, False])
+def test_results_are_compact_and_column_vectors_follow_the_sidecar(
+    tmp_path: Path, sidecar: bool
+) -> None:
+    config = load_config(
+        CONFIG_PATH,
+        ["--output.save_sidecar_npz", str(sidecar).lower(), "--analysis.per_col_norms", "true"],
+    )
+    config.cross_layer.enabled = False
+    config.approximation.enabled = False
+    bundle = TargetBundle(
+        target="kv_cache.K",
+        static=False,
+        records=[
+            MatrixRecord(
+                target="kv_cache.K",
+                layer=0,
+                unit=0,
+                matrix=torch.arange(24, dtype=torch.float32).reshape(6, 4) ** 1.5,
+                axes={"rows": "tokens", "cols": "channels"},
+                flags={"rope_applied": True, "hook_point": None},
+            )
+        ],
+        meta={
+            "n_layers": 1,
+            "n_units": 1,
+            "R": 6,
+            "C": 4,
+            "runtime_dtype": "float32",
+            "kernel_forced": False,
+        },
+    )
+    path = write(
+        run([bundle], config),
+        config,
+        output_path=tmp_path / "result.json",
+        environment=STABLE_ENVIRONMENT,
+        written_at="fixed",
+    )
+    text = path.read_text(encoding="utf-8")
+    # Indentation made real results ~2.7x larger: the JSON is written compact.
+    assert text.count("\n") == 1
+    unit = read(path)["samples"][0]["targets"]["kv_cache.K"]["layers"][0]["units"][0]
+    stats = unit["column_stats"]
+    if sidecar:
+        # Per-column vectors go to the NPZ, like singular values and per-axis value stats.
+        assert set(stats) == {"dynamic_range_ref", "excess_kurtosis_ref"}
+        assert resolve_array(stats["dynamic_range_ref"], path).shape == (4,)
+    else:
+        assert len(stats["dynamic_range"]) == 4
+        assert len(stats["excess_kurtosis"]) == 4

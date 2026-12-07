@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -199,3 +200,132 @@ def test_gqa_capture_uses_distinct_kv_heads_and_expands_exact_groups() -> None:
             rtol=0,
             atol=0,
         )
+
+
+# Per-target failure isolation --------------------------------------------------------------
+
+
+def _isolation_model() -> LlamaForCausalLM:
+    torch.manual_seed(3)
+    return LlamaForCausalLM(
+        LlamaConfig(
+            vocab_size=64,
+            hidden_size=16,
+            intermediate_size=32,
+            num_hidden_layers=2,
+            num_attention_heads=4,
+            num_key_value_heads=2,
+            head_dim=4,
+            attn_implementation="sdpa",
+        )
+    ).eval()
+
+
+def _isolation_config(*targets: str) -> TensorSpectraConfig:
+    config = load_config(CONFIG_PATH)
+    config.targets.selected = list(targets)
+    config.data.sequence_lengths = [6]
+    return config
+
+
+_ISOLATION_INPUT = torch.tensor([[1, 5, 9, 2, 7, 3]])
+
+
+def _count_forwards(model: PreTrainedModel) -> list[int]:
+    calls: list[int] = []
+    model.register_forward_pre_hook(lambda *_: calls.append(1))
+    return calls
+
+
+def test_out_of_memory_in_one_capture_only_fails_that_target(monkeypatch) -> None:
+    from tensor_spectra.extraction.targets.attention_probs import AttentionProbsPlugin
+
+    @contextmanager
+    def out_of_memory(self, model, names, config):
+        def hook(*_args: Any) -> None:
+            raise torch.OutOfMemoryError("CUDA out of memory (simulated)")
+
+        handle = model.model.layers[1].self_attn.register_forward_hook(hook)
+        try:
+            yield None
+        finally:
+            handle.remove()
+
+    survivors = ("kv_cache.K", "kv_cache.V", "queries.Q", "hidden_states")
+    model = _isolation_model()
+    reference = capture_targets(model, _ISOLATION_INPUT, _isolation_config(*survivors))
+    monkeypatch.setattr(AttentionProbsPlugin, "capture_context", out_of_memory)
+    config = _isolation_config(*survivors, "attention_probs")
+
+    with pytest.raises(torch.OutOfMemoryError):
+        capture_targets(model, _ISOLATION_INPUT, config)
+
+    failures: dict[str, str] = {}
+    forwards = _count_forwards(model)
+    bundles = capture_targets(model, _ISOLATION_INPUT, config, failures=failures)
+
+    assert failures == {"attention_probs": "OutOfMemoryError: CUDA out of memory (simulated)"}
+    assert set(bundles) == set(survivors)
+    # The shared forward failed, then each of the 4 plugins was replayed alone.
+    assert len(forwards) == 5
+    for target in survivors:
+        for record, expected in zip(
+            bundles[target].records, reference[target].records, strict=True
+        ):
+            torch.testing.assert_close(record.matrix, expected.matrix)
+
+
+def test_failing_extraction_is_isolated_without_replaying_the_forward(monkeypatch) -> None:
+    from tensor_spectra.extraction.targets.queries import QueriesPlugin
+
+    def broken(self, *_args: Any) -> dict[str, TargetBundle]:
+        raise ValueError("cannot normalize queries")
+
+    monkeypatch.setattr(QueriesPlugin, "extract", broken)
+    model = _isolation_model()
+    forwards = _count_forwards(model)
+    failures: dict[str, str] = {}
+    config = _isolation_config("kv_cache.K", "kv_cache.V", "queries.Q", "mlp_activations")
+    bundles = capture_targets(model, _ISOLATION_INPUT, config, failures=failures)
+
+    assert failures == {"queries.Q": "ValueError: cannot normalize queries"}
+    assert set(bundles) == {"kv_cache.K", "kv_cache.V", "mlp_activations"}
+    assert len(forwards) == 1
+
+
+def test_rejected_input_only_fails_the_rejecting_target() -> None:
+    config = _isolation_config("kv_cache.K", "attention_probs")
+    config.targets.attention_probs.max_sequence_length = 4
+    config.data.sequence_lengths = [4]
+    failures: dict[str, str] = {}
+    bundles = capture_targets(_isolation_model(), _ISOLATION_INPUT, config, failures=failures)
+
+    assert set(bundles) == {"kv_cache.K"}
+    assert set(failures) == {"attention_probs"}
+    assert failures["attention_probs"].startswith("CaptureError: attention_probs sequence length 6")
+
+
+def test_failed_calibration_drops_only_the_whitened_static_targets(monkeypatch) -> None:
+    from tensor_spectra.extraction.targets.weights import WeightsPlugin
+
+    def broken(self, *_args: Any) -> dict[str, TargetBundle]:
+        raise RuntimeError("calibration lost")
+
+    monkeypatch.setattr(WeightsPlugin, "attach_calibration", broken)
+    config = _isolation_config("kv_cache.K", "weights.q_proj", "weights.up_proj")
+    config.approximation.low_rank.whiten = True
+    failures: dict[str, str] = {}
+    bundles = capture_targets(_isolation_model(), _ISOLATION_INPUT, config, failures=failures)
+
+    assert set(bundles) == {"kv_cache.K"}
+    assert failures == dict.fromkeys(
+        ("weights.q_proj", "weights.up_proj"), "RuntimeError: calibration lost"
+    )
+
+
+def test_capture_can_be_restricted_to_a_subset_of_targets() -> None:
+    config = _isolation_config("kv_cache.K", "queries.Q", "weights.q_proj")
+    bundles = capture_targets(
+        _isolation_model(), _ISOLATION_INPUT, config, targets=["queries.Q", "weights.q_proj"]
+    )
+    assert set(bundles) == {"queries.Q", "weights.q_proj"}
