@@ -1,5 +1,16 @@
 # TensorSpectra
 
+![Author](https://img.shields.io/badge/author-petitquentin-orange)
+
+[![PyPI Downloads](https://static.pepy.tech/personalized-badge/tensor-spectra?period=total&units=INTERNATIONAL_SYSTEM&left_color=BLACK&right_color=GREEN&left_text=downloads)](https://pepy.tech/projects/tensor-spectra)
+
+![Last commit](https://img.shields.io/github/last-commit/petitquentin/tensor-spectra)
+![Repo size](https://img.shields.io/github/repo-size/petitquentin/tensor-spectra)
+
+![PyPI](https://img.shields.io/pypi/v/tensor-spectra)
+![Python versions](https://img.shields.io/pypi/pyversions/tensor-spectra)
+![Wheel](https://img.shields.io/pypi/wheel/tensor-spectra)
+
 TensorSpectra is a reproducible Python framework for extracting user-selected tensor
 populations from Hugging Face Transformer models and computing numerical and spectral
 descriptors. The KV cache is the flagship target, accompanied by queries, hidden states, MLP
