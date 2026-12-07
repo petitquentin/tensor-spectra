@@ -81,6 +81,10 @@ architecture = describe(model)
 `architecture` normalizes common Hugging Face configuration names into `n_layers`, `n_heads`,
 `n_kv_heads`, `d_head`, `d_ff`, `hidden_size`, `rope`, and `gqa_factor`. CPU loading is supported
 with `model.device_map: cpu`; Hugging Face sharding strategies such as `auto` are passed through.
+The whole model must fit on the selected devices: if Accelerate offloads part of it to CPU RAM or
+disk (its weights are then meta tensors), loading fails with `OffloadedModelError`, which names the
+offloaded modules. Set `model.device_map` to a single device that holds the model (`cuda`, `mps`,
+or `cpu`), use a smaller `model.dtype`, or use a smaller model.
 
 ## End-to-end CLI
 

@@ -4,14 +4,16 @@ from types import SimpleNamespace
 import pytest
 import torch
 from torch import nn
-from transformers import LlamaConfig, LlamaForCausalLM
+from transformers import AutoModelForCausalLM, LlamaConfig, LlamaForCausalLM
 
 from tensor_spectra.config import ModelConfig, load_config
 from tensor_spectra.models import (
     ModelIntrospectionError,
+    OffloadedModelError,
     describe,
     first_model_device,
     load_model_and_tokenizer,
+    reject_offloaded,
 )
 
 CONFIG_PATH = Path(__file__).parent / "configs" / "tiny.yaml"
@@ -197,3 +199,67 @@ def test_tiny_pinned_model_tokenizer_introspection_and_determinism() -> None:
         logits_a = model_a(input_ids=input_ids).logits
         logits_b = model_b(input_ids=input_ids).logits
     torch.testing.assert_close(logits_a, logits_b, rtol=0, atol=0)
+
+
+def _disk_offloaded_model(tmp_path: Path) -> LlamaForCausalLM:
+    """A tiny model whose second layer Accelerate offloaded to disk (meta weights)."""
+    torch.manual_seed(0)
+    LlamaForCausalLM(
+        LlamaConfig(
+            vocab_size=64,
+            hidden_size=16,
+            intermediate_size=32,
+            num_hidden_layers=2,
+            num_attention_heads=4,
+            num_key_value_heads=2,
+            head_dim=4,
+        )
+    ).save_pretrained(tmp_path / "model")
+    device_map = {
+        "model.embed_tokens": "cpu",
+        "model.layers.0": "cpu",
+        "model.layers.1": "disk",
+        "model.norm": "cpu",
+        "model.rotary_emb": "cpu",
+        "lm_head": "cpu",
+    }
+    return AutoModelForCausalLM.from_pretrained(
+        tmp_path / "model", device_map=device_map, offload_folder=tmp_path / "offload"
+    ).eval()
+
+
+def test_offloaded_model_is_rejected_at_load_with_what_to_do(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    offloaded = _disk_offloaded_model(tmp_path)
+    monkeypatch.setattr(
+        "tensor_spectra.models.loading.AutoTokenizer.from_pretrained", lambda *_a, **_k: object()
+    )
+    monkeypatch.setattr(
+        "tensor_spectra.models.loading.AutoModelForCausalLM.from_pretrained",
+        lambda *_a, **_k: offloaded,
+    )
+    config = ModelConfig(hf_id="organization/model", revision="a" * 40, device_map="auto")
+
+    with pytest.raises(OffloadedModelError) as raised:
+        load_model_and_tokenizer(config)
+    message = str(raised.value)
+    assert "(model.layers.1 -> disk), leaving 9 parameters" in message
+    assert "meta device" in message
+    assert "Set model.device_map to a single device" in message
+
+
+def test_offloaded_model_is_rejected_by_capture_even_when_isolating_failures(
+    tmp_path: Path,
+) -> None:
+    from tensor_spectra.extraction import capture_targets
+
+    model = _disk_offloaded_model(tmp_path)
+    config = load_config(CONFIG_PATH)
+    config.targets.selected = ["kv_cache.K"]
+    with pytest.raises(OffloadedModelError, match="Accelerate offloaded"):
+        capture_targets(model, torch.tensor([[1, 2, 3]]), config, failures={})
+
+
+def test_model_on_a_single_device_is_accepted() -> None:
+    reject_offloaded(FakeModel(SimpleNamespace()))

@@ -14,6 +14,7 @@ from transformers import PreTrainedModel
 from tensor_spectra.config import TensorSpectraConfig
 from tensor_spectra.extraction.records import TargetBundle
 from tensor_spectra.extraction.registry import TargetPlugin, TargetRegistry
+from tensor_spectra.models import reject_offloaded
 
 _Group = tuple[TargetPlugin, tuple[str, ...]]
 
@@ -68,9 +69,11 @@ def capture_targets(
     left out of the returned bundles, while the other targets are still captured. When the
     shared forward itself fails, it is replayed once per plugin so that only the plugins
     that still fail alone are recorded. Errors common to every target (invalid
-    ``input_ids``, unsupported targets) are always raised.
+    ``input_ids``, unsupported targets, offloaded models) are always raised.
     """
     from tensor_spectra.extraction import default_registry
+
+    reject_offloaded(model)
 
     active_registry = registry or default_registry
     selected = tuple(config.targets.selected if targets is None else targets)

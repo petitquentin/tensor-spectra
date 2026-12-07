@@ -7,14 +7,21 @@ from tensor_spectra.models.introspection import (
     first_model_device,
     input_device,
 )
-from tensor_spectra.models.loading import ModelLoadError, load_model_and_tokenizer
+from tensor_spectra.models.loading import (
+    ModelLoadError,
+    OffloadedModelError,
+    load_model_and_tokenizer,
+    reject_offloaded,
+)
 
 __all__ = [
     "ArchitectureMetadata",
     "ModelIntrospectionError",
     "ModelLoadError",
+    "OffloadedModelError",
     "describe",
     "first_model_device",
     "input_device",
     "load_model_and_tokenizer",
+    "reject_offloaded",
 ]
