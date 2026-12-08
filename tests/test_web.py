@@ -15,14 +15,18 @@ from tensor_spectra.viz.data import ResultRun
 from tensor_spectra.web import (
     VIEW_NAMES,
     ExportError,
+    PresetError,
     ResultLibrary,
+    apply_view_preset,
     build_figure,
     control_options,
     create_app,
     decode_uploaded_result,
     figure_to_pdf,
+    read_view_preset,
     run_from_store,
     run_to_store,
+    view_preset,
 )
 from tensor_spectra.web.data import target_selector_style
 
@@ -213,6 +217,8 @@ def test_upload_decode_store_round_trip_and_malformed_error() -> None:
     document = _document()
     encoded = base64.b64encode(json.dumps(document).encode()).decode()
     uploaded = decode_uploaded_result(f"data:application/json;base64,{encoded}", "result.json")
+    assert uploaded.path.name == "result.json"
+    assert not uploaded.path.parent.exists()  # sidecars are never read from the server's cwd
     restored = run_from_store(run_to_store(uploaded))
     assert restored.document == document
     assert restored.model == "test/model"
@@ -234,6 +240,9 @@ def test_app_layout_callbacks_and_single_target_behavior(tmp_path: Path) -> None
         "metric-selector",
         "explorer-graph",
         "export-button",
+        "preset-save-button",
+        "preset-upload",
+        "preset-store",
     } <= ids
     assert len(app.callback_map) >= 5
     assert target_selector_style(True) == {"display": "none"}
@@ -365,6 +374,107 @@ def test_whitened_low_rank_curve_is_drawn_when_present() -> None:
     assert list(whitened[0].x) == [1, 2]
     hidden = build_figure(run, "kv_cache.K", "approximation", visible_series=["frobenius_error"])
     assert "whitened frobenius_error" not in {trace.name for trace in hidden.data}
+
+
+def test_sqnr_is_drawn_on_its_own_decibel_axis() -> None:
+    figure = build_figure(_run(), "kv_cache.K", "approximation")
+    traces = {trace.name: trace for trace in figure.data}
+    error_axis = traces["quant frobenius_error"].yaxis
+    sqnr_axis = traces["quant sqnr_db"].yaxis
+    assert sqnr_axis != error_axis
+    assert traces["frobenius_error"].yaxis != sqnr_axis
+    layout = figure.layout
+    assert layout[error_axis.replace("y", "yaxis")].title.text == "Relative error"
+    assert layout[sqnr_axis.replace("y", "yaxis")].title.text == "SQNR (dB)"
+    assert layout[sqnr_axis.replace("y", "yaxis")].overlaying == error_axis
+
+
+def test_view_preset_round_trips_and_stores_full_filters_as_all() -> None:
+    run = _run()
+    preset = view_preset(
+        run,
+        targets=["kv_cache.K"],
+        view="spectra",
+        metric="stable_rank",
+        sequence_lengths=[8],
+        layers=[1],
+        units=[0],
+        visible_series=["row"],
+    )
+    # Filters covering every available value stay portable to a larger model.
+    assert preset["sequence_lengths"] is None
+    assert preset["units"] is None
+    assert preset["layers"] == [1]
+    encoded = base64.b64encode(json.dumps(preset).encode()).decode()
+    restored = read_view_preset(f"data:application/json;base64,{encoded}")
+    assert restored == preset
+
+    values, notes = apply_view_preset(restored, run)
+    assert notes == []
+    assert values == {
+        "targets": ["kv_cache.K"],
+        "view": "spectra",
+        "metric": "stable_rank",
+        "sequence_lengths": [8],
+        "layers": [1],
+        "units": [0],
+        "visible_series": ["row"],
+    }
+    figure = build_figure(
+        run,
+        values["targets"],
+        values["view"],
+        metric=values["metric"],
+        layers=values["layers"],
+    )
+    assert len(figure.data) == 2
+
+
+def test_view_preset_drops_what_the_results_lack() -> None:
+    preset = read_view_preset(
+        {
+            "tensor_spectra_view_preset": 1,
+            "targets": ["queries.Q", "kv_cache.K"],
+            "view": "spectra",
+            "metric": "unknown_metric",
+            "sequence_lengths": None,
+            "layers": [1, 7],
+            "units": [3],
+            "visible_series": None,
+        }
+    )
+    values, notes = apply_view_preset(preset, _run(spectra=False))
+    assert values["targets"] == ["kv_cache.K"]
+    assert values["view"] != "spectra"  # summary-only result: no spectra view
+    assert values["metric"] == "effective_rank"
+    assert values["layers"] == [1]
+    assert values["units"] == [0]  # nothing kept: every unit
+    assert len(values["visible_series"]) > 1
+    assert notes == [
+        "target queries.Q is not loaded",
+        "view spectra is not available",
+        "metric unknown_metric is not available",
+        "layers 7 not available",
+        "units 3 not available",
+    ]
+    with pytest.raises(PresetError, match="none of the preset"):
+        apply_view_preset({**preset, "targets": ["queries.Q"]}, _run())
+
+
+@pytest.mark.parametrize(
+    "contents",
+    [
+        "not json",
+        "data:application/json;base64,!!!",
+        {"targets": ["kv_cache.K"]},
+        {"tensor_spectra_view_preset": 1, "targets": []},
+        {"tensor_spectra_view_preset": 1, "targets": ["kv_cache.K"], "layers": [1.5]},
+        {"tensor_spectra_view_preset": 1, "targets": ["kv_cache.K"], "view": 3},
+    ],
+)
+def test_malformed_view_presets_are_rejected(contents: Any) -> None:
+    with pytest.raises(PresetError):
+        read_view_preset(contents)
 
 
 def test_pdf_export_reports_a_missing_kaleido(monkeypatch: pytest.MonkeyPatch) -> None:

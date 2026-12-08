@@ -132,6 +132,9 @@ def test_data_selectors_load_targets_and_sidecar_spectra(tmp_path: Path) -> None
     assert len(spectra) == 2
     assert len(spectra[0]["values"]) == 2
     assert spectra[0]["values"][0] >= spectra[0]["values"][1] > 0
+    limited = spectrum_series(grouped["kv_cache.K"], limit=1)
+    assert len(limited) == 1
+    np.testing.assert_array_equal(limited[0]["values"], spectra[0]["values"])
 
     filtered = ViewFilters(
         models=frozenset({"hf-internal-testing/tiny-random-LlamaForCausalLM"}),

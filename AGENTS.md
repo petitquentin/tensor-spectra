@@ -16,12 +16,14 @@ Results are schema-versioned JSON (+ NPZ) consumed by figure rendering and a Das
 uv sync --dev                       # install (Linux uses the torch CUDA 12.6 build, see pyproject)
 uv run pytest                       # full suite (~20 s); excludes -m slow (network datasets)
 uv run pytest tests/test_golden.py  # numerical regression gate
+uv run playwright install --only-shell chromium   # once: enables tests/test_web_browser.py
 uv run ruff check . && uv run ruff format --check .
 uv run python benchmarks/bench_analysis.py --preset tinyllama --stages crosslayer --profile
 TENSOR_SPECTRA_UPDATE_GOLDEN=1 uv run pytest tests/test_golden.py   # only for intended changes
 ```
 
-CI (`.github/workflows/ci.yml`) runs ruff check, ruff format --check, pytest, and a package build.
+CI (`.github/workflows/ci.yml`) runs ruff check, ruff format --check, pytest, a package build, PGF
+compilation with `pdflatex`, and the explorer browser test in headless Chromium.
 
 Branches: work goes to `dev`; never push to `main`. `main` only takes merge-commit pull requests
 from `dev`, and every push to `main` publishes a new version to PyPI (`release.yml`), so a

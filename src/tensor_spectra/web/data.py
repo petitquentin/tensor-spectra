@@ -91,7 +91,10 @@ def decode_uploaded_result(contents: str, filename: str | None = None) -> Result
     metadata = document["run"].get("model_metadata", {})
     configured = document["run"].get("config", {}).get("model", {}).get("hf_id")
     model = metadata.get("hf_id") or configured or "unknown-model"
-    return ResultRun(Path(filename or "uploaded-result.json"), document, str(model))
+    # Uploads arrive without their NPZ sidecar: anchor them under a directory that cannot exist
+    # so sidecar references are reported missing instead of read from the server's cwd.
+    name = Path(filename or "uploaded-result.json").name
+    return ResultRun(Path("<uploaded>") / name, document, str(model))
 
 
 def _identity(run: ResultRun) -> tuple[str, str, str]:
@@ -200,7 +203,7 @@ def control_options(
         select_targets([item.run]).get(item.target, []) for item in overlay_series(run_list, active)
     ]
     availability = {
-        "spectra": any(spectrum_series(occurrences) for occurrences in series),
+        "spectra": any(spectrum_series(occurrences, limit=1) for occurrences in series),
         "rank_depth": any(rank_depth_series(occurrences) for occurrences in series),
         "rank_length": any(rank_length_series(occurrences) for occurrences in series),
         "heatmap": any(heatmap_data(occurrences) is not None for occurrences in series),
@@ -220,6 +223,146 @@ def control_options(
         "metrics": list(METRICS),
         "single_target": len(targets) <= 1,
     }
+
+
+PRESET_KEY = "tensor_spectra_view_preset"
+PRESET_VERSION = 1
+
+
+class PresetError(ValueError):
+    """A view preset could not be read or does not fit the loaded results."""
+
+
+def _selection(values: Sequence[int] | None, available: Sequence[int]) -> list[int] | None:
+    """``None`` (everything) when the selection is empty or covers every available value."""
+    chosen = sorted(set(values or ()))
+    return None if not chosen or chosen == sorted(available) else chosen
+
+
+def view_preset(
+    runs: ResultRun | Sequence[ResultRun],
+    *,
+    targets: Sequence[str],
+    view: str | None,
+    metric: str | None,
+    sequence_lengths: Sequence[int] | None,
+    layers: Sequence[int] | None,
+    units: Sequence[int] | None,
+    visible_series: Sequence[str] | None,
+) -> dict[str, Any]:
+    """The current view as a small JSON-ready preset, independent of the loaded files.
+
+    Filters that select every available value are stored as ``null`` so the preset keeps
+    meaning "all layers" on a model with more layers.
+    """
+    controls = control_options(runs, list(targets))
+    return {
+        PRESET_KEY: PRESET_VERSION,
+        "targets": list(targets),
+        "view": view,
+        "metric": metric,
+        "sequence_lengths": _selection(sequence_lengths, controls["sequence_lengths"]),
+        "layers": _selection(layers, controls["layers"]),
+        "units": _selection(units, controls["units"]),
+        "visible_series": list(visible_series) if visible_series is not None else None,
+    }
+
+
+def _int_list(value: Any, name: str) -> list[int] | None:
+    if value is None:
+        return None
+    if not isinstance(value, list) or not all(
+        isinstance(item, int) and not isinstance(item, bool) for item in value
+    ):
+        raise PresetError(f"view preset field {name!r} must be a list of integers or null")
+    return value
+
+
+def read_view_preset(contents: str | bytes | dict[str, Any]) -> dict[str, Any]:
+    """Parse a preset from a dict, JSON text, or a Dash upload data URL, checking its fields."""
+    preset: Any = contents
+    try:
+        if isinstance(preset, str) and preset.startswith("data:"):
+            preset = base64.b64decode(preset.split(",", maxsplit=1)[1])
+        if isinstance(preset, (str, bytes)):
+            preset = json.loads(preset)
+    except (IndexError, ValueError) as exc:
+        raise PresetError(f"cannot read view preset: {exc}") from exc
+    if not isinstance(preset, dict) or preset.get(PRESET_KEY) != PRESET_VERSION:
+        raise PresetError(
+            f"not a TensorSpectra view preset (expected {PRESET_KEY}: {PRESET_VERSION})"
+        )
+    targets = preset.get("targets")
+    if not isinstance(targets, list) or not targets or not all(isinstance(t, str) for t in targets):
+        raise PresetError("view preset field 'targets' must be a non-empty list of names")
+    series = preset.get("visible_series")
+    if series is not None and (
+        not isinstance(series, list) or not all(isinstance(item, str) for item in series)
+    ):
+        raise PresetError("view preset field 'visible_series' must be a list of names or null")
+    for name in ("view", "metric"):
+        if preset.get(name) is not None and not isinstance(preset[name], str):
+            raise PresetError(f"view preset field {name!r} must be a string or null")
+    return {
+        PRESET_KEY: PRESET_VERSION,
+        "targets": targets,
+        "view": preset.get("view"),
+        "metric": preset.get("metric"),
+        "sequence_lengths": _int_list(preset.get("sequence_lengths"), "sequence_lengths"),
+        "layers": _int_list(preset.get("layers"), "layers"),
+        "units": _int_list(preset.get("units"), "units"),
+        "visible_series": series,
+    }
+
+
+def apply_view_preset(
+    preset: dict[str, Any], runs: ResultRun | Sequence[ResultRun]
+) -> tuple[dict[str, Any], list[str]]:
+    """Control values that reproduce ``preset`` on the loaded results, and what was dropped.
+
+    Entries the results do not contain (a target, a view, a layer) are left out and named in
+    the returned notes; a filter left empty falls back to every available value.
+    """
+    preset = read_view_preset(preset)
+    available_targets = select_targets(_as_runs(runs))
+    targets = [name for name in preset["targets"] if name in available_targets]
+    notes = [f"target {name} is not loaded" for name in preset["targets"] if name not in targets]
+    if not targets:
+        raise PresetError("none of the preset's targets is in the loaded results")
+    controls = control_options(runs, targets)
+
+    def restrict(name: str, available: list[int]) -> list[int]:
+        wanted = preset[name]
+        if wanted is None:
+            return available
+        kept = [value for value in wanted if value in available]
+        if len(kept) < len(wanted):
+            missing = ", ".join(str(value) for value in wanted if value not in available)
+            notes.append(f"{name.replace('_', ' ')} {missing} not available")
+        return kept or available
+
+    view = preset["view"]
+    if view not in controls["views"]:
+        if view is not None:
+            notes.append(f"view {view} is not available")
+        view = controls["views"][0] if controls["views"] else None
+    metric = preset["metric"]
+    if metric not in METRICS:
+        if metric is not None:
+            notes.append(f"metric {metric} is not available")
+        metric = METRICS[0]
+    series = preset["visible_series"]
+    visible = list(SERIES_NAMES) if series is None else [n for n in series if n in SERIES_NAMES]
+    values = {
+        "targets": targets,
+        "view": view,
+        "metric": metric,
+        "sequence_lengths": restrict("sequence_lengths", controls["sequence_lengths"]),
+        "layers": restrict("layers", controls["layers"]),
+        "units": restrict("units", controls["units"]),
+        "visible_series": visible,
+    }
+    return values, notes
 
 
 def target_selector_style(single_target: bool) -> dict[str, str]:
@@ -305,7 +448,9 @@ def _spectra(drawn: list[_Drawn], metric: str, visible: list[str] | None) -> go.
     overlay = len(drawn) > 1
     budget = max(1, _MAX_SPECTRUM_TRACES // len(drawn))
     for index, item in enumerate(drawn):
-        for position, curve in enumerate(spectrum_series(item.occurrences, item.filters)[:budget]):
+        for position, curve in enumerate(
+            spectrum_series(item.occurrences, item.filters, limit=budget)
+        ):
             unit_label = f"L{curve['layer']}/U{curve['unit']}"
             name = f"{item.series.label} {unit_label}" if overlay else unit_label
             style: dict[str, Any] = {
@@ -500,7 +645,10 @@ def _inter_layer(drawn: list[_Drawn], metric: str, visible: list[str] | None) ->
 def _approximation_curves(
     data: dict[str, Any], visible: list[str] | None
 ) -> list[tuple[int, str, str, Any, Any]]:
-    """(subplot column, name, dash, x, y) of every curve one series contributes."""
+    """(subplot column, name, dash, x, y) of every curve one series contributes.
+
+    Column 2 holds relative quantization errors; ``sqnr_db`` goes on its secondary axis.
+    """
     curves = []
     low_rank = data.get("low_rank", {})
     for name, dash in (("frobenius_error", "solid"), ("spectral_error", "dash")):
@@ -538,10 +686,14 @@ def _approximation_curves(
 
 def _approximation(drawn: list[_Drawn], metric: str, visible: list[str] | None) -> go.Figure | str:
     figure = make_subplots(
-        rows=1, cols=3, subplot_titles=("Low rank", "Quantization", "Combined Pareto")
+        rows=1,
+        cols=3,
+        specs=[[{}, {"secondary_y": True}, {}]],
+        subplot_titles=("Low rank", "Quantization", "Combined Pareto"),
     )
     overlay = len(drawn) > 1
     found = False
+    sqnr = False
     for index, item in enumerate(drawn):
         data = approximation_data(item.occurrences)
         if data is None:
@@ -549,6 +701,9 @@ def _approximation(drawn: list[_Drawn], metric: str, visible: list[str] | None) 
         found = True
         color = {"color": _color(index)} if overlay else {}
         for column, name, dash, x, y in _approximation_curves(data, visible):
+            # Decibels and relative errors do not share a scale.
+            secondary = name == "quant sqnr_db"
+            sqnr = sqnr or secondary
             figure.add_trace(
                 go.Scatter(
                     x=x,
@@ -560,9 +715,18 @@ def _approximation(drawn: list[_Drawn], metric: str, visible: list[str] | None) 
                 ),
                 row=1,
                 col=column,
+                secondary_y=secondary if column == 2 else None,
             )
     if not found:
         return "Approximation analysis is unavailable"
+    figure.update_xaxes(title="Rank", row=1, col=1)
+    figure.update_xaxes(title="Bits", row=1, col=2)
+    figure.update_xaxes(title="Bits per original value", row=1, col=3)
+    for column in (1, 3):
+        figure.update_yaxes(title="Relative error", row=1, col=column)
+    figure.update_yaxes(title="Relative error", row=1, col=2, secondary_y=False)
+    if sqnr:
+        figure.update_yaxes(title="SQNR (dB)", row=1, col=2, secondary_y=True, showgrid=False)
     return figure
 
 
