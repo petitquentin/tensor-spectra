@@ -184,3 +184,23 @@ def test_whitened_curves_are_aggregated_on_the_low_rank_ranks() -> None:
     curves = np.array([item["whitening"]["frobenius_error"] for item in per_sample])
     assert whitening["frobenius_error"]["mean"] == pytest.approx(curves.mean(axis=0).tolist())
     assert whitening["frobenius_error"]["count"] == [2] * curves.shape[1]
+
+
+def test_by_task_aggregates_only_for_runs_over_several_tasks() -> None:
+    from tensor_spectra.analysis import run
+    from tensor_spectra.analysis.aggregate import aggregate_samples
+    from tensor_spectra.config import load_config
+    from tensor_spectra.testing import synthetic_bundles
+
+    config = load_config("tests/configs/tiny.yaml")
+    config.targets.selected = ["kv_cache.K"]
+    targets = run(synthetic_bundles("golden", targets=("kv_cache.K",)), config)["targets"]
+    samples = [
+        {"targets": targets, "sequence_length": 16, "task": task}
+        for task in ("niah_single_1", "vt", "vt")
+    ]
+    aggregates = aggregate_samples(samples, config)
+    assert set(aggregates["by_task"]) == {"niah_single_1", "vt"}
+    assert aggregates["by_task"]["vt"]["sample_count"] == 2
+    assert "kv_cache.K" in aggregates["by_task"]["vt"]["per_target"]
+    assert "by_task" not in aggregate_samples(samples[1:], config)

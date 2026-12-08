@@ -87,5 +87,25 @@ opt-in:
 uv run pytest -m slow tests/test_data.py
 ```
 
+`data.task` takes one task or a list. A run over several tasks draws `n_samples` rows for every
+task and sequence length (task by task, then length by length); each task draws the same rows as
+a run over that task alone, and the result adds `aggregates.by_task`:
+
+```yaml
+data:
+  benchmark: ruler
+  task: [niah_single_1, niah_multikey_1, vt, cwe, fwe, qa_1]
+  sequence_lengths: [16384]
+  truncation: middle
+```
+
+The dataset was generated with the Llama 3 tokenizer; other tokenizers can produce more tokens
+than the target length. `data.truncation` chooses where the excess is removed: `end` (default,
+the question at the end of the prompt is lost), `middle` (keeps the leading special tokens, the
+first half of the budget and the last half, so the instructions and the question survive), or
+`start` (keeps the leading special tokens and the last tokens). Each RULER sample records
+`tokenized_length`, `truncated_tokens` and `truncation` in its metadata. Shorter prompts are
+padded only with `force_exact_length`.
+
 Runs selecting only `weights.*` targets return no adapter and do not tokenize or load benchmark
 data.

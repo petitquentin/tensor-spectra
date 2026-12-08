@@ -43,14 +43,15 @@ def load_benchmark_samples(
     *,
     registry: BenchmarkRegistry | None = None,
 ) -> list[BenchmarkSample]:
-    """Materialize the configured sequence-length sweep in deterministic order."""
+    """Materialize every task, then every sequence length, in deterministic order."""
     adapter = build_benchmark_adapter(config, tokenizer, registry=registry)
     if adapter is None:
         return []
     return [
         sample
+        for task in config.data.tasks
         for target_length in config.data.sequence_lengths
-        for sample in adapter.samples(target_length)
+        for sample in adapter.samples(target_length, task)
     ]
 
 

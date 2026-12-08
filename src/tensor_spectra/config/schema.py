@@ -123,15 +123,34 @@ class TargetsConfig(ConfigModel):
         return self
 
 
+TaskName = Annotated[str, Field(min_length=1)]
+
+
 class DataConfig(ConfigModel):
     benchmark: Literal["ruler", "longbench", "synthetic"] = "synthetic"
-    task: Annotated[str, Field(min_length=1)] = "default"
+    # One task or several: samples are drawn for every task, then every sequence length.
+    task: TaskName | Annotated[list[TaskName], Field(min_length=1)] = "default"
+    # Where tokens are removed when a tokenized prompt exceeds the target length: 'end' (the
+    # question at the end is lost), 'middle' (keeps the instructions and the question), or
+    # 'start' (keeps the leading special tokens).
+    truncation: Literal["end", "middle", "start"] = "end"
     sequence_lengths: Annotated[list[PositiveInt], Field(min_length=1)] = Field(
         default_factory=lambda: [1024]
     )
     n_samples: PositiveInt = 1
     force_exact_length: bool = False
     synthetic_mode: Literal["natural", "repeated", "random"] = "natural"
+
+    @model_validator(mode="after")
+    def tasks_are_unique(self) -> DataConfig:
+        if isinstance(self.task, list) and len(self.task) != len(set(self.task)):
+            raise ValueError("data.task must not contain duplicates")
+        return self
+
+    @property
+    def tasks(self) -> list[str]:
+        """The configured tasks, in order (one for a single task)."""
+        return list(self.task) if isinstance(self.task, list) else [self.task]
 
 
 class ExtractionConfig(ConfigModel):

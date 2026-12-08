@@ -53,7 +53,9 @@ Each entry in `samples` records:
 - `sequence_length`: requested target sequence length.
 - `token_length_actual`: actual token count analyzed.
 - `source_index`: source dataset/sample index, or `null` when unavailable.
-- `metadata`: benchmark-specific sample metadata.
+- `metadata`: benchmark-specific sample metadata. RULER samples include
+  `tokenized_length` (tokens before truncation), `truncated_tokens`, and
+  `truncation` (the `data.truncation` mode).
 - `targets`: analyzed activation targets for that sample.
 
 Static targets are stored once under `model_level.targets` and do not create
@@ -449,6 +451,8 @@ once under `model_level`):
 - `per_target.<target>`: aggregate over every successful sample.
 - `by_sequence_length.<S>`: `sample_count`, `per_target`, and `cross_target`
   for the samples of requested length `S`.
+- `by_task.<task>` (runs over several tasks only): the same for the samples of
+  each task.
 - `cross_target.cluster_label_agreement`: adjusted Rand index between the
   run-level clusters of targets sharing a layer set.
 - `analysis_summaries`: per-sample summaries; `run_summary`: sample, failure,

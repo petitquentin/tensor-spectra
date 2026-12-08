@@ -86,12 +86,13 @@ def dry_run_plan(config: TensorSpectraConfig) -> dict[str, Any]:
         grid.extend(
             {
                 "target": target,
-                "task": config.data.task,
+                "task": task,
                 "sequence_length": length,
                 "sample": sample_index,
                 "static": False,
                 "architecture_support": support[target],
             }
+            for task in config.data.tasks
             for length in config.data.sequence_lengths
             for sample_index in range(config.data.n_samples)
         )

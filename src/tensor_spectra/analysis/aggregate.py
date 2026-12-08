@@ -336,16 +336,37 @@ def aggregate_samples(
 ) -> dict[str, Any]:
     """Fold per-sample results into ``per_target``, ``by_sequence_length``, ``cross_target``.
 
-    Each sample is a mapping with ``targets`` (activation target results) and
-    ``sequence_length`` (the requested length, used for grouping).
+    Each sample is a mapping with ``targets`` (activation target results),
+    ``sequence_length`` (the requested length) and ``task``, used for grouping. Runs over
+    several tasks also get ``by_task``.
     """
     per_target = _per_target(samples, config)
     by_length: dict[int, list[Mapping[str, Any]]] = defaultdict(list)
+    by_task: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
     for sample in samples:
         length = sample.get("sequence_length")
         if isinstance(length, int):
             by_length[length].append(sample)
+        task = sample.get("task")
+        if isinstance(task, str):
+            by_task[task].append(sample)
+    # Written only for runs over several tasks (otherwise it repeats per_target).
+    task_block = (
+        {
+            "by_task": {
+                task: {
+                    "sample_count": len(group),
+                    "per_target": (grouped_task := _per_target(group, config)),
+                    "cross_target": cross_target_agreement(grouped_task),
+                }
+                for task, group in sorted(by_task.items())
+            }
+        }
+        if len(by_task) > 1
+        else {}
+    )
     return {
+        **task_block,
         "per_target": per_target,
         "cross_target": cross_target_agreement(per_target),
         "by_sequence_length": {

@@ -65,7 +65,7 @@ def _sample_fields(
         target_length = config.data.sequence_lengths[0]
         return {
             "sample_id": 0 if sample_id is None else sample_id,
-            "task": config.data.task,
+            "task": ",".join(config.data.tasks),
             "sequence_length": target_length,
             "token_length_actual": target_length,
             "source_index": None,
@@ -81,7 +81,7 @@ def _sample_fields(
     target_length = getter("target_length", config.data.sequence_lengths[0])
     return {
         "sample_id": getter("sample_id", 0) if sample_id is None else sample_id,
-        "task": getter("task", config.data.task),
+        "task": getter("task", ",".join(config.data.tasks)),
         "sequence_length": target_length,
         "token_length_actual": getter("actual_length", target_length),
         "source_index": getter("source_index"),
