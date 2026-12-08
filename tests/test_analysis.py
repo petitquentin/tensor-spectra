@@ -334,3 +334,121 @@ def test_spectral_stage_reuses_the_shared_float64_decomposition(monkeypatch) -> 
         "float64"
     }
     assert diff(normalize(units(fp32)), normalize(units(shared))) == []
+
+
+def _heads(target: str, n_layers: int, n_units: int, *, seed: int) -> TargetBundle:
+    generator = torch.Generator().manual_seed(seed)
+    return bundle(
+        target,
+        [
+            record(target, layer, unit, torch.randn(12, 4, generator=generator))
+            for layer in range(n_layers)
+            for unit in range(n_units)
+        ],
+    )
+
+
+def test_compose_concatenates_heads_then_layers_and_drops_the_remainder() -> None:
+    from tensor_spectra.analysis.compose import compose_bundle
+
+    heads = _heads("kv_cache.K", n_layers=5, n_units=2, seed=3)
+    matrix = {(item.layer, item.unit): item.matrix for item in heads.records}
+
+    unchanged, description = compose_bundle(heads, "head")
+    assert unchanged is heads and description is None
+
+    layers, description = compose_bundle(heads, "layer")
+    assert [item.layer for item in layers.records] == [0, 1, 2, 3, 4]
+    assert all(item.unit is None for item in layers.records)
+    torch.testing.assert_close(
+        layers.records[3].matrix, torch.cat([matrix[(3, 0)], matrix[(3, 1)]], dim=1)
+    )
+    assert layers.meta["n_units"] == 1 and layers.meta["C"] == 8
+    assert description is not None and description["dropped_layers"] == []
+
+    groups, description = compose_bundle(heads, "layer_group", 2)
+    expected = torch.cat([matrix[(2, 0)], matrix[(2, 1)], matrix[(3, 0)], matrix[(3, 1)]], dim=1)
+    torch.testing.assert_close(groups.records[1].matrix, expected)
+    assert groups.meta["n_layers"] == 2 and groups.meta["C"] == 16
+    assert description == {
+        "mode": "layer_group",
+        "group_size": 2,
+        "units_per_layer": 2,
+        "groups": [[0, 1], [2, 3]],
+        "dropped_layers": [4],
+    }
+
+
+def test_composed_run_analyzes_whole_layers_and_keeps_other_targets_per_head() -> None:
+    config = load_config(CONFIG_PATH)
+    config.targets.selected = ["kv_cache.K", "attention_probs"]
+    config.analysis.compose = "layer"
+    config.output.verbosity = "spectra"
+    keys = _heads("kv_cache.K", n_layers=3, n_units=2, seed=5)
+    generator = torch.Generator().manual_seed(6)
+    probabilities = bundle(
+        "attention_probs",
+        [
+            record(
+                "attention_probs",
+                layer,
+                unit,
+                torch.softmax(torch.randn(12, 12, generator=generator), dim=-1),
+                rows="query_tokens",
+                cols="key_tokens",
+            )
+            for layer in range(3)
+            for unit in range(2)
+        ],
+    )
+    result = run({"kv_cache.K": keys, "attention_probs": probabilities}, config)
+
+    composed = result["targets"]["kv_cache.K"]
+    assert composed["composition"]["mode"] == "layer"
+    assert composed["meta"]["n_units"] == 1 and composed["meta"]["C"] == 8
+    layer_one = composed["layers"][1]["units"]
+    assert len(layer_one) == 1 and layer_one[0]["unit"] is None
+    concatenated = torch.cat([item.matrix for item in keys.records if item.layer == 1], dim=1)
+    np.testing.assert_allclose(
+        layer_one[0]["singular_values"],
+        torch.linalg.svdvals(concatenated.double()).numpy(),
+        rtol=1e-5,
+    )
+    assert [item["layer"] for item in composed["approximation"]["records"]] == [0, 1, 2]
+
+    per_head = result["targets"]["attention_probs"]
+    assert per_head["composition"]["mode"] == "head"
+    assert "query_tokens" in per_head["composition"]["reason"]
+    assert len(per_head["layers"][0]["units"]) == 2
+
+
+def test_attention_aware_stays_per_head_under_composition() -> None:
+    config = load_config(CONFIG_PATH)
+    config.targets.selected = ["queries.Q", "kv_cache.K", "kv_cache.V"]
+    config.approximation.attention_aware.enabled = True
+    config.approximation.low_rank.ranks = [1, 2]
+    config.analysis.compose = "layer"
+    bundles = {
+        "queries.Q": _heads("queries.Q", n_layers=2, n_units=4, seed=7),
+        "kv_cache.K": _heads("kv_cache.K", n_layers=2, n_units=2, seed=8),
+        "kv_cache.V": _heads("kv_cache.V", n_layers=2, n_units=2, seed=9),
+    }
+    result = run(bundles, config)
+
+    keys = result["targets"]["kv_cache.K"]
+    assert keys["composition"]["mode"] == "layer"
+    functional = keys["approximation"]["attention_aware"]
+    assert functional["enabled"] is True
+    assert len(functional["records"]) == 2 * 4
+    assert {item["kv_unit"] for item in functional["records"]} == {0, 1}
+
+
+def test_layer_groups_larger_than_the_target_fail_explicitly() -> None:
+    from tensor_spectra.analysis.compose import CompositionError
+
+    config = load_config(CONFIG_PATH)
+    config.targets.selected = ["kv_cache.K"]
+    config.analysis.compose = "layer_group"
+    config.analysis.layer_group_size = 4
+    with pytest.raises(CompositionError, match="exceeds the 3 layers"):
+        run({"kv_cache.K": _heads("kv_cache.K", n_layers=3, n_units=2, seed=1)}, config)

@@ -30,6 +30,7 @@ from tensor_spectra.spectral.decomposition import (
     DecompositionCache,
 )
 
+from .compose import compose_bundle
 from .crosslayer import analyze_cross_layer, cross_target_agreement
 from .subspaces import principal_angles
 
@@ -209,6 +210,11 @@ def _analyze_target(
     options: SpectralOptions,
     calibration: CalibrationProvider | None = None,
 ) -> dict[str, Any]:
+    # Spectra, cross-layer analysis and approximation read the composed matrices; the joint
+    # attention-aware analysis (attach_attention_aware) keeps reading the per-head bundles.
+    bundle, composition = compose_bundle(
+        bundle, config.analysis.compose, config.analysis.layer_group_size
+    )
     records_by_layer: dict[int, list[tuple[MatrixRecord, dict[str, Any]]]] = defaultdict(list)
     all_metrics: list[dict[str, Any]] = []
     # The spectral stage, cross-layer analysis and approximation share float64 decompositions.
@@ -253,6 +259,7 @@ def _analyze_target(
         "axes": dict(bundle.records[0].axes),
         "meta": dict(bundle.meta),
         "granularity": config.analysis.granularity,
+        **({"composition": composition} if composition is not None else {}),
         "model_summary": _aggregate(all_metrics),
         "cross_layer_trends": _cross_layer_trends(layer_summaries, options)
         if config.analysis.cross_layer_summary

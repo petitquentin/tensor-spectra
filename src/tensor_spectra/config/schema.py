@@ -152,6 +152,10 @@ class DecayFitConfig(ConfigModel):
 
 class AnalysisConfig(ConfigModel):
     granularity: Literal["per_unit", "per_layer", "per_model"] = "per_unit"
+    # Matrices analyzed for token-row targets: one per head, one per layer (heads side by
+    # side), or one per group of layer_group_size consecutive layers.
+    compose: Literal["head", "layer", "layer_group"] = "head"
+    layer_group_size: Annotated[int, Field(ge=2)] = 4
     compute_singular_vectors: bool = False
     top_k_vectors: PositiveInt = 16
     numerical_rank_tol_rel: Annotated[
@@ -283,6 +287,23 @@ class TensorSpectraConfig(ConfigModel):
                 if missing:
                     names = ", ".join(sorted(missing))
                     raise ValueError(f"{section_name} contains unselected targets: {names}")
+
+        if self.analysis.compose != "head":
+            if self.targets.kv_cache.expand_gqa and selected.intersection(
+                {"kv_cache.K", "kv_cache.V"}
+            ):
+                raise ValueError(
+                    "analysis.compose concatenates the KV heads of a layer; "
+                    "targets.kv_cache.expand_gqa would repeat each one"
+                )
+            composed_whitening = [
+                target for target in self.whitened_targets() if not target.startswith("weights.")
+            ]
+            if composed_whitening:
+                raise ValueError(
+                    "approximation.low_rank.whiten calibrates per-head KV matrices and cannot "
+                    f"be combined with analysis.compose (whitened: {', '.join(composed_whitening)})"
+                )
 
         skipped_norm = (
             self.targets.kv_cache.qk_norm == "skip" or self.targets.queries.qk_norm == "skip"

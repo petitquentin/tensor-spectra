@@ -173,6 +173,8 @@ class _TargetResultRequired(TypedDict):
 class TargetResult(_TargetResultRequired, total=False):
     layers: list[LayerResult]
     """Absent at ``per_model`` granularity."""
+    composition: dict[str, Any]
+    """Present when ``analysis.compose`` is not ``head`` (see ``analysis.compose``)."""
 
 
 class AnalysisSummary(TypedDict):

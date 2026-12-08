@@ -308,8 +308,10 @@ def aggregate_target(
     targets: Sequence[Mapping[str, Any]], config: TensorSpectraConfig
 ) -> dict[str, Any]:
     """Aggregate one target's per-sample results (see the module docstring for the policy)."""
+    composition = targets[0].get("composition") if targets else None
     return {
         "sample_count": len(targets),
+        **({"composition": composition} if composition is not None else {}),
         "model_summary": _model_summary(targets),
         "cross_layer_trends": _cross_layer_trends(targets),
         "inter_layer_similarity": _inter_layer(targets, config),

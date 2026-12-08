@@ -22,7 +22,7 @@ cli: argument parsing only → pipeline / viz / web
 | `data` | Deterministic benchmark adapters (`synthetic`, `ruler`) → `BenchmarkSample` | `load_benchmark_samples` |
 | `extraction` | Target plugin registry, shared forward driver, record invariants; one plugin per target family in `targets/` | `capture_targets`, `default_registry`, `MatrixRecord`, `TargetBundle` |
 | `spectral` | Pure engine batched over same-shape matrices: SVD, norms, ranks, decay fit, row/column stats; randomized top-k; float64 leading decompositions (`decomposition.py`, Gram path for large matrices) shared across stages | `analyze_matrices`, `analyze_matrix`, `analyze_spectrum`, `leading_svd64`, `DecompositionCache` |
-| `analysis` | Target-blind orchestration over bundles (`orchestrator.py`); cross-layer package (`crosslayer/`) | `run`, `analyze_target`, `attach_attention_aware` |
+| `analysis` | Target-blind orchestration over bundles (`orchestrator.py`); whole-layer / layer-group composition (`compose.py`); cross-layer package (`crosslayer/`) | `run`, `analyze_target`, `attach_attention_aware`, `compose_bundle` |
 | `analysis/crosslayer` | `common` → `features` (cached per-layer SVD/Gram) → `measures` → `similarity` (+ `matching`) → `clustering` → `analyze` | `analyze_cross_layer`, `similarity_matrix` |
 | `approx` | Low-rank / quantization / combined curves (`orchestrator.py`), attention-aware Q/K/V errors (`functional.py`) | `analyze_bundle_approximation`, `analyze_attention_aware` |
 | `logging` | Result document, JSON Schema validation, NPZ sidecars | `write_many`, `read`, `resolve_array` |

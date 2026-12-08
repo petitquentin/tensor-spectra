@@ -69,6 +69,12 @@ Every target result contains:
 - `meta`: extraction metadata.
 - `granularity`: retained analysis granularity: `per_unit`, `per_layer`, or
   `per_model`.
+- `composition` (only when `analysis.compose` is not `head`): `mode` (`layer` or
+  `layer_group`), `group_size`, `units_per_layer`, `groups` (source decoder layers of each
+  record, whose `layer` is the group index) and `dropped_layers`. A target that cannot be
+  composed reports `mode: head`, the `requested` mode and a `reason`. Its `meta` then describes
+  the composed matrices (`n_units: 1`, `n_layers` groups, `C` columns). The run-level
+  `aggregates.per_target` entries repeat it.
 - `model_summary`: aggregate statistics across all matrices in the target.
 - `cross_layer_trends`: selected depth trends when enabled.
 - `cross_unit_principal_angles`: same-layer unit-to-unit subspace comparisons

@@ -1,5 +1,6 @@
 """Target-independent analysis orchestration."""
 
+from tensor_spectra.analysis.compose import CompositionError, compose_bundle
 from tensor_spectra.analysis.crosslayer import (
     CrossLayerError,
     adjusted_rand_index,
@@ -23,6 +24,7 @@ from tensor_spectra.analysis.subspaces import principal_angles
 
 __all__ = [
     "AnalysisError",
+    "CompositionError",
     "CrossLayerError",
     "adjusted_rand_index",
     "analyze_cross_layer",
@@ -31,6 +33,7 @@ __all__ = [
     "calibration_for",
     "cluster_similarity",
     "compare_matrices",
+    "compose_bundle",
     "cross_target_agreement",
     "estimate_result_bytes",
     "linear_cka",

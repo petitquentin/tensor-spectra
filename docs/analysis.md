@@ -55,6 +55,30 @@ Set `analysis.per_row_value_stats` or `analysis.per_col_value_stats` to retain o
 per-column vectors for value minima, maxima, sign counts, mean, median, variance, standard
 deviation, and quartiles.
 
+### Whole-layer and layer-group matrices
+
+Extraction yields one matrix per head (`[tokens, d_head]`). `analysis.compose` chooses which
+matrices are analyzed for targets whose rows are tokens (`kv_cache.*`, `queries.Q`,
+`hidden_states`, `mlp_activations`):
+
+| `compose` | Matrix per record | Record `layer` |
+|---|---|---|
+| `head` (default) | one head, `[T, d_head]` | decoder layer |
+| `layer` | all heads of a layer side by side, `[T, units * d_head]` | decoder layer |
+| `layer_group` | `layer_group_size` consecutive layers, `[T, G * units * d_head]` | group index |
+
+Columns are ordered layer by layer, then head by head. Composition is not the same as
+`analysis.granularity: per_layer`, which only averages per-head metrics: here the spectrum,
+cross-layer similarity and approximation curves are those of the concatenated matrix. Layers left
+over when the layer count is not a multiple of `layer_group_size` are dropped, so every matrix
+keeps one shape; the target result's `composition` block lists the groups and the dropped layers.
+Attention probabilities and weights are not composed (their `composition` block gives the reason),
+and attention-aware approximation still evaluates each query head against its KV head. One
+composition per run: run again to compare per-head and whole-layer spectra. Composition is
+refused with `targets.kv_cache.expand_gqa` (repeated heads would inflate the rank) and with
+whitened KV approximation. A composed target holds a second copy of its matrices during its
+analysis.
+
 See [Model Analysis Output](model-analysis-output.md) for the complete list of fields and
 metrics currently calculated during analysis.
 
