@@ -230,3 +230,63 @@ def test_blocked_causal_outputs_match_the_full_masked_softmax(block) -> None:
     for index in range(3):
         _, expected = causal_attention(queries, keys[index], values[index])
         torch.testing.assert_close(blocked[index], expected, rtol=1e-12, atol=1e-12)
+
+
+def test_centered_attention_aware_errors_add_the_mean_back() -> None:
+    generator = torch.Generator().manual_seed(71)
+    offset = 6 * torch.randn(4, generator=generator)
+    queries = [[torch.randn((8, 4), generator=generator)]]
+    keys = [[torch.randn((8, 4), generator=generator) + offset]]
+    values = [[torch.randn((8, 4), generator=generator) + offset]]
+    bundles = {
+        "queries.Q": _bundle("queries.Q", queries),
+        "kv_cache.K": _bundle("kv_cache.K", keys),
+        "kv_cache.V": _bundle("kv_cache.V", values),
+    }
+    config = _functional_config()
+    config.approximation.center = "column"
+    result = analyze_attention_aware(bundles, config)
+    assert result["centered"] is True
+
+    record = result["records"][0]
+    q, k, v = queries[0][0].double(), keys[0][0].double(), values[0][0].double()
+    k_mean, v_mean = k.mean(dim=0), v.mean(dim=0)
+    rank_index = record["low_rank"]["ranks"].index(1)
+    logit, output = _direct_errors(
+        q,
+        k,
+        v,
+        truncated_svd(k - k_mean, 1) + k_mean,
+        truncated_svd(v - v_mean, 1) + v_mean,
+    )
+    assert record["low_rank"]["logit_error"][rank_index] == pytest.approx(logit, abs=1e-9)
+    assert record["low_rank"]["attention_output_error"][rank_index] == pytest.approx(
+        output, abs=1e-9
+    )
+    bits_index = record["quantization"]["bits"].index(4)
+    options = {"scheme": "affine", "granularity": "per_tensor"}
+    logit, _ = _direct_errors(
+        q,
+        k,
+        v,
+        quantize_dequantize(k - k_mean, 4, **options).value + k_mean,
+        quantize_dequantize(v - v_mean, 4, **options).value + v_mean,
+    )
+    assert record["quantization"]["logit_error"][bits_index] == pytest.approx(logit, abs=1e-9)
+    for section in ("low_rank", "quantization"):
+        assert result[section]["logit_error"][-1] == pytest.approx(0.0, abs=1e-12)
+
+
+def test_centering_is_refused_with_whitened_curves() -> None:
+    with pytest.raises(ConfigError, match=r"approximation\.center does not apply"):
+        load_config(
+            CONFIG_PATH,
+            [
+                "--targets.selected",
+                "[queries.Q, kv_cache.K]",
+                "--approximation.low_rank.whiten",
+                "true",
+                "--approximation.center",
+                "column",
+            ],
+        )

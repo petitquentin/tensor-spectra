@@ -370,6 +370,30 @@ Each combined surface point records `rank`, `bits`, `frobenius_error`,
 `factor_bits`, `scale_zero_point_bits`, `total_bits`, `total_bytes`, and
 `bits_per_value`.
 
+Factor options (`approximation.combined.factorization`, `left`, `right`,
+`occupied_levels`) and centering add, only when set:
+
+- `factors` (per record, target level and run aggregates): `factorization`
+  (`u_sigma` or `sqrt_sigma`), `centered`, `paired_bits` (`true` when both
+  factors take the same width from `approximation.quantization.bits`), and
+  `left` / `right` (`bits`, `scheme`, `granularity`, `group_size`,
+  `clip_percentile` of each factor).
+- Per surface point, when `left` or `right` sets bit widths (every pair is then
+  evaluated): `left_bits` and `right_bits`; `bits` is their common width, or
+  `null` when they differ. Budget selections, and the record, add
+  `chosen_left_bits` / `chosen_right_bits`.
+- `mean_bits` per surface point with `approximation.center: column`: the exact
+  column mean (32 bits per column), included in `total_bits`.
+- `occupied_levels` per surface point with `occupied_levels: true`: `left` and
+  `right` list, for each direction (column of `A`, row of `B`), the number of
+  distinct integer codes actually used; `left_entropy_bits` /
+  `right_entropy_bits` give the Shannon entropy of those codes.
+
+With `approximation.center: column`, the `low_rank`, `quantization` and
+`attention_aware` blocks carry `centered: true`. Their errors are still relative
+to the original matrix. A centered `k_0.95` may be 0 when the mean alone keeps
+95% of the energy.
+
 Each per-matrix approximation record contains `layer`, `unit`, `axes`,
 `low_rank`, `quantization`, and `combined`.
 

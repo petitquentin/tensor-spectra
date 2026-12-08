@@ -144,6 +144,35 @@ per tensor, row, column, or flattened group, with optional percentile clipping. 
 quantizes the truncated-SVD factors and records factor bits, scale/zero-point overhead, bytes,
 bits per original value, the complete surface, and budget-selected Pareto points.
 
+### Factor quantization and centering
+
+By default the combined analysis quantizes `A = U_k Σ_k` and `B = V_kᵀ` with the options and bit
+widths of `approximation.quantization`, both factors at the same width. Each factor can be set
+separately:
+
+```yaml
+approximation:
+  center: column                 # approximate A - 1 muᵀ, add the exact mean back
+  quantization: {bits: [2, 4, 8], granularity: per_row}
+  combined:
+    factorization: sqrt_sigma    # A = U_k Σ_k^½, B = Σ_k^½ V_kᵀ
+    left:  {granularity: per_col}            # one scale per direction of A ([R, k])
+    right: {granularity: per_row, bits: [4]} # one scale per direction of B ([k, C])
+    occupied_levels: true        # distinct codes used per direction
+```
+
+Unset fields inherit `approximation.quantization`. Granularities apply to each factor as stored,
+so "one scale per direction" is `per_col` for `A` and `per_row` for `B`. Setting `bits` on either
+factor evaluates every pair of left and right widths. `occupied_levels` counts, for each direction,
+how many of the `2^bits` codes the quantized values actually use, and their entropy.
+
+`approximation.center: column` applies to every reconstruction curve and to the attention-aware
+errors: the matrix minus its column mean is approximated, and the mean is added back exactly (32
+bits per column, counted in the combined memory). Errors stay relative to the original matrix, so
+a run with and without centering compare directly (for example the 4-bit per-row logit error
+with and without the offset). Centering is one setting per run, and it is refused together
+with whitened low-rank curves.
+
 ### Whitened (activation-aware) low rank
 
 `approximation.low_rank.whiten: true` adds, next to the raw curve, the optimal rank-k error in

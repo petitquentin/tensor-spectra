@@ -9,7 +9,13 @@ from typing import Any
 import numpy as np
 import torch
 
-from tensor_spectra.approx.low_rank import _matrix, reconstruct, resolve_ranks, svd64
+from tensor_spectra.approx.low_rank import (
+    _matrix,
+    center_columns,
+    reconstruct,
+    resolve_ranks,
+    svd64,
+)
 from tensor_spectra.approx.quant import _quantize_dequantize_many
 from tensor_spectra.config import TensorSpectraConfig
 from tensor_spectra.extraction import MatrixRecord, TargetBundle
@@ -57,11 +63,23 @@ def _kv_record(records: list[MatrixRecord], query_index: int, query_count: int) 
     return records[query_index // (query_count // len(records))]
 
 
-def _low_rank_versions(matrix: torch.Tensor, ranks: list[int]) -> list[torch.Tensor]:
-    """Rank-k reconstructions for every requested rank from a single SVD."""
+def _low_rank_versions(
+    matrix: torch.Tensor, ranks: list[int], *, center: bool = False
+) -> list[torch.Tensor]:
+    """Rank-k reconstructions for every requested rank from a single SVD.
+
+    ``center`` approximates ``A - 1 mu^T`` and adds the exact column mean back.
+    """
     exact = matrix.detach().to(device="cpu").to(dtype=torch.float64)
     if all(rank >= min(matrix.shape) for rank in ranks):
         return [exact for _ in ranks]
+    if center:
+        centered, mean = center_columns(matrix)
+        decomposition = svd64(centered)
+        return [
+            exact if rank >= min(matrix.shape) else reconstruct(decomposition, rank) + mean
+            for rank in ranks
+        ]
     decomposition = svd64(matrix)
     return [
         exact if rank >= min(matrix.shape) else reconstruct(decomposition, rank) for rank in ranks
@@ -72,10 +90,12 @@ def _quantized_versions(
     matrix: torch.Tensor, bits: list[int], config: TensorSpectraConfig
 ) -> list[torch.Tensor]:
     quantization = config.approximation.quantization
+    value = _matrix(matrix)
+    mean = value.mean(dim=0) if config.approximation.center == "column" else None
     return [
-        quantized.value
+        quantized.value + mean if mean is not None else quantized.value
         for quantized in _quantize_dequantize_many(
-            _matrix(matrix),
+            value - mean if mean is not None else value,
             bits,
             scheme=quantization.scheme,
             granularity=quantization.granularity,
@@ -228,6 +248,7 @@ def analyze_attention_aware(
     rank_ceiling = min(record.matrix.shape[1] for record in key_bundle.records)
     ranks = resolve_ranks(config.approximation.low_rank.ranks, (rank_ceiling, rank_ceiling))
     bits = sorted(set(config.approximation.quantization.bits))
+    center = config.approximation.center == "column"
     records: list[dict[str, Any]] = []
     # KV heads are shared by several query heads under GQA: approximate each KV matrix once,
     # together with the Gram matrices of its approximation errors (for logit errors).
@@ -236,7 +257,7 @@ def analyze_attention_aware(
     def approximated(record: MatrixRecord) -> dict[str, Any]:
         if id(record) not in approximations:
             exact = record.matrix.detach().to(device="cpu").to(dtype=torch.float64)
-            low_rank = _low_rank_versions(record.matrix, ranks)
+            low_rank = _low_rank_versions(record.matrix, ranks, center=center)
             quantized = _quantized_versions(record.matrix, bits, config)
             stacks: dict[tuple[str, str], torch.Tensor] = {}
 
@@ -325,6 +346,7 @@ def analyze_attention_aware(
 
     return {
         "enabled": True,
+        **({"centered": True} if center else {}),
         "has_values": value_bundle is not None,
         "low_rank": {
             "ranks": ranks,

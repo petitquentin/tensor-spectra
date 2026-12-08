@@ -195,3 +195,81 @@ def weighted_low_rank_curve(
     _check_norms(error_norms)
     singular_values = leading_svd64(weighted, 0)[1][: min(matrix_shape)]
     return _tail_curves(singular_values, resolved, error_norms)
+
+
+def center_columns(matrix: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    """``(A - 1 mu^T, mu)`` in float64, with ``mu`` the column mean of ``matrix``."""
+    value = _matrix(matrix)
+    mean = value.mean(dim=0)
+    return value - mean, mean
+
+
+def centered_low_rank_curve(
+    matrix: torch.Tensor,
+    ranks: Sequence[int | float],
+    *,
+    error_norms: Sequence[str] = ("frobenius", "spectral"),
+    per_row_error: bool = False,
+    decomposition: Decomposition | None = None,
+    spectral_norm: float | None = None,
+) -> dict[str, Any]:
+    """Errors of ``1 mu^T + [A - 1 mu^T]_k`` (exact column mean plus a rank-k residual).
+
+    Errors are relative to ``A`` itself, like :func:`low_rank_curve`, so the two curves
+    compare directly: ``||C - C_k||_F / ||A||_F`` and ``||C - C_k||_2 / ||A||_2`` with
+    ``C = A - 1 mu^T``. ``k_0.95`` may be 0 when the mean alone keeps 95% of the energy.
+    ``decomposition`` may carry a decomposition of ``C`` with at least ``max(ranks)`` vectors
+    (or none when ``per_row_error`` is off); ``spectral_norm`` may carry ``||A||_2``.
+    """
+    value = _matrix(matrix)
+    centered, _ = center_columns(value)
+    resolved = resolve_ranks(ranks, tuple(value.shape))
+    _check_norms(error_norms)
+    if decomposition is None:
+        decomposition = leading_svd64(centered, max(resolved) if per_row_error else 0)
+    left, singular_values, right_h = decomposition
+    squared = singular_values.square()
+    reference_squared = float(value.square().sum())
+    reference_leading = (
+        float(torch.linalg.matrix_norm(value, ord=2)) if spectral_norm is None else spectral_norm
+    )
+    # tails[k] = sum over i >= k of s_i^2 (tails[len] = 0)
+    tails = [*squared.flip(0).cumsum(0).flip(0).tolist(), 0.0]
+    frobenius_errors = [
+        math.sqrt(max(tails[min(rank, len(squared))], 0.0) / reference_squared)
+        if reference_squared > 0
+        else 0.0
+        for rank in resolved
+    ]
+    spectral_errors = [
+        float(singular_values[rank]) / reference_leading
+        if rank < len(singular_values) and reference_leading > 0
+        else 0.0
+        for rank in resolved
+    ]
+    budget = 0.05 * reference_squared
+    k_095 = next((rank for rank, tail in enumerate(tails) if tail <= budget), len(squared))
+    result: dict[str, Any] = {
+        "ranks": resolved,
+        "centered": True,
+        "k_0.95": k_095 if reference_squared > 0 else 0,
+        "energy_retained": [1.0 - error**2 for error in frobenius_errors],
+    }
+    if "frobenius" in error_norms:
+        result["frobenius_error"] = frobenius_errors
+    if "spectral" in error_norms:
+        result["spectral_error"] = spectral_errors
+    if per_row_error:
+        denominator = torch.linalg.vector_norm(value, dim=1)
+        row_errors: list[list[float]] = []
+        for rank in resolved:
+            residual = centered - (left[:, :rank] * singular_values[:rank]) @ right_h[:rank]
+            numerator = torch.linalg.vector_norm(residual, dim=1)
+            relative = torch.where(
+                denominator > 0,
+                numerator / denominator,
+                torch.where(numerator == 0, 0.0, torch.inf),
+            )
+            row_errors.append(relative.tolist())
+        result["per_row_error"] = row_errors
+    return result

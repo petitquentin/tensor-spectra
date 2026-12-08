@@ -234,11 +234,28 @@ class QuantizationConfig(ConfigModel):
     clip_percentile: Annotated[float, Field(gt=0, le=100)] | None = None
 
 
+class FactorQuantizationConfig(ConfigModel):
+    """Per-factor overrides of approximation.quantization (unset fields inherit it)."""
+
+    bits: Annotated[list[Annotated[int, Field(ge=2)]], Field(min_length=1)] | None = None
+    scheme: Literal["affine", "symmetric"] | None = None
+    granularity: Literal["per_tensor", "per_row", "per_col", "per_group"] | None = None
+    group_size: PositiveInt | None = None
+
+
 class CombinedApproximationConfig(ConfigModel):
     enabled: bool = True
     budgets_bits_per_value: Annotated[list[PositiveFloat], Field(min_length=1)] = Field(
         default_factory=lambda: [1.0, 2.0, 4.0]
     )
+    # A = U S (u_sigma) or A = U S^1/2, B = S^1/2 V^T (sqrt_sigma).
+    factorization: Literal["u_sigma", "sqrt_sigma"] = "u_sigma"
+    # Left factor A [rows, k] and right factor B [k, cols]; one scale per direction is
+    # per_col for A and per_row for B. Setting bits on either evaluates every pair of widths.
+    left: FactorQuantizationConfig = Field(default_factory=FactorQuantizationConfig)
+    right: FactorQuantizationConfig = Field(default_factory=FactorQuantizationConfig)
+    # Distinct codes used (and their entropy) per direction of each quantized factor.
+    occupied_levels: bool = False
 
 
 class AttentionAwareConfig(ConfigModel):
@@ -248,6 +265,9 @@ class AttentionAwareConfig(ConfigModel):
 class ApproximationConfig(ConfigModel):
     enabled: bool = True
     targets: list[TargetName] | None = None
+    # 'column' approximates A - 1 mu^T and adds the exact column mean back (all curves,
+    # attention-aware errors included); errors stay relative to A.
+    center: Literal["none", "column"] = "none"
     low_rank: LowRankConfig = Field(default_factory=LowRankConfig)
     quantization: QuantizationConfig = Field(default_factory=QuantizationConfig)
     combined: CombinedApproximationConfig = Field(default_factory=CombinedApproximationConfig)
@@ -333,6 +353,11 @@ class TensorSpectraConfig(ConfigModel):
                     "approximation.attention_aware requires a KV-cache target in targets.selected"
                 )
 
+        if self.approximation.center != "none" and self.whitened_targets():
+            raise ValueError(
+                "approximation.center does not apply to whitened low-rank curves: disable "
+                "approximation.low_rank.whiten or centering"
+            )
         whitened = set(self.whitened_targets())
         if whitened.intersection({"kv_cache.K", "kv_cache.V"}):
             required = {"queries.Q"} | ({"kv_cache.K"} if "kv_cache.V" in whitened else set())

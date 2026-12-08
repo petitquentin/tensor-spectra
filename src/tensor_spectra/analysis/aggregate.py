@@ -266,7 +266,7 @@ def _approximation(targets: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         if not sections:
             continue
         aggregated = curve_stats(sections, x_key, y_keys)
-        for key in ("scheme", "granularity"):
+        for key in ("scheme", "granularity", "centered", "factors"):
             if key in sections[0]:
                 aggregated[key] = sections[0][key]
         if section == "low_rank":
@@ -296,6 +296,7 @@ def _approximation(targets: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         metrics = ("logit_error", "attention_output_error")
         result["attention_aware"] = {
             "enabled": True,
+            **({"centered": True} if functional[0].get("centered") else {}),
             "low_rank": curve_stats([item["low_rank"] for item in functional], "ranks", metrics),
             "quantization": curve_stats(
                 [item["quantization"] for item in functional], "bits", metrics
