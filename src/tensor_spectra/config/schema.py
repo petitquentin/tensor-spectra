@@ -353,6 +353,17 @@ class TensorSpectraConfig(ConfigModel):
                     "approximation.attention_aware requires a KV-cache target in targets.selected"
                 )
 
+        combined = self.approximation.combined
+        if combined.enabled and combined.occupied_levels:
+            widths = {
+                *(combined.left.bits or self.approximation.quantization.bits),
+                *(combined.right.bits or self.approximation.quantization.bits),
+            }
+            if 32 in widths:
+                raise ValueError(
+                    "approximation.combined.occupied_levels counts integer codes, which 32-bit "
+                    "(unquantized) widths do not have: remove 32 from the factor bit widths"
+                )
         if self.approximation.center != "none" and self.whitened_targets():
             raise ValueError(
                 "approximation.center does not apply to whitened low-rank curves: disable "

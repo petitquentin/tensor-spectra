@@ -28,6 +28,7 @@ from .common import (
     project_heads,
     projection_biases,
     projection_norm_issue,
+    rotary_issue,
 )
 
 
@@ -138,7 +139,10 @@ class KVCachePlugin(TargetPlugin):
                 return SupportStatus(False, ArchitectureSupport.PER_FAMILY, str(exc))
             heads = {"k": metadata["n_kv_heads"], "v": metadata["n_kv_heads"]}
             for layer in layers or ():
-                issue = projection_norm_issue(attention_module(layer), heads, metadata["d_head"])
+                attention = attention_module(layer)
+                issue = projection_norm_issue(attention, heads, metadata["d_head"]) or (
+                    rotary_issue(attention) if config.targets.kv_cache.rope == "post" else None
+                )
                 if issue is not None:
                     return SupportStatus(False, ArchitectureSupport.PER_FAMILY, issue)
             return SupportStatus(supported=True, level=ArchitectureSupport.PER_FAMILY)
@@ -196,7 +200,7 @@ class KVCachePlugin(TargetPlugin):
                     for kind in ("k", "v")
                 )
                 if config.targets.kv_cache.rope == "post":
-                    keys = apply_rotary(keys, kwargs.get("position_embeddings"))
+                    keys = apply_rotary(keys, kwargs.get("position_embeddings"), module)
                 captured[layer_index] = (keys, values)
 
             return hook

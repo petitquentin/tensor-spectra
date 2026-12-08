@@ -97,6 +97,7 @@ def combined_pareto(
     factorization: str = "u_sigma",
     left: FactorQuantization | None = None,
     right: FactorQuantization | None = None,
+    paired_bits: bool | None = None,
     center: bool = False,
     occupied_levels: bool = False,
 ) -> dict[str, Any]:
@@ -107,7 +108,8 @@ def combined_pareto(
     stored, so one scale per direction is ``per_col`` for ``A`` and ``per_row`` for ``B``.
     ``factorization='sqrt_sigma'`` splits the singular values evenly (``A = U_k S_k^1/2``,
     ``B = S_k^1/2 V_k^T``); ``left``/``right`` set each factor's bit widths and quantization
-    options, and when either is given every pair of their widths is evaluated. ``center``
+    options. Unless ``paired_bits`` (default: neither ``left`` nor ``right`` given), every
+    pair of their widths is evaluated; paired factors take the same width. ``center``
     factorizes ``A - 1 mu^T`` and adds the column mean ``mu`` back exactly (stored at 32 bits
     per value, counted in the memory). ``occupied_levels`` reports, per direction (column of
     ``A``, row of ``B``), the number of distinct codes actually used and their entropy.
@@ -121,9 +123,11 @@ def combined_pareto(
     base = FactorQuantization(
         tuple(sorted(set(bits))), scheme, granularity, group_size, clip_percentile
     )
-    paired = left is None and right is None
     left_options = left or base
     right_options = right or base
+    paired = (left is None and right is None) if paired_bits is None else paired_bits
+    if paired and left_options.bits != right_options.bits:
+        raise ApproximationError("paired_bits needs the same bit widths on both factors")
     mean_bits = 0
     target = value
     mean: torch.Tensor | None = None
@@ -140,7 +144,7 @@ def combined_pareto(
         lefts = _quantize(left_factor, left_options, occupied_levels)
         rights = _quantize(right_factor, right_options, occupied_levels)
         if paired:
-            pairs = [(index, index) for index in range(len(base.bits))]
+            pairs = [(index, index) for index in range(len(left_options.bits))]
         else:
             pairs = list(product(range(len(left_options.bits)), range(len(right_options.bits))))
         for left_index, right_index in pairs:
@@ -228,7 +232,8 @@ def combined_pareto(
     if not paired:
         result["chosen_left_bits"] = [item["chosen_left_bits"] for item in selections]
         result["chosen_right_bits"] = [item["chosen_right_bits"] for item in selections]
-    if not paired or factorization != "u_sigma" or center or occupied_levels:
+    customized = left is not None or right is not None
+    if customized or not paired or factorization != "u_sigma" or center or occupied_levels:
         result["factors"] = {
             "factorization": factorization,
             "centered": center,

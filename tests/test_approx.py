@@ -373,3 +373,29 @@ def test_orchestrated_centering_and_factor_options_reach_the_result() -> None:
     assert {"left_bits", "right_bits", "mean_bits", "occupied_levels"} <= record["combined"][
         "surface"
     ][0].keys()
+
+
+def test_factor_options_without_bits_keep_paired_widths() -> None:
+    config = load_config(CONFIG_PATH)
+    config.targets.selected = ["kv_cache.K"]
+    config.approximation.combined.left.granularity = "per_col"
+    result = run(synthetic_bundles("golden", targets=("kv_cache.K",)), config)
+    combined = result["targets"]["kv_cache.K"]["approximation"]["records"][0]["combined"]
+    assert combined["factors"]["paired_bits"] is True
+    assert all(point["bits"] is not None for point in combined["surface"])
+    assert "left_bits" not in combined["surface"][0]
+
+
+def test_occupied_levels_refuse_unquantized_widths() -> None:
+    from tensor_spectra.config import ConfigError
+
+    with pytest.raises(ConfigError, match="occupied_levels counts integer codes"):
+        load_config(
+            CONFIG_PATH,
+            [
+                "--approximation.quantization.bits",
+                "[4, 32]",
+                "--approximation.combined.occupied_levels",
+                "true",
+            ],
+        )

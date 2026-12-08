@@ -145,7 +145,8 @@ For each matrix retained at `per_unit` granularity, TensorSpectra calculates:
 - `matrix`: raw matrix only when output verbosity is `full`.
 - `sigma_ratios`: `sigma_1 / sigma_k` keyed by each `k` of `analysis.sigma_ratios` (e.g.
   `{"10": ...}` for `kappa = sigma_1 / sigma_10`); `null` when the matrix has fewer than `k`
-  singular values, infinite when `sigma_k` is zero. Absent when `analysis.sigma_ratios` is empty.
+  singular values. When `sigma_k` is zero the ratio is infinite, written as `null` with
+  `"<k>_non_finite": true` in JSON. Absent when `analysis.sigma_ratios` is empty.
 - `offset`: offset diagnostics, for targets whose rows are tokens when `analysis.offset.enabled`
   (see below).
 - `centered`: spectrum-derived metrics (`singular_values`, `norms`, `rank`, `energy_rank`,
@@ -374,8 +375,9 @@ Factor options (`approximation.combined.factorization`, `left`, `right`,
 `occupied_levels`) and centering add, only when set:
 
 - `factors` (per record, target level and run aggregates): `factorization`
-  (`u_sigma` or `sqrt_sigma`), `centered`, `paired_bits` (`true` when both
-  factors take the same width from `approximation.quantization.bits`), and
+  (`u_sigma` or `sqrt_sigma`), `centered`, `paired_bits` (`true` when neither
+  `left` nor `right` sets `bits`: both factors then take each width of
+  `approximation.quantization.bits` together), and
   `left` / `right` (`bits`, `scheme`, `granularity`, `group_size`,
   `clip_percentile` of each factor).
 - Per surface point, when `left` or `right` sets bit widths (every pair is then

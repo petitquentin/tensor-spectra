@@ -363,8 +363,12 @@ def test_attention_probabilities_report_the_runtime_dtype_of_a_bfloat16_model() 
 def _normed_model(family: str) -> PreTrainedModel:
     """Tiny model of a family whose attention adds a bias or a Q/K normalization to Llama."""
     from transformers import (
+        CohereConfig,
+        CohereForCausalLM,
         Olmo2Config,
         Olmo2ForCausalLM,
+        PhiConfig,
+        PhiForCausalLM,
         Qwen2Config,
         Qwen2ForCausalLM,
         Qwen3Config,
@@ -376,7 +380,13 @@ def _normed_model(family: str) -> PreTrainedModel:
         "qwen2": (Qwen2Config, Qwen2ForCausalLM),  # k_proj bias
         "qwen3": (Qwen3Config, Qwen3ForCausalLM),  # per-head q_norm/k_norm
         "olmo2": (Olmo2Config, Olmo2ForCausalLM),  # q_norm/k_norm over the whole projection
+        "cohere": (CohereConfig, CohereForCausalLM),  # interleaved RoPE, per-head layer norms
+        "phi": (PhiConfig, PhiForCausalLM),  # rotary on part of the head, q/k_layernorm
     }
+    extra = {
+        "cohere": {"use_qk_norm": True},
+        "phi": {"partial_rotary_factor": 0.5, "qk_layernorm": True},
+    }.get(family, {})
     config_class, model_class = classes[family]
     torch.manual_seed(13)
     model = model_class(
@@ -390,6 +400,7 @@ def _normed_model(family: str) -> PreTrainedModel:
             head_dim=4,
             eos_token_id=0,
             attn_implementation="eager",
+            **extra,
         )
     ).eval()
     # Biases start at zero and norm gains at one: randomize them so they matter.
@@ -400,7 +411,7 @@ def _normed_model(family: str) -> PreTrainedModel:
     return model
 
 
-@pytest.mark.parametrize("family", ["llama", "qwen2", "qwen3", "olmo2"])
+@pytest.mark.parametrize("family", ["llama", "qwen2", "qwen3", "olmo2", "cohere", "phi"])
 def test_kv_hooks_reproduce_the_cached_keys_and_values(family: str) -> None:
     model = _normed_model(family)
     config = _config()

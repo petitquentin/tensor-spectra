@@ -51,8 +51,9 @@ def _whitening_plan(
     return calibration, None
 
 
-def _factor_options(config: TensorSpectraConfig) -> tuple[Any, Any]:
-    """Left and right factor quantization, or ``(None, None)`` when neither is customized."""
+def _factor_options(config: TensorSpectraConfig) -> tuple[Any, Any, bool]:
+    """Left/right factor quantization (``None`` when neither is customized), and whether the
+    two factors share each bit width (neither sets ``bits``)."""
     quantization = config.approximation.quantization
     combined = config.approximation.combined
 
@@ -69,8 +70,12 @@ def _factor_options(config: TensorSpectraConfig) -> tuple[Any, Any]:
         side.model_dump(exclude_none=True) != {} for side in (combined.left, combined.right)
     ]
     if not any(customized):
-        return None, None
-    return build(combined.left), build(combined.right)
+        return None, None, True
+    return (
+        build(combined.left),
+        build(combined.right),
+        (combined.left.bits is None and combined.right.bits is None),
+    )
 
 
 def approximation_skip_reason(target: str, config: TensorSpectraConfig) -> str | None:
@@ -104,7 +109,7 @@ def analyze_bundle_approximation(
     provider, skipped_whitening = _whitening_plan(bundle, config, calibration)
     cache = decompositions if decompositions is not None else DecompositionCache()
     center = config.approximation.center == "column"
-    left_factor, right_factor = _factor_options(config)
+    left_factor, right_factor, paired_bits = _factor_options(config)
     records: list[dict[str, Any]] = []
     for record in bundle.records:
         # Every curve reads the singular values and at most max(ranks) leading vectors.
@@ -171,6 +176,7 @@ def analyze_bundle_approximation(
                 factorization=combined_config.factorization,
                 left=left_factor,
                 right=right_factor,
+                paired_bits=paired_bits,
                 center=center,
                 occupied_levels=combined_config.occupied_levels,
             )

@@ -550,3 +550,18 @@ def test_offset_run_reports_bias_centered_spectrum_and_sigma_ratios() -> None:
         float(torch.linalg.vector_norm(torch.cat([first_bias, second_bias]))), rel=1e-6
     )
     assert "offset.bias.to_sigma1" in composed["model_summary"]
+
+
+def test_centered_spectrum_has_no_spurious_value_when_the_offset_dominates() -> None:
+    # Wide matrix (L <= C, as composed layers on short prompts) with a dominant offset:
+    # centering in float32 left a spurious L-th singular value above the rank tolerance.
+    from tensor_spectra.analysis.offset import _centered_spectra
+    from tensor_spectra.spectral import SpectralOptions
+
+    generator = torch.Generator().manual_seed(0)
+    matrix = torch.randn(200, 1000, generator=generator) + 300 * torch.randn(
+        1000, generator=generator
+    )
+    centered = _centered_spectra([record("x", 0, 0, matrix)], SpectralOptions(), "spectra")[0]
+    assert centered["rank"]["algebraic"] == 199
+    assert math.isinf(centered["condition_number"])

@@ -75,7 +75,10 @@ def offset_diagnostics(
     }
     if bias is None:
         result["bias"] = None
-        result["bias_reason"] = "the projection adds no bias to these rows"
+        result["bias_reason"] = (
+            "no constant bias is known for these rows: the projection has no bias, a "
+            "normalization follows it, or the target does not capture one"
+        )
     elif record.flags.get("rope_applied"):
         result["bias"] = None
         result["bias_reason"] = (
@@ -106,7 +109,12 @@ def _centered_spectra(
         size = records[start].matrix.numel() * 4
         count = max(1, _CENTERED_BATCH_BYTES // max(size, 1))
         chunk = records[start : start + count]
-        centered = [record.matrix - record.matrix.mean(dim=0, keepdim=True) for record in chunk]
+        # Center in float64: in float32, A - mean leaves rounding of order eps * |A| in the
+        # removed direction, which shows up as a spurious singular value when the mean dominates.
+        centered = [
+            (value - value.mean(dim=0, keepdim=True)).to(torch.float32)
+            for value in (as_float64(record.matrix) for record in chunk)
+        ]
         for metrics in analyze_matrices(centered, options):
             kept = {key: metrics[key] for key in _CENTERED_KEYS if key in metrics}
             if verbosity == "summary":

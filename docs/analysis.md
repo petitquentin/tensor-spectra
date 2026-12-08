@@ -170,8 +170,10 @@ how many of the `2^bits` codes the quantized values actually use, and their entr
 errors: the matrix minus its column mean is approximated, and the mean is added back exactly (32
 bits per column, counted in the combined memory). Errors stay relative to the original matrix, so
 a run with and without centering compare directly (for example the 4-bit per-row logit error
-with and without the offset). Centering is one setting per run, and it is refused together
-with whitened low-rank curves.
+with and without the offset). The mean is taken over all `L` tokens of the sample, future tokens
+included: a causal cache compressed online could not know it, so centered errors are an
+idealized reference. Centering is one setting per run, and it is refused together with whitened
+low-rank curves. `occupied_levels` is refused with 32-bit (unquantized) widths.
 
 ### Whitened (activation-aware) low rank
 

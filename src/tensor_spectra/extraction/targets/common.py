@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import inspect
+import sys
+from collections.abc import Callable, Sequence
 from typing import Any
 
 import torch
@@ -167,12 +169,64 @@ def rotate_half(value: torch.Tensor) -> torch.Tensor:
     return torch.cat((-second, first), dim=-1)
 
 
-def apply_rotary(value: torch.Tensor, position_embeddings: Any) -> torch.Tensor:
+Rotary = Callable[[torch.Tensor, torch.Tensor, torch.Tensor], torch.Tensor]
+
+
+def _modeling_rotary(attention: nn.Module) -> tuple[bool, Rotary | None]:
+    """The ``apply_rotary_pos_emb`` of the module's own modeling file, adapted to one tensor.
+
+    Returns ``(defined, rotary)``: ``defined`` tells whether the file defines the function,
+    ``rotary`` is ``None`` when its signature is not one of the two common forms.
+    """
+    module = sys.modules.get(type(attention).__module__)
+    function = getattr(module, "apply_rotary_pos_emb", None)
+    if not callable(function):
+        return False, None
+    try:
+        names = list(inspect.signature(function).parameters)
+    except (TypeError, ValueError):
+        return True, None
+    if names[:4] == ["q", "k", "cos", "sin"]:
+        return True, lambda value, cos, sin: function(value, value, cos, sin)[0]
+    if names[:3] == ["x", "cos", "sin"]:
+        return True, lambda value, cos, sin: function(value, cos, sin)
+    return True, None
+
+
+def rotary_issue(attention: nn.Module) -> str | None:
+    """Why post-RoPE projections of ``attention`` cannot be recomputed, if they cannot."""
+    defined, rotary = _modeling_rotary(attention)
+    if defined and rotary is None:
+        return "the model's apply_rotary_pos_emb has an unrecognized signature"
+    return None
+
+
+def apply_rotary(
+    value: torch.Tensor, position_embeddings: Any, attention: nn.Module | None = None
+) -> torch.Tensor:
+    """Rotate ``[batch, heads, tokens, d_head]`` projections as ``attention`` does.
+
+    The rotation of the attention module's own modeling file is used when it defines one
+    (e.g. the interleaved RoPE of Cohere); otherwise the Llama convention (``rotate_half`` on
+    the two halves of the head dimension). When ``cos`` is narrower than the head (partial
+    rotary: Phi, StableLM, GLM), only the leading ``cos.shape[-1]`` channels are rotated, as
+    the Hugging Face implementations do.
+    """
     if not isinstance(position_embeddings, (tuple, list)) or len(position_embeddings) != 2:
         raise ValueError("attention hook did not receive rotary cos/sin position embeddings")
     cos, sin = position_embeddings
     if not isinstance(cos, torch.Tensor) or not isinstance(sin, torch.Tensor):
         raise ValueError("rotary position embeddings must be tensors")
+    rotary_dim = cos.shape[-1]
+    if rotary_dim < value.shape[-1]:
+        rotated = apply_rotary(value[..., :rotary_dim], (cos, sin), attention)
+        return torch.cat((rotated, value[..., rotary_dim:]), dim=-1)
+    if attention is not None:
+        defined, rotary = _modeling_rotary(attention)
+        if rotary is not None:
+            return rotary(value, cos, sin)
+        if defined:
+            raise ValueError(rotary_issue(attention))
     if cos.ndim == value.ndim - 2:
         cos = cos.unsqueeze(0)
         sin = sin.unsqueeze(0)

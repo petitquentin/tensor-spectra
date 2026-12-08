@@ -30,6 +30,7 @@ from .common import (
     project_heads,
     projection_biases,
     projection_norm_issue,
+    rotary_issue,
 )
 
 
@@ -57,9 +58,10 @@ class QueriesPlugin(TargetPlugin):
         except ValueError as exc:
             return SupportStatus(False, self.architecture_support, str(exc))
         for layer in layers or ():
+            attention = attention_module(layer)
             issue = projection_norm_issue(
-                attention_module(layer), {"q": architecture["n_heads"]}, architecture["d_head"]
-            )
+                attention, {"q": architecture["n_heads"]}, architecture["d_head"]
+            ) or (rotary_issue(attention) if config.targets.queries.rope == "post" else None)
             if issue is not None:
                 return SupportStatus(False, self.architecture_support, issue)
         return SupportStatus(True, self.architecture_support)
@@ -94,7 +96,7 @@ class QueriesPlugin(TargetPlugin):
                     apply_norm=config.targets.queries.qk_norm == "apply",
                 )
                 if config.targets.queries.rope == "post":
-                    queries = apply_rotary(queries, kwargs.get("position_embeddings"))
+                    queries = apply_rotary(queries, kwargs.get("position_embeddings"), module)
                 captured[layer_index] = queries
 
             return hook

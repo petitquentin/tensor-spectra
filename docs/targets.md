@@ -34,9 +34,13 @@ to duplicate each KV head across its query-head group for cross-model comparison
 
 `targets.kv_cache.source: hooks` recomputes keys and values from the attention input instead of
 reading the cache, which also gives pre-RoPE keys (`rope: pre`); `queries.Q` always uses hooks.
-Recomputation applies the projection bias and any normalization the attention module applies to
+Recomputation applies the projection bias, any normalization the attention module applies to
 its projections before RoPE (Qwen3 and Gemma3 per-head `q_norm`/`k_norm`, OLMo2 whole-projection
-norms), so post-RoPE hook captures equal the cached tensors. Set `targets.kv_cache.qk_norm: skip`
+norms, Cohere and Phi layer norms), and the rotation of the model's own modeling file
+(`apply_rotary_pos_emb`, e.g. Cohere's interleaved RoPE; partial rotary dimensions rotate only
+the leading channels), so post-RoPE hook captures equal the cached tensors (tested for Llama,
+Qwen2, Qwen3, OLMo2, Cohere and Phi). Models whose modeling file defines no such function
+(remote code) fall back to the Llama convention; an unrecognized signature is refused. Set `targets.kv_cache.qk_norm: skip`
 (or `targets.queries.qk_norm: skip`) to capture the raw projection without that normalization;
 records then carry `hook_point: self_attn.<pre|post>_rope_without_qk_norm`. Skipping requires
 hooks and is refused with attention-aware approximation and KV whitening, which need the
