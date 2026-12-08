@@ -413,6 +413,10 @@ The block records:
 - `enabled`: whether the calculation ran.
 - `reason`: explanation when disabled.
 - `has_values`: whether value-cache matrices were available.
+- `key_space` (only with `key_space: pre_rope`): keys were approximated before
+  RoPE and rotated for the logits.
+- `centered` (only with `approximation.center: column`): KV matrices were
+  approximated around their column mean.
 - `low_rank.ranks`: resolved low-rank curve ranks.
 - `low_rank.logit_error`: mean relative attention-logit error curve.
 - `low_rank.attention_output_error`: mean relative causal attention-output error

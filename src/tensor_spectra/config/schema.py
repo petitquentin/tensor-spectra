@@ -279,6 +279,9 @@ class CombinedApproximationConfig(ConfigModel):
 
 class AttentionAwareConfig(ConfigModel):
     enabled: bool = False
+    # Where keys are approximated: on the post-RoPE cache (post_rope), or before RoPE and then
+    # rotated to compute the logits (pre_rope; needs targets.kv_cache.rope: pre).
+    key_space: Literal["post_rope", "pre_rope"] = "post_rope"
 
 
 class ApproximationConfig(ConfigModel):
@@ -366,6 +369,20 @@ class TensorSpectraConfig(ConfigModel):
             if "queries.Q" not in selected:
                 raise ValueError(
                     "approximation.attention_aware requires 'queries.Q' in targets.selected"
+                )
+            key_space = self.approximation.attention_aware.key_space
+            if key_space == "pre_rope" and self.targets.kv_cache.rope != "pre":
+                raise ValueError(
+                    "approximation.attention_aware.key_space='pre_rope' approximates pre-RoPE "
+                    "keys: set targets.kv_cache.rope to 'pre' (with source 'hooks')"
+                )
+            if key_space == "post_rope" and (
+                self.targets.kv_cache.rope != "post" or self.targets.queries.rope != "post"
+            ):
+                raise ValueError(
+                    "attention-aware errors with key_space='post_rope' need post-RoPE queries "
+                    "and keys (targets.kv_cache.rope and targets.queries.rope = 'post'); use "
+                    "key_space='pre_rope' to approximate pre-RoPE keys"
                 )
             if not selected.intersection({"kv_cache.K", "kv_cache.V"}):
                 raise ValueError(

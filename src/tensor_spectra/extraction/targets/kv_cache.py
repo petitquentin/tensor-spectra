@@ -29,6 +29,7 @@ from .common import (
     projection_biases,
     projection_norm_issue,
     rotary_issue,
+    rotation_for,
 )
 
 
@@ -167,7 +168,7 @@ class KVCachePlugin(TargetPlugin):
         model: PreTrainedModel,
         selected_names: tuple[str, ...],
         config: TensorSpectraConfig,
-    ) -> Iterator[list[tuple[torch.Tensor, torch.Tensor] | None] | None]:
+    ) -> Iterator[list[tuple[torch.Tensor, torch.Tensor, Any] | None] | None]:
         if config.targets.kv_cache.source == "past_key_values":
             yield None
             return
@@ -176,7 +177,7 @@ class KVCachePlugin(TargetPlugin):
             raise CaptureError("KV hooks could not locate decoder layers")
         metadata = describe(model)
         apply_norm = config.targets.kv_cache.qk_norm == "apply"
-        captured: list[tuple[torch.Tensor, torch.Tensor] | None] = [None] * len(layers)
+        captured: list[tuple[torch.Tensor, torch.Tensor, Any] | None] = [None] * len(layers)
         handles = []
 
         def hook_for(layer_index: int):
@@ -199,9 +200,12 @@ class KVCachePlugin(TargetPlugin):
                     )
                     for kind in ("k", "v")
                 )
+                rotation = None
                 if config.targets.kv_cache.rope == "post":
                     keys = apply_rotary(keys, kwargs.get("position_embeddings"), module)
-                captured[layer_index] = (keys, values)
+                else:
+                    rotation = rotation_for(module, kwargs.get("position_embeddings"))
+                captured[layer_index] = (keys, values, rotation)
 
             return hook
 
@@ -227,10 +231,14 @@ class KVCachePlugin(TargetPlugin):
     ) -> dict[str, TargetBundle]:
         metadata = describe(model)
         sequence_length = input_ids.shape[-1]
+        rotations = None
         if config.targets.kv_cache.source == "hooks":
             if not isinstance(state, list) or any(layer is None for layer in state):
                 raise CaptureError("KV hooks did not capture every decoder layer")
-            layers = list(state)
+            layers = [(keys, values) for keys, values, _ in state]
+            captured_rotations = [rotation for _, _, rotation in state]
+            if all(rotation is not None for rotation in captured_rotations):
+                rotations = dict(enumerate(captured_rotations))
         else:
             cache = getattr(output, "past_key_values", None)
             layers = list(_cache_layers(cache))
@@ -318,5 +326,6 @@ class KVCachePlugin(TargetPlugin):
                     "kernel_forced": False,
                 },
                 offsets=offsets,
+                rotations=rotations if is_key else None,
             )
         return bundles

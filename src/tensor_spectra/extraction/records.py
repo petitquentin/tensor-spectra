@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal, TypedDict
 
@@ -97,6 +98,9 @@ class TargetBundle:
     # Optional additive offsets keyed by record (layer, unit): one value per matrix column,
     # added to every row by the model (e.g. the k_proj bias of each key head).
     offsets: dict[tuple[int, int | None], torch.Tensor] | None = None
+    # Optional per-layer RoPE of pre-RoPE records: maps a [tokens, channels] matrix of that
+    # layer to the matrix the model attends with (any dtype and device).
+    rotations: dict[int, Callable[[torch.Tensor], torch.Tensor]] | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.records, (list, tuple)):
@@ -145,6 +149,12 @@ class TargetBundle:
                     raise RecordValidationError(
                         f"offset {coordinate} must be a vector with one value per matrix column"
                     )
+        if self.rotations is not None:
+            layers = {record.layer for record in records}
+            if set(self.rotations) != layers or not all(map(callable, self.rotations.values())):
+                raise RecordValidationError(
+                    "TargetBundle.rotations must hold one callable per record layer"
+                )
         if not self.static:
             expected_shape = (self.meta["R"], self.meta["C"])
             if any(tuple(record.matrix.shape) != expected_shape for record in records):

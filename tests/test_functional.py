@@ -290,3 +290,89 @@ def test_centering_is_refused_with_whitened_curves() -> None:
                 "column",
             ],
         )
+
+
+def test_pre_rope_key_approximation_is_rotated_before_the_logits() -> None:
+    from transformers import Qwen2Config, Qwen2ForCausalLM
+
+    torch.manual_seed(5)
+    model = Qwen2ForCausalLM(
+        Qwen2Config(
+            vocab_size=64,
+            hidden_size=16,
+            intermediate_size=32,
+            num_hidden_layers=1,
+            num_attention_heads=4,
+            num_key_value_heads=2,
+            head_dim=4,
+            eos_token_id=0,
+            attn_implementation="eager",
+        )
+    ).eval()
+    with torch.no_grad():
+        model.model.layers[0].self_attn.k_proj.bias.normal_(std=3.0)
+    config = _functional_config()
+    config.targets.kv_cache.source = "hooks"
+    config.targets.kv_cache.rope = "pre"
+    config.targets.queries.rope = "pre"
+    config.approximation.attention_aware.key_space = "pre_rope"
+    config.approximation.center = "column"
+    input_ids = torch.tensor([[3, 1, 4, 1, 5, 9, 2, 6]])
+    bundles = capture_targets(model, input_ids, config)
+    result = analyze_attention_aware(bundles, config)
+    assert result["key_space"] == "pre_rope" and result["centered"] is True
+
+    rotate = bundles["kv_cache.K"].rotations[0]
+    for record in result["records"]:
+        q = bundles["queries.Q"].rotations[0](
+            bundles["queries.Q"].records[record["query_unit"]].matrix.double()
+        )
+        k_pre = bundles["kv_cache.K"].records[record["kv_unit"]].matrix.double()
+        v = bundles["kv_cache.V"].records[record["kv_unit"]].matrix.double()
+        k_mean, v_mean = k_pre.mean(dim=0), v.mean(dim=0)
+        for index, rank in enumerate(record["low_rank"]["ranks"]):
+            if rank >= 4:
+                continue
+            logit, output = _direct_errors(
+                q,
+                rotate(k_pre),
+                v,
+                rotate(truncated_svd(k_pre - k_mean, rank) + k_mean),
+                truncated_svd(v - v_mean, rank) + v_mean,
+            )
+            assert record["low_rank"]["logit_error"][index] == pytest.approx(logit, abs=1e-9)
+            assert record["low_rank"]["attention_output_error"][index] == pytest.approx(
+                output, abs=1e-9
+            )
+    for section in ("low_rank", "quantization"):
+        assert result[section]["logit_error"][-1] == pytest.approx(0.0, abs=1e-12)
+
+    from tensor_spectra.analysis.aggregate import aggregate_target
+
+    analyzed = run(bundles, config)["targets"]["kv_cache.K"]
+    aggregated = aggregate_target([analyzed], config)["approximation"]["attention_aware"]
+    assert aggregated["key_space"] == "pre_rope" and aggregated["centered"] is True
+
+
+def test_key_space_must_match_the_captured_rope_side() -> None:
+    attention = [
+        "--targets.selected",
+        "[queries.Q, kv_cache.K]",
+        "--approximation.attention_aware.enabled",
+        "true",
+    ]
+    with pytest.raises(ConfigError, match=r"set targets\.kv_cache\.rope to 'pre'"):
+        load_config(
+            CONFIG_PATH, [*attention, "--approximation.attention_aware.key_space", "pre_rope"]
+        )
+    with pytest.raises(ConfigError, match="need post-RoPE queries and keys"):
+        load_config(
+            CONFIG_PATH,
+            [
+                *attention,
+                "--targets.kv_cache.source",
+                "hooks",
+                "--targets.kv_cache.rope",
+                "pre",
+            ],
+        )

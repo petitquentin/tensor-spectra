@@ -530,3 +530,26 @@ def test_kv_and_query_bundles_carry_their_projection_biases() -> None:
         ].offsets
         is None
     )
+
+
+@pytest.mark.parametrize("family", ["llama", "qwen3", "cohere", "phi"])
+def test_stored_rotations_map_pre_rope_captures_to_post_rope(family: str) -> None:
+    model = _normed_model(family)
+    config = _config()
+    config.targets.selected = ["kv_cache.K", "queries.Q"]
+    config.targets.kv_cache.source = "hooks"
+    input_ids = torch.tensor([[1, 2, 3, 4, 5, 6]])
+    post = capture_targets(model, input_ids, config)
+    assert post["kv_cache.K"].rotations is None and post["queries.Q"].rotations is None
+    config.targets.kv_cache.rope = "pre"
+    config.targets.queries.rope = "pre"
+    pre = capture_targets(model, input_ids, config)
+
+    for target in ("kv_cache.K", "queries.Q"):
+        rotations = pre[target].rotations
+        assert rotations is not None and set(rotations) == {0, 1}
+        for before, after in zip(pre[target].records, post[target].records, strict=True):
+            rotated = rotations[before.layer](before.matrix.double())
+            assert rotated.dtype == torch.float64
+            torch.testing.assert_close(rotated.float(), after.matrix, rtol=1e-5, atol=1e-5)
+    assert capture_targets(model, input_ids, config)["kv_cache.K"].rotations is not None

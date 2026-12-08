@@ -240,6 +240,20 @@ def analyze_attention_aware(
             "enabled": False,
             "reason": "attention-aware analysis requires captured queries.Q and kv_cache.K",
         }
+    pre_rope = config.approximation.attention_aware.key_space == "pre_rope"
+    if pre_rope and key_bundle.rotations is None:
+        raise FunctionalApproximationError(
+            "pre-RoPE key approximation needs the RoPE of each layer: capture keys with "
+            "targets.kv_cache.source='hooks' and rope='pre' on a model with rotary embeddings"
+        )
+    # rope_applied None (unknown, e.g. synthetic records) is taken as is.
+    if any(record.flags.get("rope_applied") is False for record in query_bundle.records) and (
+        not pre_rope or query_bundle.rotations is None
+    ):
+        raise FunctionalApproximationError(
+            "attention logits need post-RoPE queries: capture them post-RoPE, or pre-RoPE "
+            "with key_space='pre_rope' so that they are rotated"
+        )
     queries = _by_layer(query_bundle)
     keys = _by_layer(key_bundle)
     values = _by_layer(value_bundle) if value_bundle is not None else None
@@ -254,11 +268,17 @@ def analyze_attention_aware(
     # together with the Gram matrices of its approximation errors (for logit errors).
     approximations: dict[int, dict[str, Any]] = {}
 
-    def approximated(record: MatrixRecord) -> dict[str, Any]:
+    def approximated(record: MatrixRecord, rotate: Any = None) -> dict[str, Any]:
+        """Exact and approximated versions of a KV record; ``rotate`` maps them to the
+        space the logits are computed in (pre-RoPE keys approximated, then rotated)."""
         if id(record) not in approximations:
             exact = record.matrix.detach().to(device="cpu").to(dtype=torch.float64)
             low_rank = _low_rank_versions(record.matrix, ranks, center=center)
             quantized = _quantized_versions(record.matrix, bits, config)
+            if rotate is not None:
+                exact = rotate(exact)
+                low_rank = [rotate(item) for item in low_rank]
+                quantized = [rotate(item) for item in quantized]
             stacks: dict[tuple[str, str], torch.Tensor] = {}
 
             def on_device(name: str, items: list[torch.Tensor]) -> Any:
@@ -294,7 +314,12 @@ def analyze_attention_aware(
             # Approximations and causal attention are evaluated in float64 on the CPU;
             # keep every operand there even when capture ran on an accelerator.
             q = query_record.matrix.detach().to(device="cpu").to(dtype=torch.float64)
-            key = approximated(key_record)
+            if query_record.flags.get("rope_applied") is False:
+                q = query_bundle.rotations[layer](q)  # type: ignore[index]
+            key = approximated(
+                key_record,
+                key_bundle.rotations[layer] if pre_rope else None,  # type: ignore[index]
+            )
             query_gram = _gram(q)
             low_rank_logits = _logit_errors(query_gram, key["gram"], key["low_rank_delta_grams"])
             quantized_logits = _logit_errors(query_gram, key["gram"], key["quantized_delta_grams"])
@@ -347,6 +372,7 @@ def analyze_attention_aware(
     return {
         "enabled": True,
         **({"centered": True} if center else {}),
+        **({"key_space": "pre_rope"} if pre_rope else {}),
         "has_values": value_bundle is not None,
         "low_rank": {
             "ranks": ranks,

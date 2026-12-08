@@ -31,6 +31,7 @@ from .common import (
     projection_biases,
     projection_norm_issue,
     rotary_issue,
+    rotation_for,
 )
 
 
@@ -77,7 +78,7 @@ class QueriesPlugin(TargetPlugin):
         if layers is None:
             raise CaptureError("query hook could not locate decoder layers")
         architecture = describe(model)
-        captured: list[torch.Tensor | None] = [None] * len(layers)
+        captured: list[tuple[torch.Tensor, Any] | None] = [None] * len(layers)
         handles = []
 
         def hook_for(layer_index: int):
@@ -95,9 +96,12 @@ class QueriesPlugin(TargetPlugin):
                     architecture["d_head"],
                     apply_norm=config.targets.queries.qk_norm == "apply",
                 )
+                rotation = None
                 if config.targets.queries.rope == "post":
                     queries = apply_rotary(queries, kwargs.get("position_embeddings"), module)
-                captured[layer_index] = queries
+                else:
+                    rotation = rotation_for(module, kwargs.get("position_embeddings"))
+                captured[layer_index] = (queries, rotation)
 
             return hook
 
@@ -122,8 +126,15 @@ class QueriesPlugin(TargetPlugin):
         config: TensorSpectraConfig,
     ) -> dict[str, TargetBundle]:
         architecture = describe(model)
-        if len(state) != architecture["n_layers"] or any(tensor is None for tensor in state):
+        if len(state) != architecture["n_layers"] or any(item is None for item in state):
             raise CaptureError("query hooks did not capture every decoder layer")
+        captured_rotations = [rotation for _, rotation in state]
+        rotations = (
+            dict(enumerate(captured_rotations))
+            if all(rotation is not None for rotation in captured_rotations)
+            else None
+        )
+        state = [queries for queries, _ in state]
         runtime_dtype = state[0].dtype
         offsets: dict[tuple[int, int | None], torch.Tensor] | None = {}
         for layer_index, layer in enumerate(decoder_layers(model) or []):
@@ -174,5 +185,6 @@ class QueriesPlugin(TargetPlugin):
                     "kernel_forced": False,
                 },
                 offsets=offsets or None,
+                rotations=rotations,
             )
         }

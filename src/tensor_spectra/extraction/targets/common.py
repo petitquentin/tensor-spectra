@@ -234,3 +234,30 @@ def apply_rotary(
         cos = cos.unsqueeze(1)
         sin = sin.unsqueeze(1)
     return value * cos + rotate_half(value) * sin
+
+
+def rotation_for(
+    attention: nn.Module, position_embeddings: Any
+) -> Callable[[torch.Tensor], torch.Tensor] | None:
+    """The RoPE ``attention`` applies in this forward, as a map of ``[tokens, d_head]`` matrices.
+
+    Built from the forward's ``(cos, sin)`` and the model's own rotation (see
+    :func:`apply_rotary`); the matrix keeps its dtype and device. ``None`` without rotary
+    embeddings.
+    """
+    if not isinstance(position_embeddings, (tuple, list)) or len(position_embeddings) != 2:
+        return None
+    if not all(isinstance(item, torch.Tensor) for item in position_embeddings):
+        return None
+    if rotary_issue(attention) is not None:
+        return None
+    cos, sin = (item.detach() for item in position_embeddings)
+
+    def rotate(matrix: torch.Tensor) -> torch.Tensor:
+        angles = (
+            cos.to(device=matrix.device, dtype=matrix.dtype),
+            sin.to(device=matrix.device, dtype=matrix.dtype),
+        )
+        return apply_rotary(matrix.unsqueeze(0).unsqueeze(0), angles, attention)[0, 0]
+
+    return rotate

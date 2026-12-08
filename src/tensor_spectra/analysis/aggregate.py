@@ -297,6 +297,7 @@ def _approximation(targets: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         result["attention_aware"] = {
             "enabled": True,
             **({"centered": True} if functional[0].get("centered") else {}),
+            **({"key_space": key_space} if (key_space := functional[0].get("key_space")) else {}),
             "low_rank": curve_stats([item["low_rank"] for item in functional], "ranks", metrics),
             "quantization": curve_stats(
                 [item["quantization"] for item in functional], "bits", metrics

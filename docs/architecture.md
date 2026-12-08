@@ -47,7 +47,8 @@ Every target is normalized before analysis, so analysis code never branches on m
   (`n_layers`, `n_units`, `R`, `C`, `runtime_dtype`, `kernel_forced`) and `static` (weights).
   Activation records in a bundle share one shape and axis semantics; `(layer, unit)` is unique.
   Optional `calibration` (whitening inputs) and `offsets` (per-record bias vectors, one value per
-  column: `k_proj`/`v_proj`/`q_proj` biases of KV and query heads) are keyed by `(layer, unit)`.
+  column: `k_proj`/`v_proj`/`q_proj` biases of KV and query heads) are keyed by `(layer, unit)`;
+  `rotations` (pre-RoPE keys and queries captured by hooks) maps each layer to its RoPE.
 - **Results** are nested `dict`s typed by `tensor_spectra.results` (`SpectralMetrics`,
   `UnitResult`, `LayerResult`, `TargetResult`, `AnalysisResult`); `tests/test_results.py` checks
   real outputs against these types. They mirror the JSON document (`logging/result.schema.json`,

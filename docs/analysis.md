@@ -221,6 +221,29 @@ computed in float64 for the exact keys/values and every approximation, by blocks
 rows that only read the keys before them, so the masked upper triangle is skipped (results are
 identical to a full masked softmax). This stage still grows as `T²` per query head.
 
+By default keys are approximated after RoPE, as the cache stores them. To evaluate a compression
+that works on pre-RoPE keys (where a projection bias is still a constant row), approximate them
+before RoPE and rotate the approximation to compute the logits:
+
+```yaml
+targets:
+  selected: [queries.Q, kv_cache.K, kv_cache.V]
+  kv_cache: {source: hooks, rope: pre}
+  queries: {rope: pre}            # or post; pre-RoPE queries are rotated too
+approximation:
+  center: column                  # optional: approximate K - 1 muᵀ, add mu back
+  attention_aware:
+    enabled: true
+    key_space: pre_rope
+```
+
+The hooks keep the rotation of each layer (the forward's `cos`/`sin` with the model's own
+`apply_rotary_pos_emb`, so interleaved and partial RoPE are handled); the exact keys and every
+approximation are rotated in float64 before the logit and output errors. Values are never
+rotated. `key_space: pre_rope` requires `targets.kv_cache.rope: pre`, and the default
+`post_rope` requires post-RoPE queries and keys: logits mixing pre- and post-RoPE operands are
+refused. The reconstruction curves of `kv_cache.K` are then those of the pre-RoPE keys.
+
 Pre- and post-RoPE keys can be captured through architecture-checked hooks and compared directly:
 
 ```python
