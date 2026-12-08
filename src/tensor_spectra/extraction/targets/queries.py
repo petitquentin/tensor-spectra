@@ -20,7 +20,16 @@ from tensor_spectra.extraction.registry import (
 )
 from tensor_spectra.models import describe
 
-from .common import apply_rotary, attention_module, decoder_layers, detached_fp32, dtype_name
+from .common import (
+    apply_rotary,
+    attention_module,
+    decoder_layers,
+    detached_fp32,
+    dtype_name,
+    hook_point_name,
+    project_heads,
+    projection_norm_issue,
+)
 
 
 class QueriesPlugin(TargetPlugin):
@@ -36,11 +45,23 @@ class QueriesPlugin(TargetPlugin):
                 for layer in layers
             )
         )
-        return SupportStatus(
-            supported,
-            self.architecture_support,
-            None if supported else "query hooks require decoder layers with self-attention q_proj",
-        )
+        if not supported:
+            return SupportStatus(
+                False,
+                self.architecture_support,
+                "query hooks require decoder layers with self-attention q_proj",
+            )
+        try:
+            architecture = describe(model)
+        except ValueError as exc:
+            return SupportStatus(False, self.architecture_support, str(exc))
+        for layer in layers or ():
+            issue = projection_norm_issue(
+                attention_module(layer), {"q": architecture["n_heads"]}, architecture["d_head"]
+            )
+            if issue is not None:
+                return SupportStatus(False, self.architecture_support, issue)
+        return SupportStatus(True, self.architecture_support)
 
     @contextmanager
     def capture_context(
@@ -63,13 +84,14 @@ class QueriesPlugin(TargetPlugin):
                 hidden_states = kwargs.get("hidden_states", args[0] if args else None)
                 if not isinstance(hidden_states, torch.Tensor):
                     raise CaptureError("query hook did not receive hidden states")
-                projected = module.q_proj(hidden_states)
-                queries = projected.view(
-                    hidden_states.shape[0],
-                    hidden_states.shape[1],
+                queries = project_heads(
+                    module,
+                    "q",
+                    hidden_states,
                     architecture["n_heads"],
                     architecture["d_head"],
-                ).transpose(1, 2)
+                    apply_norm=config.targets.queries.qk_norm == "apply",
+                )
                 if config.targets.queries.rope == "post":
                     queries = apply_rotary(queries, kwargs.get("position_embeddings"))
                 captured[layer_index] = queries
@@ -109,7 +131,9 @@ class QueriesPlugin(TargetPlugin):
                 axes={"rows": "tokens", "cols": "channels"},
                 flags={
                     "rope_applied": config.targets.queries.rope == "post",
-                    "hook_point": f"self_attn.{config.targets.queries.rope}_rope",
+                    "hook_point": hook_point_name(
+                        config.targets.queries.rope, config.targets.queries.qk_norm
+                    ),
                 },
             )
             for layer in range(architecture["n_layers"])

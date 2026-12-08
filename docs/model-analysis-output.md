@@ -96,7 +96,8 @@ For each matrix retained at `per_unit` granularity, TensorSpectra calculates:
 - `unit`: unit/head index, or `null` for targets with one matrix per layer.
 - `axes`: row and column semantics for the matrix.
 - `flags.rope_applied`: whether RoPE has been applied when known.
-- `flags.hook_point`: extraction hook point when relevant.
+- `flags.hook_point`: extraction hook point when relevant (`self_attn.pre_rope`,
+  `self_attn.post_rope`, with a `_without_qk_norm` suffix when `qk_norm: skip`).
 - `shape`: matrix shape as `[rows, columns]`.
 - `analysis_dtype`: precision of the decomposition the spectrum comes from: `float32` (the
   engine's own SVD), or `float64` when a run reused the float64 decomposition shared with

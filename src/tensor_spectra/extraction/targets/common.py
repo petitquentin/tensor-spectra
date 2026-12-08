@@ -53,6 +53,96 @@ def detached_fp32(matrix: torch.Tensor) -> torch.Tensor:
     return matrix.detach().to(dtype=torch.float32).contiguous()
 
 
+# Per-projection normalizations some attention modules apply before RoPE (Qwen3, OLMo2, Gemma3,
+# Cohere, Persimmon, ...). Hooks that recompute a projection must apply them too.
+QK_NORM_NAMES: dict[str, tuple[str, ...]] = {
+    "q": ("q_norm", "q_layernorm", "query_layernorm"),
+    "k": ("k_norm", "k_layernorm", "key_layernorm"),
+    "v": ("v_norm", "v_layernorm", "value_layernorm"),
+}
+_KNOWN_NORM_NAMES = {name for names in QK_NORM_NAMES.values() for name in names}
+
+
+def projection_norm(attention: nn.Module, kind: str) -> nn.Module | None:
+    """The normalization ``attention`` applies to its ``kind`` ('q', 'k', 'v') projection."""
+    for name in QK_NORM_NAMES[kind]:
+        module = getattr(attention, name, None)
+        if isinstance(module, nn.Module):
+            return module
+    return None
+
+
+def _norm_scope(norm: nn.Module, n_heads: int, d_head: int) -> str | None:
+    """Whether ``norm`` acts on each head (``'head'``) or on the whole projection.
+
+    Read from the normalization weight: ``[d_head]`` or ``[n_heads, d_head]`` means per head
+    (applied after splitting the heads), ``[n_heads * d_head]`` means the whole projection
+    (applied before). A weightless normalization is ambiguous and returns ``None``.
+    """
+    weight = getattr(norm, "weight", None)
+    if not isinstance(weight, torch.Tensor):
+        return None
+    shape = tuple(weight.shape)
+    if shape in {(d_head,), (n_heads, d_head)}:
+        return "head"
+    if shape == (n_heads * d_head,):
+        return "projection"
+    return None
+
+
+def projection_norm_issue(attention: nn.Module, heads: dict[str, int], d_head: int) -> str | None:
+    """Why the projection normalizations of ``attention`` cannot be reproduced, if they cannot.
+
+    ``heads`` maps each projection kind the hook recomputes to its head count. Unknown
+    normalization children are refused rather than silently skipped: a recomputed projection
+    that misses one would not be the tensor the model attends with.
+    """
+    for name, _ in attention.named_children():
+        if "norm" in name.lower() and name not in _KNOWN_NORM_NAMES:
+            return f"attention module has an unrecognized normalization '{name}'"
+    for kind, n_heads in heads.items():
+        norm = projection_norm(attention, kind)
+        if norm is not None and _norm_scope(norm, n_heads, d_head) is None:
+            return (
+                f"cannot tell whether the {kind} projection normalization acts per head or on "
+                "the whole projection"
+            )
+    return None
+
+
+def project_heads(
+    attention: nn.Module,
+    kind: str,
+    hidden_states: torch.Tensor,
+    n_heads: int,
+    d_head: int,
+    *,
+    apply_norm: bool = True,
+) -> torch.Tensor:
+    """Recompute one attention projection as ``[batch, heads, tokens, d_head]`` before RoPE.
+
+    With ``apply_norm`` the module's projection normalization (e.g. Qwen3 ``k_norm``) is
+    applied where the model applies it, so the result is the tensor RoPE receives.
+    """
+    projected = getattr(attention, f"{kind}_proj")(hidden_states)
+    norm = projection_norm(attention, kind) if apply_norm else None
+    scope = _norm_scope(norm, n_heads, d_head) if norm is not None else None
+    if norm is not None and scope is None:
+        raise ValueError(f"cannot reproduce the {kind} projection normalization")
+    if scope == "projection":
+        projected = norm(projected)  # type: ignore[misc]
+    heads = projected.view(hidden_states.shape[0], hidden_states.shape[1], n_heads, d_head)
+    if scope == "head":
+        heads = norm(heads)  # type: ignore[misc]
+    return heads.transpose(1, 2)
+
+
+def hook_point_name(rope: str, qk_norm: str) -> str:
+    """Record ``hook_point`` of a recomputed attention projection."""
+    suffix = "_without_qk_norm" if qk_norm == "skip" else ""
+    return f"self_attn.{rope}_rope{suffix}"
+
+
 def rotate_half(value: torch.Tensor) -> torch.Tensor:
     first, second = value.chunk(2, dim=-1)
     return torch.cat((-second, first), dim=-1)

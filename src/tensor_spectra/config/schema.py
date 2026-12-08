@@ -59,16 +59,22 @@ class KVCacheTargetConfig(ConfigModel):
     source: Literal["past_key_values", "hooks"] = "past_key_values"
     rope: Literal["post", "pre"] = "post"
     expand_gqa: bool = False
+    # 'skip' leaves out the per-projection normalization some models apply before RoPE
+    # (Qwen3 k_norm): the raw k_proj/v_proj output, not the cached tensor.
+    qk_norm: Literal["apply", "skip"] = "apply"
 
     @model_validator(mode="after")
     def validate_capture_mode(self) -> KVCacheTargetConfig:
         if self.rope == "pre" and self.source != "hooks":
             raise ValueError("targets.kv_cache.rope='pre' requires source='hooks'")
+        if self.qk_norm == "skip" and self.source != "hooks":
+            raise ValueError("targets.kv_cache.qk_norm='skip' requires source='hooks'")
         return self
 
 
 class QueriesTargetConfig(ConfigModel):
     rope: Literal["post", "pre"] = "post"
+    qk_norm: Literal["apply", "skip"] = "apply"
 
 
 class HiddenStatesTargetConfig(ConfigModel):
@@ -278,7 +284,15 @@ class TensorSpectraConfig(ConfigModel):
                     names = ", ".join(sorted(missing))
                     raise ValueError(f"{section_name} contains unselected targets: {names}")
 
+        skipped_norm = (
+            self.targets.kv_cache.qk_norm == "skip" or self.targets.queries.qk_norm == "skip"
+        )
         if self.approximation.attention_aware.enabled:
+            if skipped_norm:
+                raise ValueError(
+                    "approximation.attention_aware needs the queries and keys the model attends "
+                    "with: set targets.kv_cache.qk_norm and targets.queries.qk_norm to 'apply'"
+                )
             if "queries.Q" not in selected:
                 raise ValueError(
                     "approximation.attention_aware requires 'queries.Q' in targets.selected"
@@ -296,6 +310,11 @@ class TensorSpectraConfig(ConfigModel):
                 raise ValueError(
                     "approximation.low_rank.whiten weights the KV cache by the attention that "
                     f"reads it and requires {', '.join(sorted(missing))} in targets.selected"
+                )
+            if skipped_norm:
+                raise ValueError(
+                    "approximation.low_rank.whiten on the KV cache needs the normalized queries "
+                    "and keys (targets.kv_cache.qk_norm and targets.queries.qk_norm = 'apply')"
                 )
             if self.targets.kv_cache.rope != "post" or self.targets.queries.rope != "post":
                 raise ValueError(

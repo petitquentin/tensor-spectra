@@ -32,6 +32,17 @@ the layer/unit counts, matrix shape, original runtime dtype, and whether the att
 forced. GQA/MQA retains only distinct KV heads by default; set `targets.kv_cache.expand_gqa: true`
 to duplicate each KV head across its query-head group for cross-model comparison.
 
+`targets.kv_cache.source: hooks` recomputes keys and values from the attention input instead of
+reading the cache, which also gives pre-RoPE keys (`rope: pre`); `queries.Q` always uses hooks.
+Recomputation applies the projection bias and any normalization the attention module applies to
+its projections before RoPE (Qwen3 and Gemma3 per-head `q_norm`/`k_norm`, OLMo2 whole-projection
+norms), so post-RoPE hook captures equal the cached tensors. Set `targets.kv_cache.qk_norm: skip`
+(or `targets.queries.qk_norm: skip`) to capture the raw projection without that normalization;
+records then carry `hook_point: self_attn.<pre|post>_rope_without_qk_norm`. Skipping requires
+hooks and is refused with attention-aware approximation and KV whitening, which need the
+tensors the model attends with. Hooks refuse attention modules with a normalization they cannot
+reproduce (an unrecognized `*norm*` child, or one without weights whose scope is ambiguous).
+
 ## Additional built-in targets
 
 The same registry and normalized `TargetBundle` interface provide:
