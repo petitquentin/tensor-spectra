@@ -143,6 +143,38 @@ For each matrix retained at `per_unit` granularity, TensorSpectra calculates:
 - `singular_vectors`: retained left and right singular vectors when enabled and
   output verbosity is `full`.
 - `matrix`: raw matrix only when output verbosity is `full`.
+- `sigma_ratios`: `sigma_1 / sigma_k` keyed by each `k` of `analysis.sigma_ratios` (e.g.
+  `{"10": ...}` for `kappa = sigma_1 / sigma_10`); `null` when the matrix has fewer than `k`
+  singular values, infinite when `sigma_k` is zero. Absent when `analysis.sigma_ratios` is empty.
+- `offset`: offset diagnostics, for targets whose rows are tokens when `analysis.offset.enabled`
+  (see below).
+- `centered`: spectrum-derived metrics (`singular_values`, `norms`, `rank`, `energy_rank`,
+  `condition_number`, `decay`, `sigma_ratios`) of the column-centered matrix `A - 1 mu^T`, with
+  `analysis.offset.centered_spectrum` (on by default with `offset`).
+
+The `offset` block describes `A` (`[L, C]`, tokens x channels) through its column mean
+`mu = A^T 1 / L`. Since `sigma_1 >= sqrt(L) ||mu||`, `mean_to_sigma1` lies in `[0, 1]`:
+
+- `rows`: `L`.
+- `column_mean_norm`: `||mu||`.
+- `sqrt_rows_mean_norm`: `sqrt(L) ||mu||`, the norm of the mean component `1 mu^T`.
+- `mean_to_sigma1`: `sqrt(L) ||mu|| / sigma_1`.
+- `mean_energy_fraction`: `L ||mu||^2 / ||A||_F^2`, the share of the energy in the mean.
+- `cos_u1_ones`: `|cos(u_1, 1 / sqrt(L))|`, close to 1 when the leading left singular vector is
+  the constant direction.
+- `cos_v1_mean`: `|cos(v_1, mu)|`.
+- `bias`: when the projection adds a bias `b` to every row (pre-RoPE keys, values, pre-RoPE
+  queries; `null` otherwise, with `bias_reason`): `norm` (`||b||`), `sqrt_rows_norm`
+  (`sqrt(L) ||b||`, the prediction of `sigma_1` when the bias dominates), `to_sigma1`
+  (`sqrt(L) ||b|| / sigma_1`), `cos_mean` (`cos(mu, b)`), `residual_mean_norm` (`||mu - b||`,
+  the part of the mean due to the mean input, `W h_bar`), and `cos_v1` (`|cos(v_1, b)|`).
+  Post-RoPE keys and queries get `bias: null`: RoPE rotates the bias differently at each
+  position. A projection normalization applied after the bias (`qk_norm: apply` on a model with
+  one) also gives `bias: null`. Composed matrices concatenate the biases of their heads.
+
+Cosines are absolute values (singular vectors have no sign); ratios are `null` when their
+denominator is zero. Every scalar is summarized like the other metrics (`offset.mean_to_sigma1`,
+`offset.bias.to_sigma1`, `centered.rank.stable`, `sigma_ratios.10`, ...).
 
 The `decay` block records:
 

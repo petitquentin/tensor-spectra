@@ -94,6 +94,9 @@ class TargetBundle:
     # Optional whitening calibration inputs keyed by record (layer, unit): one sample per row,
     # one column per matrix column (e.g. projection inputs for weight targets).
     calibration: dict[tuple[int, int | None], torch.Tensor] | None = None
+    # Optional additive offsets keyed by record (layer, unit): one value per matrix column,
+    # added to every row by the model (e.g. the k_proj bias of each key head).
+    offsets: dict[tuple[int, int | None], torch.Tensor] | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.records, (list, tuple)):
@@ -129,6 +132,19 @@ class TargetBundle:
                 "TargetBundle records must have unique layer/unit coordinates"
             )
 
+        if self.offsets is not None:
+            shapes = {(record.layer, record.unit): record.matrix.shape for record in records}
+            for coordinate, offset in self.offsets.items():
+                if coordinate not in shapes:
+                    raise RecordValidationError(f"offset {coordinate} has no matching record")
+                if (
+                    not isinstance(offset, torch.Tensor)
+                    or offset.ndim != 1
+                    or offset.shape[0] != shapes[coordinate][1]
+                ):
+                    raise RecordValidationError(
+                        f"offset {coordinate} must be a vector with one value per matrix column"
+                    )
         if not self.static:
             expected_shape = (self.meta["R"], self.meta["C"])
             if any(tuple(record.matrix.shape) != expected_shape for record in records):

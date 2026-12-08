@@ -32,6 +32,7 @@ from tensor_spectra.spectral.decomposition import (
 
 from .compose import compose_bundle
 from .crosslayer import analyze_cross_layer, cross_target_agreement
+from .offset import attach_offset_diagnostics
 from .subspaces import principal_angles
 
 
@@ -244,6 +245,7 @@ def _analyze_target(
             options,
             _shared_spectral_decompositions(bundle, ordered, config, options, decompositions),
         )
+    attach_offset_diagnostics(bundle, ordered, spectra, config, options, decompositions)
     for record, metrics in zip(ordered, spectra, strict=True):
         if config.output.verbosity == "summary":
             metrics.pop("singular_values", None)

@@ -28,6 +28,7 @@ from .common import (
     dtype_name,
     hook_point_name,
     project_heads,
+    projection_biases,
     projection_norm_issue,
 )
 
@@ -122,6 +123,24 @@ class QueriesPlugin(TargetPlugin):
         if len(state) != architecture["n_layers"] or any(tensor is None for tensor in state):
             raise CaptureError("query hooks did not capture every decoder layer")
         runtime_dtype = state[0].dtype
+        offsets: dict[tuple[int, int | None], torch.Tensor] | None = {}
+        for layer_index, layer in enumerate(decoder_layers(model) or []):
+            module = attention_module(layer)
+            biases = (
+                projection_biases(
+                    module,
+                    "q",
+                    architecture["n_heads"],
+                    architecture["d_head"],
+                    apply_norm=config.targets.queries.qk_norm == "apply",
+                )
+                if module is not None
+                else None
+            )
+            if biases is None:
+                offsets = None
+                break
+            offsets.update({(layer_index, head): bias for head, bias in enumerate(biases)})
         records = [
             MatrixRecord(
                 target="queries.Q",
@@ -152,5 +171,6 @@ class QueriesPlugin(TargetPlugin):
                     "runtime_dtype": dtype_name(runtime_dtype),
                     "kernel_forced": False,
                 },
+                offsets=offsets or None,
             )
         }

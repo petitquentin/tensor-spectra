@@ -209,6 +209,18 @@ def _spectrum_metrics(
                 host["cleaned"][index], options.decay_type, options.decay_index_range
             ),
         }
+        if options.sigma_ratios:
+            values = host["values"][index]
+            result["sigma_ratios"] = {
+                str(position): (
+                    None
+                    if position > len(values)
+                    else top / values[position - 1]
+                    if values[position - 1] > 0
+                    else math.inf
+                )
+                for position in options.sigma_ratios
+            }
         if truncated:
             result["metric_status"] = dict(_TRUNCATED_STATUS)
         results.append(result)

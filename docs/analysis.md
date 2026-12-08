@@ -79,6 +79,31 @@ refused with `targets.kv_cache.expand_gqa` (repeated heads would inflate the ran
 whitened KV approximation. A composed target holds a second copy of its matrices during its
 analysis.
 
+### Offset diagnostics and singular-value ratios
+
+A constant row added to every token (a projection bias, or the mean input seen through the
+projection) puts a rank-one component `1 mu^T` in a `[tokens, channels]` matrix, with
+`sigma_1 >= sqrt(L) ||mu||`. Enable the diagnostics for token-row targets with:
+
+```yaml
+targets:
+  selected: [kv_cache.K, kv_cache.V]
+  kv_cache: {source: hooks, rope: pre}   # pre-RoPE keys: the bias is still a constant row
+analysis:
+  compose: layer                         # optional: [L, H_kv * d_head] matrices
+  sigma_ratios: [10]                     # kappa = sigma_1 / sigma_10
+  offset:
+    enabled: true
+    centered_spectrum: true              # also analyze A - 1 mu^T
+```
+
+Each matrix then reports `sqrt(L) ||mu|| / sigma_1`, the alignment of `u_1` with the constant
+direction, and, when the projection has a bias `b` (read from `k_proj.bias`, `v_proj.bias`,
+`q_proj.bias`), `sqrt(L) ||b|| / sigma_1`, `cos(mu, b)` and `||mu - b||`, which separates the bias
+from the mean-input term `W h_bar`. The centered spectrum shows what remains once the offset is
+removed. Diagnostics use the shared float64 decomposition; the centered spectrum adds one fp32 SVD
+per matrix. Fields are listed in [Model Analysis Output](model-analysis-output.md#per-matrix-spectral-metrics).
+
 See [Model Analysis Output](model-analysis-output.md) for the complete list of fields and
 metrics currently calculated during analysis.
 

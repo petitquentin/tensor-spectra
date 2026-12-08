@@ -452,3 +452,101 @@ def test_layer_groups_larger_than_the_target_fail_explicitly() -> None:
     config.analysis.layer_group_size = 4
     with pytest.raises(CompositionError, match="exceeds the 3 layers"):
         run({"kv_cache.K": _heads("kv_cache.K", n_layers=3, n_units=2, seed=1)}, config)
+
+
+def _offset_matrix(rows: int = 64, cols: int = 8, *, seed: int = 0) -> tuple[torch.Tensor, ...]:
+    """``A = 1 b^T + X`` with a large bias ``b`` and a small zero-mean-ish ``X``."""
+    generator = torch.Generator().manual_seed(seed)
+    bias = 5 * torch.randn(cols, generator=generator, dtype=torch.float64)
+    noise = 0.1 * torch.randn(rows, cols, generator=generator, dtype=torch.float64)
+    return (noise + bias).to(torch.float32), bias.to(torch.float32), noise
+
+
+def test_offset_diagnostics_recover_a_dominant_bias() -> None:
+    from tensor_spectra.analysis.offset import offset_diagnostics
+    from tensor_spectra.spectral.decomposition import leading_svd64
+
+    matrix, bias, noise = _offset_matrix()
+    item = record("kv_cache.K", 0, 0, matrix)
+    result = offset_diagnostics(item, leading_svd64(matrix, 1), bias)
+
+    sigma1 = float(torch.linalg.svdvals(matrix.double())[0])
+    assert result["rows"] == 64
+    assert result["sqrt_rows_mean_norm"] == pytest.approx(
+        8 * float(torch.linalg.vector_norm(matrix.double().mean(dim=0)))
+    )
+    assert 0.99 < result["mean_to_sigma1"] <= 1 + 1e-12
+    assert result["cos_u1_ones"] > 0.999 and result["cos_v1_mean"] > 0.999
+    assert result["bias"]["sqrt_rows_norm"] / sigma1 == pytest.approx(result["bias"]["to_sigma1"])
+    assert result["bias"]["cos_mean"] > 0.999
+    assert result["bias"]["residual_mean_norm"] == pytest.approx(
+        float(torch.linalg.vector_norm(noise.mean(dim=0))), rel=1e-4
+    )
+
+    rotated = MatrixRecord(
+        target="kv_cache.K",
+        layer=0,
+        unit=0,
+        matrix=matrix,
+        axes={"rows": "tokens", "cols": "channels"},
+        flags={"rope_applied": True, "hook_point": None},
+    )
+    post_rope = offset_diagnostics(rotated, leading_svd64(matrix, 1), bias)
+    assert post_rope["bias"] is None and "RoPE" in post_rope["bias_reason"]
+
+
+def test_mean_never_exceeds_the_leading_singular_value() -> None:
+    from tensor_spectra.analysis.offset import offset_diagnostics
+    from tensor_spectra.spectral.decomposition import leading_svd64
+
+    generator = torch.Generator().manual_seed(4)
+    for _ in range(20):
+        matrix = torch.randn(30, 6, generator=generator) + torch.randn(6, generator=generator)
+        result = offset_diagnostics(record("x", 0, 0, matrix), leading_svd64(matrix, 1), None)
+        assert result["mean_to_sigma1"] <= 1 + 1e-9
+        assert result["bias"] is None
+
+
+def test_offset_run_reports_bias_centered_spectrum_and_sigma_ratios() -> None:
+    config = load_config(CONFIG_PATH)
+    config.targets.selected = ["kv_cache.K"]
+    config.analysis.offset.enabled = True
+    config.analysis.sigma_ratios = [2, 10]
+    config.output.verbosity = "spectra"
+    first, first_bias, _ = _offset_matrix(seed=1)
+    second, second_bias, _ = _offset_matrix(seed=2)
+    keys = TargetBundle(
+        target="kv_cache.K",
+        static=False,
+        records=[record("kv_cache.K", 0, 0, first), record("kv_cache.K", 0, 1, second)],
+        meta={
+            "n_layers": 1,
+            "n_units": 2,
+            "R": 64,
+            "C": 8,
+            "runtime_dtype": "float32",
+            "kernel_forced": False,
+        },
+        offsets={(0, 0): first_bias, (0, 1): second_bias},
+    )
+    units = run({"kv_cache.K": keys}, config)["targets"]["kv_cache.K"]["layers"][0]["units"]
+    expected = torch.linalg.svdvals(first.double())
+    assert units[0]["sigma_ratios"]["2"] == pytest.approx(float(expected[0] / expected[1]), 1e-5)
+    assert units[0]["sigma_ratios"]["10"] is None  # only 8 singular values
+    centered = first.double() - first.double().mean(dim=0)
+    np.testing.assert_allclose(
+        units[0]["centered"]["singular_values"],
+        torch.linalg.svdvals(centered).numpy(),
+        rtol=1e-4,
+    )
+    assert units[1]["offset"]["bias"]["norm"] == pytest.approx(
+        float(torch.linalg.vector_norm(second_bias)), rel=1e-6
+    )
+
+    config.analysis.compose = "layer"
+    composed = run({"kv_cache.K": keys}, config)["targets"]["kv_cache.K"]
+    whole = composed["layers"][0]["units"][0]["offset"]
+    assert whole["bias"]["norm"] == pytest.approx(
+        float(torch.linalg.vector_norm(torch.cat([first_bias, second_bias]))), rel=1e-6
+    )
+    assert "offset.bias.to_sigma1" in composed["model_summary"]

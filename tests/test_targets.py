@@ -490,3 +490,32 @@ def test_hooks_refuse_projection_norms_they_cannot_reproduce(
         default_registry.validate(("kv_cache.K",), model, config)
     with pytest.raises(UnsupportedTargetError):
         default_registry.validate(("queries.Q",), model, config)
+
+
+def test_kv_and_query_bundles_carry_their_projection_biases() -> None:
+    model = _normed_model("qwen2")
+    config = _config()
+    config.targets.selected = ["kv_cache.K", "kv_cache.V", "queries.Q"]
+    config.targets.kv_cache.source = "hooks"
+    config.targets.kv_cache.rope = "pre"
+    bundles = capture_targets(model, torch.tensor([[1, 2, 3, 4, 5, 6]]), config)
+    attention = model.model.layers[1].self_attn
+
+    for target, projection, heads in (
+        ("kv_cache.K", attention.k_proj, 2),
+        ("kv_cache.V", attention.v_proj, 2),
+        ("queries.Q", attention.q_proj, 4),
+    ):
+        offsets = bundles[target].offsets
+        assert offsets is not None and len(offsets) == 2 * heads
+        expected = projection.bias.detach().view(heads, 4)
+        for head in range(heads):
+            torch.testing.assert_close(offsets[(1, head)], expected[head])
+
+    # Qwen3 has no projection bias; Llama neither.
+    assert (
+        capture_targets(_normed_model("qwen3"), torch.tensor([[1, 2, 3]]), config)[
+            "kv_cache.K"
+        ].offsets
+        is None
+    )

@@ -150,6 +150,13 @@ class DecayFitConfig(ConfigModel):
         return self
 
 
+class OffsetConfig(ConfigModel):
+    # Column-mean and bias diagnostics of token-row matrices (analysis/offset.py).
+    enabled: bool = False
+    # Also analyze the column-centered matrix A - 1 mean^T.
+    centered_spectrum: bool = True
+
+
 class AnalysisConfig(ConfigModel):
     granularity: Literal["per_unit", "per_layer", "per_model"] = "per_unit"
     # Matrices analyzed for token-row targets: one per head, one per layer (heads side by
@@ -165,6 +172,9 @@ class AnalysisConfig(ConfigModel):
         Field(default_factory=lambda: [0.90, 0.95, 0.99])
     )
     decay_fit: DecayFitConfig = Field(default_factory=DecayFitConfig)
+    # sigma_1 / sigma_k for each k listed (e.g. [10] for kappa = sigma_1 / sigma_10).
+    sigma_ratios: list[Annotated[int, Field(ge=2)]] = Field(default_factory=list)
+    offset: OffsetConfig = Field(default_factory=OffsetConfig)
     per_row_norms: bool = True
     per_col_norms: bool = True
     per_row_value_stats: bool = False

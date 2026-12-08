@@ -26,6 +26,7 @@ from .common import (
     decoder_layers,
     hook_point_name,
     project_heads,
+    projection_biases,
     projection_norm_issue,
 )
 
@@ -85,6 +86,27 @@ def _expand_gqa(tensor: torch.Tensor, factor: int) -> torch.Tensor:
     if factor == 1:
         return tensor
     return tensor.repeat_interleave(factor, dim=1)
+
+
+def _bias_offsets(
+    layers: Any, kind: str, metadata: Any, factor: int, *, apply_norm: bool
+) -> dict[tuple[int, int | None], torch.Tensor] | None:
+    """Per-head ``k_proj``/``v_proj`` biases keyed like the records, if every layer has one."""
+    offsets: dict[tuple[int, int | None], torch.Tensor] = {}
+    for layer_index, layer in enumerate(layers):
+        module = attention_module(layer)
+        biases = (
+            projection_biases(
+                module, kind, metadata["n_kv_heads"], metadata["d_head"], apply_norm=apply_norm
+            )
+            if module is not None
+            else None
+        )
+        if biases is None:
+            return None
+        for unit in range(len(biases) * factor):
+            offsets[(layer_index, unit)] = biases[unit // factor]
+    return offsets or None
 
 
 class KVCachePlugin(TargetPlugin):
@@ -249,10 +271,15 @@ class KVCachePlugin(TargetPlugin):
             if config.targets.kv_cache.source == "hooks"
             else None
         )
+        apply_norm = config.targets.kv_cache.qk_norm == "apply"
+        decoder = decoder_layers(model) or []
         bundles: dict[str, TargetBundle] = {}
         for target in selected_names:
             is_key = target == "kv_cache.K"
             records: list[MatrixRecord] = []
+            offsets = _bias_offsets(
+                decoder, "k" if is_key else "v", metadata, factor, apply_norm=apply_norm
+            )
             for layer_index, pair in enumerate(normalized):
                 tensor = _expand_gqa(pair[0] if is_key else pair[1], factor)
                 for unit in range(n_units):
@@ -286,5 +313,6 @@ class KVCachePlugin(TargetPlugin):
                     "runtime_dtype": str(runtime_dtype).removeprefix("torch."),
                     "kernel_forced": False,
                 },
+                offsets=offsets,
             )
         return bundles

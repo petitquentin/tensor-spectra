@@ -137,6 +137,25 @@ def project_heads(
     return heads.transpose(1, 2)
 
 
+def projection_biases(
+    attention: nn.Module, kind: str, n_heads: int, d_head: int, *, apply_norm: bool = True
+) -> list[torch.Tensor] | None:
+    """Per-head bias of the ``kind`` projection as float32 CPU vectors, when it is an offset.
+
+    ``None`` when the projection has no bias, or when a normalization applied after it
+    (``apply_norm``) makes the bias no longer a constant added to every token.
+    """
+    bias = getattr(getattr(attention, f"{kind}_proj", None), "bias", None)
+    if not isinstance(bias, torch.Tensor):
+        return None
+    if apply_norm and projection_norm(attention, kind) is not None:
+        return None
+    value = bias.detach().to(device="cpu", dtype=torch.float32)
+    if value.shape != (n_heads * d_head,):
+        return None
+    return list(value.view(n_heads, d_head).unbind(0))
+
+
 def hook_point_name(rope: str, qk_norm: str) -> str:
     """Record ``hook_point`` of a recomputed attention projection."""
     suffix = "_without_qk_norm" if qk_norm == "skip" else ""

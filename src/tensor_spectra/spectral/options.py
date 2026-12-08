@@ -19,6 +19,7 @@ class SpectralOptions:
     per_col_norms: bool = True
     per_row_value_stats: bool = False
     per_col_value_stats: bool = False
+    sigma_ratios: tuple[int, ...] = ()
 
     def __post_init__(self) -> None:
         if not self.numerical_rank_tol_rel or any(
@@ -36,6 +37,8 @@ class SpectralOptions:
             raise ValueError("decay_index_range must be a valid one-based inclusive range")
         if self.top_k_vectors <= 0:
             raise ValueError("top_k_vectors must be positive")
+        if any(index < 2 for index in self.sigma_ratios):
+            raise ValueError("sigma_ratios indices must be at least 2")
 
     @classmethod
     def from_analysis_config(cls, config: AnalysisConfig) -> SpectralOptions:
@@ -50,6 +53,7 @@ class SpectralOptions:
             per_col_norms=config.per_col_norms,
             per_row_value_stats=config.per_row_value_stats,
             per_col_value_stats=config.per_col_value_stats,
+            sigma_ratios=tuple(sorted(set(config.sigma_ratios))),
         )
 
 

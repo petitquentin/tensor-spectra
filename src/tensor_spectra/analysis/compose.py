@@ -65,13 +65,21 @@ def compose_bundle(
     groups = [layers[index * size : (index + 1) * size] for index in range(group_count)]
     first = bundle.records[0]
     records = []
+    offsets: dict[tuple[int, int | None], torch.Tensor] | None = (
+        {} if bundle.offsets is not None else None
+    )
     for index, group in enumerate(groups):
-        parts = [
-            record.matrix
+        members = [
+            record
             for layer in group
             for record in sorted(by_layer[layer], key=lambda item: item.unit or 0)
         ]
+        parts = [record.matrix for record in members]
         matrix = parts[0] if len(parts) == 1 else torch.cat(parts, dim=1)
+        if offsets is not None and bundle.offsets is not None:
+            offsets[(index, None)] = torch.cat(
+                [bundle.offsets[(record.layer, record.unit)] for record in members]
+            )
         records.append(
             MatrixRecord(
                 target=bundle.target,
@@ -95,5 +103,7 @@ def compose_bundle(
         "groups": groups,
         "dropped_layers": layers[group_count * size :],
     }
-    composed = dataclasses.replace(bundle, records=records, meta=meta, calibration=None)
+    composed = dataclasses.replace(
+        bundle, records=records, meta=meta, calibration=None, offsets=offsets
+    )
     return composed, description
