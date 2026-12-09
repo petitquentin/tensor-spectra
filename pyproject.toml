@@ -4,10 +4,11 @@ build-backend = "hatchling.build"
 
 [project]
 name = "tensor-spectra"
-version = "0.5.0"
+version = "0.6.0"
 description = "Reproducible spectral analysis of tensors from Transformer models"
 readme = "README.md"
 requires-python = ">=3.10"
+authors = [{ name = "Quentin Petit" }]
 keywords = ["transformers", "spectral-analysis", "kv-cache", "pytorch"]
 classifiers = [
     "Development Status :: 3 - Alpha",
