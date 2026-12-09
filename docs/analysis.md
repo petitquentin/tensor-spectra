@@ -9,6 +9,12 @@ norms, stable/effective/numerical/energy ranks, condition number, power-law or e
 row/column norm summaries, per-column dynamic range and kurtosis, and optional coherence/top-k
 singular vectors described in the specification.
 
+In a run, matrices whose smaller side has at least 128 entries and whose target has
+approximation curves skip the fp32 SVD: the engine reads the float64 decomposition that
+approximation and cross-layer analysis share (see below), rounded to float32, and the result
+says `analysis_dtype: float64`. Its singular values are at least as accurate as an fp32 SVD;
+singular vectors may come out with the opposite sign (they are only defined up to sign).
+
 ```python
 import torch
 
@@ -49,6 +55,55 @@ Set `analysis.per_row_value_stats` or `analysis.per_col_value_stats` to retain o
 per-column vectors for value minima, maxima, sign counts, mean, median, variance, standard
 deviation, and quartiles.
 
+### Whole-layer and layer-group matrices
+
+Extraction yields one matrix per head (`[tokens, d_head]`). `analysis.compose` chooses which
+matrices are analyzed for targets whose rows are tokens (`kv_cache.*`, `queries.Q`,
+`hidden_states`, `mlp_activations`):
+
+| `compose` | Matrix per record | Record `layer` |
+|---|---|---|
+| `head` (default) | one head, `[T, d_head]` | decoder layer |
+| `layer` | all heads of a layer side by side, `[T, units * d_head]` | decoder layer |
+| `layer_group` | `layer_group_size` consecutive layers, `[T, G * units * d_head]` | group index |
+
+Columns are ordered layer by layer, then head by head. Composition is not the same as
+`analysis.granularity: per_layer`, which only averages per-head metrics: here the spectrum,
+cross-layer similarity and approximation curves are those of the concatenated matrix. Layers left
+over when the layer count is not a multiple of `layer_group_size` are dropped, so every matrix
+keeps one shape; the target result's `composition` block lists the groups and the dropped layers.
+Attention probabilities and weights are not composed (their `composition` block gives the reason),
+and attention-aware approximation still evaluates each query head against its KV head. One
+composition per run: run again to compare per-head and whole-layer spectra. Composition is
+refused with `targets.kv_cache.expand_gqa` (repeated heads would inflate the rank) and with
+whitened KV approximation. A composed target holds a second copy of its matrices during its
+analysis.
+
+### Offset diagnostics and singular-value ratios
+
+A constant row added to every token (a projection bias, or the mean input seen through the
+projection) puts a rank-one component `1 mu^T` in a `[tokens, channels]` matrix, with
+`sigma_1 >= sqrt(L) ||mu||`. Enable the diagnostics for token-row targets with:
+
+```yaml
+targets:
+  selected: [kv_cache.K, kv_cache.V]
+  kv_cache: {source: hooks, rope: pre}   # pre-RoPE keys: the bias is still a constant row
+analysis:
+  compose: layer                         # optional: [L, H_kv * d_head] matrices
+  sigma_ratios: [10]                     # kappa = sigma_1 / sigma_10
+  offset:
+    enabled: true
+    centered_spectrum: true              # also analyze A - 1 mu^T
+```
+
+Each matrix then reports `sqrt(L) ||mu|| / sigma_1`, the alignment of `u_1` with the constant
+direction, and, when the projection has a bias `b` (read from `k_proj.bias`, `v_proj.bias`,
+`q_proj.bias`), `sqrt(L) ||b|| / sigma_1`, `cos(mu, b)` and `||mu - b||`, which separates the bias
+from the mean-input term `W h_bar`. The centered spectrum shows what remains once the offset is
+removed. Diagnostics use the shared float64 decomposition; the centered spectrum adds one fp32 SVD
+per matrix. Fields are listed in [Model Analysis Output](model-analysis-output.md#per-matrix-spectral-metrics).
+
 See [Model Analysis Output](model-analysis-output.md) for the complete list of fields and
 metrics currently calculated during analysis.
 
@@ -77,10 +132,48 @@ quantized = quantization_curve(matrix, [2, 4, 8], granularity="per_col")
 pareto = combined_pareto(matrix, [1, 2, 4], [2, 4, 8], [1.0, 2.0, 4.0])
 ```
 
-Absolute and fractional ranks are supported. Quantization implements affine or symmetric scales
+Absolute and fractional ranks are supported. The curves only need the singular values and the
+leading `max(ranks)` singular vectors. In a run, each per-layer matrix is decomposed once in
+float64 and shared with cross-layer analysis (principal angles and spectral divergence) and,
+for large matrices, the spectral engine. When the
+smaller side has at least 128 entries, the decomposition comes from the eigendecomposition of
+the smaller Gram matrix (`A Aᵀ` or `Aᵀ A`) instead of an SVD: 1.5x to 15x faster, with singular
+values within about `1e-12 · σ₁` of an exact SVD. The analysis falls back to an exact SVD when a
+requested leading singular value is below `1e-6 · σ₁`. Quantization implements affine or symmetric scales
 per tensor, row, column, or flattened group, with optional percentile clipping. Combined analysis
 quantizes the truncated-SVD factors and records factor bits, scale/zero-point overhead, bytes,
 bits per original value, the complete surface, and budget-selected Pareto points.
+
+### Factor quantization and centering
+
+By default the combined analysis quantizes `A = U_k Σ_k` and `B = V_kᵀ` with the options and bit
+widths of `approximation.quantization`, both factors at the same width. Each factor can be set
+separately:
+
+```yaml
+approximation:
+  center: column                 # approximate A - 1 muᵀ, add the exact mean back
+  quantization: {bits: [2, 4, 8], granularity: per_row}
+  combined:
+    factorization: sqrt_sigma    # A = U_k Σ_k^½, B = Σ_k^½ V_kᵀ
+    left:  {granularity: per_col}            # one scale per direction of A ([R, k])
+    right: {granularity: per_row, bits: [4]} # one scale per direction of B ([k, C])
+    occupied_levels: true        # distinct codes used per direction
+```
+
+Unset fields inherit `approximation.quantization`. Granularities apply to each factor as stored,
+so "one scale per direction" is `per_col` for `A` and `per_row` for `B`. Setting `bits` on either
+factor evaluates every pair of left and right widths. `occupied_levels` counts, for each direction,
+how many of the `2^bits` codes the quantized values actually use, and their entropy.
+
+`approximation.center: column` applies to every reconstruction curve and to the attention-aware
+errors: the matrix minus its column mean is approximated, and the mean is added back exactly (32
+bits per column, counted in the combined memory). Errors stay relative to the original matrix, so
+a run with and without centering compare directly (for example the 4-bit per-row logit error
+with and without the offset). The mean is taken over all `L` tokens of the sample, future tokens
+included: a causal cache compressed online could not know it, so centered errors are an
+idealized reference. Centering is one setting per run, and it is refused together with whitened
+low-rank curves. `occupied_levels` is refused with 32-bit (unquantized) widths.
 
 ### Whitened (activation-aware) low rank
 
@@ -122,6 +215,35 @@ zero-error baselines.
 Every point is the error measured at that rank or bit width; curves are never smoothed. Low-rank
 logit error is non-increasing in the rank by construction, but attention-output error and
 quantization errors can rise from one point to the next, and such steps are reported as measured.
+
+Cost: logit errors use Gram matrices and never form the `[T, T]` logits. Attention outputs are
+computed in float64 for the exact keys/values and every approximation, by blocks of 512 query
+rows that only read the keys before them, so the masked upper triangle is skipped (results are
+identical to a full masked softmax). This stage still grows as `T²` per query head.
+
+By default keys are approximated after RoPE, as the cache stores them. To evaluate a compression
+that works on pre-RoPE keys (where a projection bias is still a constant row), approximate them
+before RoPE and rotate the approximation to compute the logits:
+
+```yaml
+targets:
+  selected: [queries.Q, kv_cache.K, kv_cache.V]
+  kv_cache: {source: hooks, rope: pre}
+  queries: {rope: pre}            # or post; pre-RoPE queries are rotated too
+approximation:
+  center: column                  # optional: approximate K - 1 muᵀ, add mu back
+  attention_aware:
+    enabled: true
+    key_space: pre_rope
+```
+
+The hooks keep the rotation of each layer (the forward's `cos`/`sin` with the model's own
+`apply_rotary_pos_emb`, so interleaved and partial RoPE are handled); the exact keys and every
+approximation are rotated in float64 before the logit and output errors (in float32 for models
+whose rotation casts to float32 itself, such as Cohere: a relative rounding of about 1e-7). Values are never
+rotated. `key_space: pre_rope` requires `targets.kv_cache.rope: pre`, and the default
+`post_rope` requires post-RoPE queries and keys: logits mixing pre- and post-RoPE operands are
+refused. The reconstruction curves of `kv_cache.K` are then those of the pre-RoPE keys.
 
 Pre- and post-RoPE keys can be captured through architecture-checked hooks and compared directly:
 

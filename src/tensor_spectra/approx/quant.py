@@ -16,6 +16,8 @@ from tensor_spectra.approx.low_rank import ApproximationError, _matrix
 class QuantizedTensor:
     value: torch.Tensor
     scale_count: int
+    # Integer code of every entry (same shape as ``value``), when requested.
+    codes: torch.Tensor | None = None
 
 
 _QUANTILE_MAX_ELEMENTS = 2**24  # torch.quantile input-size limit
@@ -55,22 +57,37 @@ def _prepare_blocks(
     return blocks, maximum, maximum
 
 
-def _apply_bits(
+def _apply_bits_with_codes(
     prepared: tuple[torch.Tensor, torch.Tensor, torch.Tensor], bits: int, scheme: str
-) -> torch.Tensor:
-    """Quantize-dequantize prepared blocks at one bit width (one scale per row)."""
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Dequantized blocks and their integer codes at one bit width (one scale per row).
+
+    A degenerate row (zero range) is kept exactly and gets code 0.
+    """
     blocks, low, high = prepared
     if scheme == "affine":
         scale = (high - low) / (2**bits - 1)
         degenerate = scale == 0
         safe_scale = torch.where(degenerate, torch.ones_like(scale), scale)
-        quantized = ((blocks - low) / safe_scale).round().clamp(0, 2**bits - 1) * safe_scale + low
-        return torch.where(degenerate, blocks, quantized)
-    quantized_max = 2 ** (bits - 1) - 1
-    degenerate = high == 0
-    scale = torch.where(degenerate, torch.ones_like(high), high / quantized_max)
-    quantized = (blocks / scale).round().clamp(-quantized_max, quantized_max) * scale
-    return torch.where(degenerate, blocks, quantized)
+        codes = ((blocks - low) / safe_scale).round().clamp(0, 2**bits - 1)
+        quantized = codes * safe_scale + low
+    else:
+        quantized_max = 2 ** (bits - 1) - 1
+        degenerate = high == 0
+        scale = torch.where(degenerate, torch.ones_like(high), high / quantized_max)
+        codes = (blocks / scale).round().clamp(-quantized_max, quantized_max)
+        quantized = codes * scale
+    return (
+        torch.where(degenerate, blocks, quantized),
+        torch.where(degenerate, torch.zeros_like(codes), codes),
+    )
+
+
+def _apply_bits(
+    prepared: tuple[torch.Tensor, torch.Tensor, torch.Tensor], bits: int, scheme: str
+) -> torch.Tensor:
+    """Quantize-dequantize prepared blocks at one bit width (one scale per row)."""
+    return _apply_bits_with_codes(prepared, bits, scheme)[0]
 
 
 def _quantize_blocks(
@@ -141,11 +158,13 @@ def _quantize_dequantize_many(
     granularity: str,
     group_size: int,
     clip_percentile: float | None,
+    with_codes: bool = False,
 ) -> list[QuantizedTensor]:
     """Quantize a validated float64 matrix at several bit widths.
 
     Block layout, clipping, and per-block ranges are computed once and shared by all widths;
-    each result is identical to quantizing at that width alone.
+    each result is identical to quantizing at that width alone. ``with_codes`` also returns
+    the integer code of every entry.
     """
     if any(bits < 2 for bits in widths):
         raise ApproximationError("quantization bits must be at least 2")
@@ -161,14 +180,28 @@ def _quantize_dequantize_many(
         if any(bits != 32 for bits in widths)
         else []
     )
-    return [
-        QuantizedTensor(value.clone(), 0)
-        if bits == 32
-        else QuantizedTensor(
-            reassemble([_apply_bits(part, bits, scheme) for part in prepared]), scale_count
+    if not with_codes:
+        return [
+            QuantizedTensor(value.clone(), 0)
+            if bits == 32
+            else QuantizedTensor(
+                reassemble([_apply_bits(part, bits, scheme) for part in prepared]), scale_count
+            )
+            for bits in widths
+        ]
+    if 32 in widths:
+        raise ApproximationError("integer codes are not available for unquantized (32-bit) values")
+    results: list[QuantizedTensor] = []
+    for bits in widths:
+        parts = [_apply_bits_with_codes(part, bits, scheme) for part in prepared]
+        results.append(
+            QuantizedTensor(
+                reassemble([part[0] for part in parts]),
+                scale_count,
+                reassemble([part[1] for part in parts]),
+            )
         )
-        for bits in widths
-    ]
+    return results
 
 
 def quantization_curve(
@@ -179,9 +212,15 @@ def quantization_curve(
     granularity: str = "per_tensor",
     group_size: int = 128,
     clip_percentile: float | None = None,
+    center: bool = False,
 ) -> dict[str, Any]:
-    """Compute reconstruction error, MSE, and SQNR across bit widths."""
+    """Compute reconstruction error, MSE, and SQNR across bit widths.
+
+    ``center`` quantizes ``A - 1 mu^T`` and adds the exact column mean back; errors stay
+    relative to ``A``.
+    """
     value = _matrix(matrix)
+    mean = value.mean(dim=0) if center else None
     widths = sorted(set(bits))
     norm_squared = value.square().sum()
     norm = torch.sqrt(norm_squared)
@@ -190,7 +229,7 @@ def quantization_curve(
     sqnr: list[float] = []
     scale_counts: list[int] = []
     quantized_widths = _quantize_dequantize_many(
-        value,
+        value - mean if mean is not None else value,
         widths,
         scheme=scheme,
         granularity=granularity,
@@ -198,7 +237,8 @@ def quantization_curve(
         clip_percentile=clip_percentile,
     )
     for quantized in quantized_widths:
-        residual_squared = (value - quantized.value).square().sum()
+        reconstruction = quantized.value + mean if mean is not None else quantized.value
+        residual_squared = (value - reconstruction).square().sum()
         residual_norm = torch.sqrt(residual_squared)
         relative = float((residual_norm / norm).item()) if norm > 0 else 0.0
         mse = float((residual_squared / value.numel()).item())
@@ -209,7 +249,7 @@ def quantization_curve(
         mean_squared_errors.append(mse)
         sqnr.append(10 * math.log10(ratio) if math.isfinite(ratio) else math.inf)
         scale_counts.append(quantized.scale_count)
-    return {
+    result: dict[str, Any] = {
         "bits": widths,
         "scheme": scheme,
         "granularity": granularity,
@@ -220,3 +260,6 @@ def quantization_curve(
         "sqnr_db": sqnr,
         "scale_count": scale_counts,
     }
+    if center:
+        result["centered"] = True
+    return result

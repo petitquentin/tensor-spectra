@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -16,14 +17,18 @@ from tensor_spectra.web.data import (
     METRICS,
     SERIES_NAMES,
     ExportError,
+    PresetError,
     ResultLibrary,
+    apply_view_preset,
     build_figure,
     control_options,
     decode_uploaded_result,
     empty_figure,
     figure_to_pdf,
+    read_view_preset,
     target_selector_style,
     unique_run_labels,
+    view_preset,
 )
 
 _CONTROL_STYLE = {"minWidth": "170px", "flex": "1"}
@@ -74,7 +79,10 @@ def create_app(initial_path: InitialInput = None) -> Dash:
     app.layout = html.Div(
         [
             dcc.Store(id="result-store", data=initial_keys, storage_type="memory"),
+            # Control values of a loaded view preset, applied once targets are populated.
+            dcc.Store(id="preset-store", storage_type="memory"),
             dcc.Download(id="export-download"),
+            dcc.Download(id="preset-download"),
             html.H1("TensorSpectra Explorer"),
             html.Div(
                 [
@@ -171,6 +179,13 @@ def create_app(initial_path: InitialInput = None) -> Dash:
                     ),
                     html.Button("Download current plot", id="export-button", n_clicks=0),
                     html.Span(id="export-status"),
+                    html.Button("Save view preset", id="preset-save-button", n_clicks=0),
+                    dcc.Upload(
+                        id="preset-upload",
+                        children=html.Button("Load view preset"),
+                        accept=".json,application/json",
+                    ),
+                    html.Span(id="preset-status", role="status"),
                 ],
                 style={"display": "flex", "gap": "8px", "alignItems": "center"},
             ),
@@ -186,6 +201,7 @@ def create_app(initial_path: InitialInput = None) -> Dash:
     @app.callback(
         Output("result-store", "data"),
         Output("load-status", "children"),
+        Output("upload-result", "contents"),
         Input("load-button", "n_clicks"),
         Input("upload-result", "contents"),
         Input("clear-button", "n_clicks"),
@@ -198,6 +214,16 @@ def create_app(initial_path: InitialInput = None) -> Dash:
         load_clicks: int,
         upload_contents: list[str] | str | None,
         clear_clicks: int,
+        path_value: str | None,
+        upload_filenames: list[str] | str | None,
+        keys: list[str] | None,
+    ) -> tuple[Any, str, Any]:
+        # Uploads are emptied once read, so the same file can be uploaded again.
+        reset = None if callback_context.triggered_id == "upload-result" else no_update
+        return (*_load_result(upload_contents, path_value, upload_filenames, keys), reset)
+
+    def _load_result(
+        upload_contents: list[str] | str | None,
         path_value: str | None,
         upload_filenames: list[str] | str | None,
         keys: list[str] | None,
@@ -276,26 +302,111 @@ def create_app(initial_path: InitialInput = None) -> Dash:
         Output("unit-selector", "value"),
         Input("run-selector", "value"),
         Input("target-selector", "value"),
+        Input("preset-store", "data"),
         State("view-selector", "value"),
     )
     def populate_controls(
-        run_keys: list[str] | None, targets: list[str] | None, view: str | None
+        run_keys: list[str] | None,
+        targets: list[str] | None,
+        preset: dict[str, Any] | None,
+        view: str | None,
     ) -> tuple[Any, ...]:
         runs = library.get(run_keys)
         if not runs or not targets:
             return [], None, [], [], [], [], [], []
         controls = control_options(runs, targets)
         views = controls["views"]
+        lengths, layers, units = (
+            controls["sequence_lengths"],
+            controls["layers"],
+            controls["units"],
+        )
+        triggers = {item["prop_id"].split(".")[0] for item in callback_context.triggered}
+        if preset and "preset-store" in triggers and preset.get("targets") == targets:
+            view = preset["view"]
+            lengths, layers, units = (
+                preset["sequence_lengths"],
+                preset["layers"],
+                preset["units"],
+            )
         return (
             _options(views),
             view if view in views else (views[0] if views else None),
             _options(controls["sequence_lengths"]),
-            controls["sequence_lengths"],
+            lengths,
             _options(controls["layers"]),
-            controls["layers"],
+            layers,
             _options(controls["units"]),
-            controls["units"],
+            units,
         )
+
+    @app.callback(
+        Output("preset-download", "data"),
+        Output("preset-status", "children"),
+        Input("preset-save-button", "n_clicks"),
+        State("run-selector", "value"),
+        State("target-selector", "value"),
+        State("view-selector", "value"),
+        State("metric-selector", "value"),
+        State("length-selector", "value"),
+        State("layer-selector", "value"),
+        State("unit-selector", "value"),
+        State("series-selector", "value"),
+        prevent_initial_call=True,
+    )
+    def save_preset(
+        n_clicks: int,
+        run_keys: list[str] | None,
+        targets: list[str] | None,
+        view: str | None,
+        metric: str | None,
+        lengths: list[int] | None,
+        layers: list[int] | None,
+        units: list[int] | None,
+        visible_series: list[str] | None,
+    ) -> tuple[Any, str]:
+        runs = library.get(run_keys)
+        if not n_clicks or not runs or not targets:
+            return no_update, "Load a result and choose targets first."
+        preset = view_preset(
+            runs,
+            targets=targets,
+            view=view,
+            metric=metric,
+            sequence_lengths=lengths,
+            layers=layers,
+            units=units,
+            visible_series=visible_series,
+        )
+        content = json.dumps(preset, indent=2)
+        return dict(content=content, filename="tensor_spectra-view.json"), "View preset saved."
+
+    @app.callback(
+        Output("target-selector", "value", allow_duplicate=True),
+        Output("metric-selector", "value"),
+        Output("series-selector", "value"),
+        Output("preset-store", "data"),
+        Output("preset-status", "children", allow_duplicate=True),
+        Output("preset-upload", "contents"),
+        Input("preset-upload", "contents"),
+        State("run-selector", "value"),
+        prevent_initial_call=True,
+    )
+    def load_preset(contents: str | None, run_keys: list[str] | None) -> tuple[Any, ...]:
+        runs = library.get(run_keys)
+        unchanged = (no_update,) * 4
+        if not contents:
+            return (*unchanged, no_update, no_update)
+        # The upload is emptied once read, so the same preset can be applied again.
+        if not runs:
+            return (*unchanged, "Load a result before applying a view preset.", None)
+        try:
+            values, notes = apply_view_preset(read_view_preset(contents), runs)
+        except PresetError as exc:
+            return (*unchanged, f"Error: {exc}", None)
+        status = "View preset applied" + (f" ({'; '.join(notes)})." if notes else ".")
+        targets, metric, series = values["targets"], values["metric"], values["visible_series"]
+        return targets, metric, series, values, status, None
 
     @app.callback(
         Output("explorer-graph", "figure"),
@@ -352,6 +463,22 @@ def create_app(initial_path: InitialInput = None) -> Dash:
         Output("export-status", "children"),
         Input("export-button", "n_clicks"),
         State("export-format", "value"),
+    )
+
+    # A file input keeps its value, so the browser fires no change event when the same file is
+    # chosen again: empty both inputs after every upload (the callbacks also reset contents).
+    app.clientside_callback(
+        """
+        function() {
+            ['#upload-result', '#preset-upload'].forEach(function(id) {
+                const input = document.querySelector(id + ' input[type=file]');
+                if (input) { input.value = ''; }
+            });
+        }
+        """,
+        Input("upload-result", "contents"),
+        Input("preset-upload", "contents"),
+        prevent_initial_call=True,
     )
 
     @app.callback(

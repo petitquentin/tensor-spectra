@@ -84,12 +84,35 @@ uv run python -m tensor_spectra explore \
 
 Open `http://127.0.0.1:8050` in a browser. More results can be added later through the path field
 (comma-separated paths or directories) or the upload control (several files at once); **Clear**
-removes them all. Loading by path allows the server to resolve adjacent NPZ sidecars; uploaded
-summary-only JSON remains fully usable for aggregate views.
+removes them all. Loading by path allows the server to resolve adjacent NPZ sidecars; an uploaded
+result has no sidecar, so its spectra view is not offered, but every aggregate view works. Prefer
+paths for large results: an upload goes through the browser as base64. Sidecar arrays are read on
+demand (only the spectra a view draws), and an opened sidecar stays open, so switching views on a
+40 MB result with an 11k-array sidecar takes milliseconds.
 
 The explorer offers reactive run, target, view, metric, sequence-length, layer, unit, and
 visible-series controls. It covers spectra, depth/length rank plots, heatmaps, norms, inter-layer
-structure, and approximation curves (including the whitened low-rank curve when a run computed it).
+structure, and approximation curves (including the whitened low-rank curve when a run computed it;
+SQNR, in dB, has its own axis on the right of the quantization panel).
+
+**View presets.** **Save view preset** downloads the current targets, view, metric, filters, and
+visible series as a small JSON file; **Load view preset** applies one to whatever results are
+loaded. Filters that selected every value are saved as `null` and mean "all" when loaded, so a
+preset made on one model applies to a model with more layers. Targets, views, layers, or units
+that the loaded results lack are dropped and listed in the status line:
+
+```json
+{
+  "tensor_spectra_view_preset": 1,
+  "targets": ["kv_cache.K"],
+  "view": "approximation",
+  "metric": "effective_rank",
+  "sequence_lengths": null,
+  "layers": [0, 8, 15],
+  "units": null,
+  "visible_series": ["frobenius_error", "sqnr_db"]
+}
+```
 
 **Overlays.** Selecting several targets, several runs, or both draws every (run, target) pair in the
 same view, one color per pair, labelled `run · target` in the legend (run names that collide are

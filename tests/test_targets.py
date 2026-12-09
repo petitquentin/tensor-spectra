@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 import torch
-from transformers import LlamaConfig, LlamaForCausalLM
+from transformers import LlamaConfig, LlamaForCausalLM, PreTrainedModel
 from transformers.models.llama.modeling_llama import apply_rotary_pos_emb
 
 from tensor_spectra.analysis import run as analyze_targets
@@ -358,3 +358,219 @@ def test_attention_probabilities_report_the_runtime_dtype_of_a_bfloat16_model() 
     assert all(record.matrix.dtype == torch.float32 for record in bundle.records)
     for record in bundle.records:
         torch.testing.assert_close(record.matrix.sum(dim=-1), torch.ones(6), rtol=0, atol=2e-2)
+
+
+def _normed_model(family: str) -> PreTrainedModel:
+    """Tiny model of a family whose attention adds a bias or a Q/K normalization to Llama."""
+    from transformers import (
+        CohereConfig,
+        CohereForCausalLM,
+        Olmo2Config,
+        Olmo2ForCausalLM,
+        PhiConfig,
+        PhiForCausalLM,
+        Qwen2Config,
+        Qwen2ForCausalLM,
+        Qwen3Config,
+        Qwen3ForCausalLM,
+    )
+
+    classes = {
+        "llama": (LlamaConfig, LlamaForCausalLM),
+        "qwen2": (Qwen2Config, Qwen2ForCausalLM),  # k_proj bias
+        "qwen3": (Qwen3Config, Qwen3ForCausalLM),  # per-head q_norm/k_norm
+        "olmo2": (Olmo2Config, Olmo2ForCausalLM),  # q_norm/k_norm over the whole projection
+        "cohere": (CohereConfig, CohereForCausalLM),  # interleaved RoPE, per-head layer norms
+        "phi": (PhiConfig, PhiForCausalLM),  # rotary on part of the head, q/k_layernorm
+    }
+    extra = {
+        "cohere": {"use_qk_norm": True},
+        "phi": {"partial_rotary_factor": 0.5, "qk_layernorm": True},
+    }.get(family, {})
+    config_class, model_class = classes[family]
+    torch.manual_seed(13)
+    model = model_class(
+        config_class(
+            vocab_size=64,
+            hidden_size=16,
+            intermediate_size=32,
+            num_hidden_layers=2,
+            num_attention_heads=4,
+            num_key_value_heads=2,
+            head_dim=4,
+            eos_token_id=0,
+            attn_implementation="eager",
+            **extra,
+        )
+    ).eval()
+    # Biases start at zero and norm gains at one: randomize them so they matter.
+    with torch.no_grad():
+        for name, parameter in model.named_parameters():
+            if name.endswith("bias") or "norm" in name:
+                parameter.normal_()
+    return model
+
+
+@pytest.mark.parametrize("family", ["llama", "qwen2", "qwen3", "olmo2", "cohere", "phi"])
+def test_kv_hooks_reproduce_the_cached_keys_and_values(family: str) -> None:
+    model = _normed_model(family)
+    config = _config()
+    config.targets.selected = ["kv_cache.K", "kv_cache.V"]
+    input_ids = torch.tensor([[1, 2, 3, 4, 5, 6]])
+    cached = capture_targets(model, input_ids, config)
+    config.targets.kv_cache.source = "hooks"
+    hooked = capture_targets(model, input_ids, config)
+
+    for target in ("kv_cache.K", "kv_cache.V"):
+        assert len(hooked[target].records) == len(cached[target].records) == 4
+        for expected, actual in zip(cached[target].records, hooked[target].records, strict=True):
+            torch.testing.assert_close(actual.matrix, expected.matrix)
+            assert actual.flags["hook_point"] == "self_attn.post_rope"
+
+
+def _normalized_projection(model: PreTrainedModel, kind: str, input_ids: torch.Tensor) -> Any:
+    """Output of layer 0's ``{kind}_norm`` as ``[heads, tokens, d_head]``."""
+    norm = getattr(model.model.layers[0].self_attn, f"{kind}_norm")
+    captured: list[torch.Tensor] = []
+    handle = norm.register_forward_hook(lambda module, args, output: captured.append(output))
+    with torch.inference_mode():
+        model(input_ids=input_ids)
+    handle.remove()
+    return captured[0].reshape(input_ids.shape[-1], -1, 4).transpose(0, 1)
+
+
+@pytest.mark.parametrize("family", ["qwen3", "olmo2"])
+def test_pre_rope_hooks_apply_or_skip_the_projection_norm(family: str) -> None:
+    model = _normed_model(family)
+    config = _config()
+    config.targets.selected = ["kv_cache.K", "queries.Q"]
+    config.targets.kv_cache.source = "hooks"
+    config.targets.kv_cache.rope = "pre"
+    config.targets.queries.rope = "pre"
+    input_ids = torch.tensor([[1, 2, 3, 4, 5, 6]])
+    applied = capture_targets(model, input_ids, config)
+
+    for target, kind in (("kv_cache.K", "k"), ("queries.Q", "q")):
+        expected = _normalized_projection(model, kind, input_ids)
+        layer_zero = [record for record in applied[target].records if record.layer == 0]
+        for record in layer_zero:
+            torch.testing.assert_close(record.matrix, expected[record.unit])
+            assert record.flags["hook_point"] == "self_attn.pre_rope"
+
+    config.targets.kv_cache.qk_norm = "skip"
+    config.targets.queries.qk_norm = "skip"
+    skipped = capture_targets(model, input_ids, config)
+    attention = model.model.layers[0].self_attn
+    inputs: list[torch.Tensor] = []
+    handle = attention.register_forward_pre_hook(
+        lambda module, args, kwargs: inputs.append(
+            kwargs["hidden_states"] if "hidden_states" in kwargs else args[0]
+        ),
+        with_kwargs=True,
+    )
+    with torch.inference_mode():
+        model(input_ids=input_ids)
+    handle.remove()
+    for target, kind, heads in (("kv_cache.K", "k", 2), ("queries.Q", "q", 4)):
+        with torch.inference_mode():
+            projected = getattr(attention, f"{kind}_proj")(inputs[0][0])
+        raw = projected.view(6, heads, 4).transpose(0, 1)
+        for record in [item for item in skipped[target].records if item.layer == 0]:
+            torch.testing.assert_close(record.matrix, raw[record.unit])
+            assert record.flags["hook_point"] == "self_attn.pre_rope_without_qk_norm"
+            assert not torch.allclose(record.matrix, applied[target].records[record.unit].matrix)
+
+
+@pytest.mark.parametrize(
+    ("names", "norm"),
+    [
+        (("weird_norm",), torch.nn.LayerNorm(4)),  # unrecognized normalization
+        (("q_norm", "k_norm"), torch.nn.LayerNorm(4, elementwise_affine=False)),  # scope unknown
+    ],
+)
+def test_hooks_refuse_projection_norms_they_cannot_reproduce(
+    names: tuple[str, ...], norm: torch.nn.Module
+) -> None:
+    model = _model()
+    for layer in model.model.layers:
+        for name in names:
+            setattr(layer.self_attn, name, norm)
+    config = _config()
+    config.targets.kv_cache.source = "hooks"
+    with pytest.raises(UnsupportedTargetError):
+        default_registry.validate(("kv_cache.K",), model, config)
+    with pytest.raises(UnsupportedTargetError):
+        default_registry.validate(("queries.Q",), model, config)
+
+
+def test_hooks_refuse_an_unrecognized_rotation_only_when_they_need_it(monkeypatch) -> None:
+    import transformers.models.llama.modeling_llama as modeling
+
+    def unrecognized(first, second, third, fourth):  # pragma: no cover - never called
+        raise AssertionError
+
+    monkeypatch.setattr(modeling, "apply_rotary_pos_emb", unrecognized)
+    model = _model()
+    config = _config()
+    config.targets.selected = ["kv_cache.K", "queries.Q"]
+    config.targets.kv_cache.source = "hooks"
+    config.targets.kv_cache.rope = "pre"
+    config.targets.queries.rope = "pre"
+    default_registry.validate(("kv_cache.K", "queries.Q"), model, config)
+    config.approximation.attention_aware.key_space = "pre_rope"
+    config.approximation.attention_aware.enabled = True
+    for target in ("kv_cache.K", "queries.Q"):
+        with pytest.raises(UnsupportedTargetError, match="signature"):
+            default_registry.validate((target,), model, config)
+
+
+def test_kv_and_query_bundles_carry_their_projection_biases() -> None:
+    model = _normed_model("qwen2")
+    config = _config()
+    config.targets.selected = ["kv_cache.K", "kv_cache.V", "queries.Q"]
+    config.targets.kv_cache.source = "hooks"
+    config.targets.kv_cache.rope = "pre"
+    bundles = capture_targets(model, torch.tensor([[1, 2, 3, 4, 5, 6]]), config)
+    attention = model.model.layers[1].self_attn
+
+    for target, projection, heads in (
+        ("kv_cache.K", attention.k_proj, 2),
+        ("kv_cache.V", attention.v_proj, 2),
+        ("queries.Q", attention.q_proj, 4),
+    ):
+        offsets = bundles[target].offsets
+        assert offsets is not None and len(offsets) == 2 * heads
+        expected = projection.bias.detach().view(heads, 4)
+        for head in range(heads):
+            torch.testing.assert_close(offsets[(1, head)], expected[head])
+
+    # Qwen3 has no projection bias; Llama neither.
+    assert (
+        capture_targets(_normed_model("qwen3"), torch.tensor([[1, 2, 3]]), config)[
+            "kv_cache.K"
+        ].offsets
+        is None
+    )
+
+
+@pytest.mark.parametrize("family", ["llama", "qwen3", "cohere", "phi"])
+def test_stored_rotations_map_pre_rope_captures_to_post_rope(family: str) -> None:
+    model = _normed_model(family)
+    config = _config()
+    config.targets.selected = ["kv_cache.K", "queries.Q"]
+    config.targets.kv_cache.source = "hooks"
+    input_ids = torch.tensor([[1, 2, 3, 4, 5, 6]])
+    post = capture_targets(model, input_ids, config)
+    assert post["kv_cache.K"].rotations is None and post["queries.Q"].rotations is None
+    config.targets.kv_cache.rope = "pre"
+    config.targets.queries.rope = "pre"
+    pre = capture_targets(model, input_ids, config)
+
+    for target in ("kv_cache.K", "queries.Q"):
+        rotations = pre[target].rotations
+        assert rotations is not None and set(rotations) == {0, 1}
+        for before, after in zip(pre[target].records, post[target].records, strict=True):
+            rotated = rotations[before.layer](before.matrix.double())
+            assert rotated.dtype == torch.float64
+            torch.testing.assert_close(rotated.float(), after.matrix, rtol=1e-5, atol=1e-5)
+    assert capture_targets(model, input_ids, config)["kv_cache.K"].rotations is not None

@@ -53,7 +53,9 @@ Each entry in `samples` records:
 - `sequence_length`: requested target sequence length.
 - `token_length_actual`: actual token count analyzed.
 - `source_index`: source dataset/sample index, or `null` when unavailable.
-- `metadata`: benchmark-specific sample metadata.
+- `metadata`: benchmark-specific sample metadata. RULER samples include
+  `tokenized_length` (tokens before truncation), `truncated_tokens`, and
+  `truncation` (the `data.truncation` mode).
 - `targets`: analyzed activation targets for that sample.
 
 Static targets are stored once under `model_level.targets` and do not create
@@ -69,6 +71,12 @@ Every target result contains:
 - `meta`: extraction metadata.
 - `granularity`: retained analysis granularity: `per_unit`, `per_layer`, or
   `per_model`.
+- `composition` (only when `analysis.compose` is not `head`): `mode` (`layer` or
+  `layer_group`), `group_size`, `units_per_layer`, `groups` (source decoder layers of each
+  record, whose `layer` is the group index) and `dropped_layers`. A target that cannot be
+  composed reports `mode: head`, the `requested` mode and a `reason`. Its `meta` then describes
+  the composed matrices (`n_units: 1`, `n_layers` groups, `C` columns). The run-level
+  `aggregates.per_target` entries repeat it.
 - `model_summary`: aggregate statistics across all matrices in the target.
 - `cross_layer_trends`: selected depth trends when enabled.
 - `cross_unit_principal_angles`: same-layer unit-to-unit subspace comparisons
@@ -96,9 +104,13 @@ For each matrix retained at `per_unit` granularity, TensorSpectra calculates:
 - `unit`: unit/head index, or `null` for targets with one matrix per layer.
 - `axes`: row and column semantics for the matrix.
 - `flags.rope_applied`: whether RoPE has been applied when known.
-- `flags.hook_point`: extraction hook point when relevant.
+- `flags.hook_point`: extraction hook point when relevant (`self_attn.pre_rope`,
+  `self_attn.post_rope`, with a `_without_qk_norm` suffix when `qk_norm: skip`).
 - `shape`: matrix shape as `[rows, columns]`.
-- `analysis_dtype`: currently always `float32`.
+- `analysis_dtype`: precision of the decomposition the spectrum comes from: `float32` (the
+  engine's own SVD), or `float64` when a run reused the float64 decomposition shared with
+  approximation (smaller side of at least 128, target with approximation curves). Values are
+  stored as float32 either way.
 - `valid`: whether numerical analysis succeeded for this matrix.
 - `issues`: issue flags such as `zero_matrix`, `non_finite_input`, or
   `invalid_spectrum`.
@@ -115,8 +127,13 @@ For each matrix retained at `per_unit` granularity, TensorSpectra calculates:
   values.
 - `rank.numerical`: numerical rank for each configured relative tolerance.
 - `energy_rank`: minimum rank needed to retain each configured energy threshold.
-- `condition_number`: spectral condition number, or lower bound for truncated
-  spectra.
+- `condition_number`: `sigma_1 / sigma_min` of the computed spectrum (a lower bound for
+  truncated spectra), `null` with `condition_number_non_finite` when `sigma_min` is zero.
+- `rank_deficient`: whether `sigma_min` is below the algebraic-rank tolerance
+  `eps_fp32 * max(R, C) * sigma_1` (`rank.algebraic < min(R, C)`); the condition number then
+  exceeds what a float32 spectrum resolves, and layer and model summaries count it under
+  `non_finite_count` instead of averaging it. For truncated spectra, `true` when the top-k
+  values already show it, `null` otherwise.
 - `decay`: fitted singular-value decay model.
 - `row_norm_stats`: row norm summary when `analysis.per_row_norms` is enabled.
 - `col_norm_stats`: column norm summary and outlier count when
@@ -133,6 +150,39 @@ For each matrix retained at `per_unit` granularity, TensorSpectra calculates:
 - `singular_vectors`: retained left and right singular vectors when enabled and
   output verbosity is `full`.
 - `matrix`: raw matrix only when output verbosity is `full`.
+- `sigma_ratios`: `sigma_1 / sigma_k` keyed by each `k` of `analysis.sigma_ratios` (e.g.
+  `{"10": ...}` for `kappa = sigma_1 / sigma_10`); `null` when the matrix has fewer than `k`
+  singular values. When `sigma_k` is zero the ratio is infinite, written as `null` with
+  `"<k>_non_finite": true` in JSON. Absent when `analysis.sigma_ratios` is empty.
+- `offset`: offset diagnostics, for targets whose rows are tokens when `analysis.offset.enabled`
+  (see below).
+- `centered`: spectrum-derived metrics (`singular_values`, `norms`, `rank`, `energy_rank`,
+  `condition_number`, `rank_deficient`, `decay`, `sigma_ratios`) of the column-centered matrix `A - 1 mu^T`, with
+  `analysis.offset.centered_spectrum` (on by default with `offset`).
+
+The `offset` block describes `A` (`[L, C]`, tokens x channels) through its column mean
+`mu = A^T 1 / L`. Since `sigma_1 >= sqrt(L) ||mu||`, `mean_to_sigma1` lies in `[0, 1]`:
+
+- `rows`: `L`.
+- `column_mean_norm`: `||mu||`.
+- `sqrt_rows_mean_norm`: `sqrt(L) ||mu||`, the norm of the mean component `1 mu^T`.
+- `mean_to_sigma1`: `sqrt(L) ||mu|| / sigma_1`.
+- `mean_energy_fraction`: `L ||mu||^2 / ||A||_F^2`, the share of the energy in the mean.
+- `cos_u1_ones`: `|cos(u_1, 1 / sqrt(L))|`, close to 1 when the leading left singular vector is
+  the constant direction.
+- `cos_v1_mean`: `|cos(v_1, mu)|`.
+- `bias`: when the projection adds a bias `b` to every row (pre-RoPE keys, values, pre-RoPE
+  queries; `null` otherwise, with `bias_reason`): `norm` (`||b||`), `sqrt_rows_norm`
+  (`sqrt(L) ||b||`, the prediction of `sigma_1` when the bias dominates), `to_sigma1`
+  (`sqrt(L) ||b|| / sigma_1`), `cos_mean` (`cos(mu, b)`), `residual_mean_norm` (`||mu - b||`,
+  the part of the mean due to the mean input, `W h_bar`), and `cos_v1` (`|cos(v_1, b)|`).
+  Post-RoPE keys and queries get `bias: null`: RoPE rotates the bias differently at each
+  position. A projection normalization applied after the bias (`qk_norm: apply` on a model with
+  one) also gives `bias: null`. Composed matrices concatenate the biases of their heads.
+
+Cosines are absolute values (singular vectors have no sign); ratios are `null` when their
+denominator is zero. Every scalar is summarized like the other metrics (`offset.mean_to_sigma1`,
+`offset.bias.to_sigma1`, `centered.rank.stable`, `sigma_ratios.10`, ...).
 
 The `decay` block records:
 
@@ -328,6 +378,31 @@ Each combined surface point records `rank`, `bits`, `frobenius_error`,
 `factor_bits`, `scale_zero_point_bits`, `total_bits`, `total_bytes`, and
 `bits_per_value`.
 
+Factor options (`approximation.combined.factorization`, `left`, `right`,
+`occupied_levels`) and centering add, only when set:
+
+- `factors` (per record, target level and run aggregates): `factorization`
+  (`u_sigma` or `sqrt_sigma`), `centered`, `paired_bits` (`true` when neither
+  `left` nor `right` sets `bits`: both factors then take each width of
+  `approximation.quantization.bits` together), and
+  `left` / `right` (`bits`, `scheme`, `granularity`, `group_size`,
+  `clip_percentile` of each factor).
+- Per surface point, when `left` or `right` sets bit widths (every pair is then
+  evaluated): `left_bits` and `right_bits`; `bits` is their common width, or
+  `null` when they differ. Budget selections, and the record, add
+  `chosen_left_bits` / `chosen_right_bits`.
+- `mean_bits` per surface point with `approximation.center: column`: the exact
+  column mean (32 bits per column), included in `total_bits`.
+- `occupied_levels` per surface point with `occupied_levels: true`: `left` and
+  `right` list, for each direction (column of `A`, row of `B`), the number of
+  distinct integer codes actually used; `left_entropy_bits` /
+  `right_entropy_bits` give the Shannon entropy of those codes.
+
+With `approximation.center: column`, the `low_rank`, `quantization` and
+`attention_aware` blocks carry `centered: true`. Their errors are still relative
+to the original matrix. A centered `k_0.95` may be 0 when the mean alone keeps
+95% of the energy.
+
 Each per-matrix approximation record contains `layer`, `unit`, `axes`,
 `low_rank`, `quantization`, and `combined`.
 
@@ -343,6 +418,10 @@ The block records:
 - `enabled`: whether the calculation ran.
 - `reason`: explanation when disabled.
 - `has_values`: whether value-cache matrices were available.
+- `key_space` (only with `key_space: pre_rope`): keys were approximated before
+  RoPE and rotated for the logits.
+- `centered` (only with `approximation.center: column`): KV matrices were
+  approximated around their column mean.
 - `low_rank.ranks`: resolved low-rank curve ranks.
 - `low_rank.logit_error`: mean relative attention-logit error curve.
 - `low_rank.attention_output_error`: mean relative causal attention-output error
@@ -381,6 +460,8 @@ once under `model_level`):
 - `per_target.<target>`: aggregate over every successful sample.
 - `by_sequence_length.<S>`: `sample_count`, `per_target`, and `cross_target`
   for the samples of requested length `S`.
+- `by_task.<task>` (runs over several tasks only): the same for the samples of
+  each task.
 - `cross_target.cluster_label_agreement`: adjusted Rand index between the
   run-level clusters of targets sharing a layer set.
 - `analysis_summaries`: per-sample summaries; `run_summary`: sample, failure,

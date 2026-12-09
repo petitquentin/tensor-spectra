@@ -2,7 +2,8 @@
 
 ``analyze_matrices`` stacks matrices that share a shape and device into ``[N, R, C]`` batches
 and computes every metric with batched tensor ops, transferring results to Python once per
-batch. ``analyze_matrix`` and ``analyze_spectrum`` are the single-matrix entry points.
+batch. Matrices given a float64 decomposition (shared with other stages) skip the fp32 SVD.
+``analyze_matrix`` and ``analyze_spectrum`` are the single-matrix entry points.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ import torch
 
 from tensor_spectra.config import AnalysisConfig
 from tensor_spectra.results import SpectralMetrics
+from tensor_spectra.spectral.decomposition import Decomposition
 from tensor_spectra.spectral.options import SpectralOptions, resolve_options
 
 OUTLIER_IQR_MULTIPLIER = 1.5
@@ -150,7 +152,7 @@ def _spectrum_metrics(
     frobenius = torch.linalg.vector_norm(singular_values, dim=1)
     nuclear = singular_values.sum(dim=1)
     algebraic = (cleaned > 0).sum(dim=1)
-    smallest = cleaned[:, -1]
+    smallest = singular_values[:, -1]
     numerical = torch.stack(
         [
             (singular_values > (relative * spectral).unsqueeze(1)).sum(dim=1)
@@ -178,8 +180,14 @@ def _spectrum_metrics(
         fro = host["frobenius"][index]
         rank = host["algebraic"][index]
         smallest_value = host["smallest"][index]
-        condition_lower_bound = top / smallest_value if smallest_value > 0 else math.inf
-        condition = math.inf if rank < full_size else condition_lower_bound
+        # sigma_1 / sigma_min from the computed spectrum, even below the rank tolerance: that
+        # tolerance (eps * max(R, C) * sigma_1) grows with the token count, so at 16k tokens
+        # every kappa above ~500 would otherwise read as infinite. rank_deficient tells when
+        # sigma_min is below it (kappa then exceeds what the float32 spectrum resolves).
+        condition = top / smallest_value if smallest_value > 0 else math.inf
+        rank_deficient = (
+            rank < full_size if not truncated else (rank < len(host["values"][index]) or None)
+        )
         result: dict[str, Any] = {
             "shape": list(shape),
             "analysis_dtype": "float32",
@@ -202,11 +210,24 @@ def _spectrum_metrics(
                 _key(threshold): host["energy"][index][position]
                 for position, threshold in enumerate(options.energy_thresholds)
             },
-            "condition_number": condition_lower_bound if truncated else condition,
+            "condition_number": condition,
+            "rank_deficient": rank_deficient,
             "decay": _decay_fit(
                 host["cleaned"][index], options.decay_type, options.decay_index_range
             ),
         }
+        if options.sigma_ratios:
+            values = host["values"][index]
+            result["sigma_ratios"] = {
+                str(position): (
+                    None
+                    if position > len(values)
+                    else top / values[position - 1]
+                    if values[position - 1] > 0
+                    else math.inf
+                )
+                for position in options.sigma_ratios
+            }
         if truncated:
             result["metric_status"] = dict(_TRUNCATED_STATUS)
         results.append(result)
@@ -295,6 +316,7 @@ def _invalid_result(shape: tuple[int, int], issue: str) -> dict[str, Any]:
         "rank": None,
         "energy_rank": None,
         "condition_number": None,
+        "rank_deficient": None,
         "decay": None,
         "row_norm_stats": None,
         "col_norm_stats": None,
@@ -306,18 +328,39 @@ def _invalid_result(shape: tuple[int, int], issue: str) -> dict[str, Any]:
     }
 
 
-def _analyze_batch(batch: torch.Tensor, options: SpectralOptions) -> list[dict[str, Any]]:
-    """Analyze finite matrices stacked as ``[N, R, C]``."""
+def _analyze_batch(
+    batch: torch.Tensor,
+    options: SpectralOptions,
+    decompositions: Sequence[Decomposition] | None = None,
+) -> list[dict[str, Any]]:
+    """Analyze finite matrices stacked as ``[N, R, C]``.
+
+    With ``decompositions`` (float64 ``(U[:, :k], s, Vh[:k])`` per matrix, ``k`` at least
+    ``top_k_vectors`` when vectors are requested) no SVD is computed: the spectrum and
+    singular vectors are those values rounded to float32.
+    """
     shape = (batch.shape[1], batch.shape[2])
-    # Small matrices are faster on CPU; MPS has no SVD kernel (aten::_linalg_svd).
-    on_accelerator = min(shape) >= _ACCELERATOR_SVD_MIN_DIM and batch.device.type != "mps"
-    svd_input = batch if on_accelerator else batch.cpu()
-    if options.compute_singular_vectors:
-        left, singular_values, right_h = torch.linalg.svd(svd_input, full_matrices=False)
-    else:
-        singular_values = torch.linalg.svdvals(svd_input)
+    left: Sequence[torch.Tensor] | torch.Tensor | None
+    right_h: Sequence[torch.Tensor] | torch.Tensor | None
+    if decompositions is not None:
+        singular_values = torch.stack([item[1] for item in decompositions]).to(torch.float32)
         left = right_h = None
+        if options.compute_singular_vectors:
+            left = [item[0].to(torch.float32) for item in decompositions]
+            right_h = [item[2].to(torch.float32) for item in decompositions]
+    else:
+        # Small matrices are faster on CPU; MPS has no SVD kernel (aten::_linalg_svd).
+        on_accelerator = min(shape) >= _ACCELERATOR_SVD_MIN_DIM and batch.device.type != "mps"
+        svd_input = batch if on_accelerator else batch.cpu()
+        if options.compute_singular_vectors:
+            left, singular_values, right_h = torch.linalg.svd(svd_input, full_matrices=False)
+        else:
+            singular_values = torch.linalg.svdvals(svd_input)
+            left = right_h = None
     results = _spectrum_metrics(singular_values, shape, options, truncated=False)
+    if decompositions is not None:
+        for result in results:
+            result["analysis_dtype"] = "float64"
 
     row_norms = (
         _norm_summaries(torch.linalg.vector_norm(batch, dim=2))
@@ -347,9 +390,9 @@ def _analyze_batch(batch: torch.Tensor, options: SpectralOptions) -> list[dict[s
             result["singular_vectors"] = None
             continue
         algebraic_rank = result["rank"]["algebraic"]
-        vector_count = min(options.top_k_vectors, algebraic_rank, left.shape[2])
-        top_left = left[index, :, :vector_count].clone()
-        top_right = right_h[index, :vector_count, :].transpose(0, 1).clone()
+        vector_count = min(options.top_k_vectors, algebraic_rank, left[index].shape[1])
+        top_left = left[index][:, :vector_count].clone()
+        top_right = right_h[index][:vector_count, :].transpose(0, 1).clone()
         if algebraic_rank == 0:
             coherence, coherence_k = 0.0, 0
         else:
@@ -364,20 +407,28 @@ def _analyze_batch(batch: torch.Tensor, options: SpectralOptions) -> list[dict[s
 def analyze_matrices(
     matrices: Sequence[MatrixLike],
     options: SpectralOptions | AnalysisConfig | None = None,
+    decompositions: Sequence[Decomposition | None] | None = None,
 ) -> list[SpectralMetrics]:
     """Analyze many matrices, batching those that share a shape and device.
 
     Results are returned in input order and are identical in content to calling
-    :func:`analyze_matrix` on each matrix.
+    :func:`analyze_matrix` on each matrix. ``decompositions`` optionally gives, per matrix,
+    a float64 decomposition already computed for another stage (see
+    :func:`tensor_spectra.spectral.decomposition.leading_svd64`); those matrices skip the
+    fp32 SVD and report ``analysis_dtype: float64``.
     """
     resolved = resolve_options(options)
     tensors = [_matrix_tensor(matrix) for matrix in matrices]
+    if decompositions is not None and len(decompositions) != len(tensors):
+        raise SpectralInputError("decompositions must hold one entry (or None) per matrix")
+    shared = list(decompositions) if decompositions is not None else [None] * len(tensors)
     results: list[dict[str, Any] | None] = [None] * len(tensors)
-    groups: dict[tuple[tuple[int, int], str], list[int]] = defaultdict(list)
+    groups: dict[tuple[tuple[int, int], str, bool], list[int]] = defaultdict(list)
     for index, tensor in enumerate(tensors):
-        groups[((tensor.shape[0], tensor.shape[1]), str(tensor.device))].append(index)
+        key = ((tensor.shape[0], tensor.shape[1]), str(tensor.device), shared[index] is not None)
+        groups[key].append(index)
 
-    for (shape, _device), indices in groups.items():
+    for (shape, _device, _shared), indices in groups.items():
         per_batch = max(1, _BATCH_BYTES // (shape[0] * shape[1] * 4))
         for start in range(0, len(indices), per_batch):
             chunk = indices[start : start + per_batch]
@@ -390,7 +441,10 @@ def analyze_matrices(
             if not valid:
                 continue
             valid_batch = batch if len(valid) == len(chunk) else batch[torch.tensor(finite)]
-            for index, result in zip(valid, _analyze_batch(valid_batch, resolved), strict=True):
+            given = [shared[index] for index in valid]
+            batch_decompositions = None if given[0] is None else cast(list[Decomposition], given)
+            analyzed = _analyze_batch(valid_batch, resolved, batch_decompositions)
+            for index, result in zip(valid, analyzed, strict=True):
                 results[index] = result
     return [cast(SpectralMetrics, result) for result in results if result is not None]
 

@@ -234,3 +234,168 @@ def test_full_analysis_runs_on_mps_captures() -> None:
     assert result["low_rank"]["whitening"]["frobenius_error"] == pytest.approx(
         reference["low_rank"]["whitening"]["frobenius_error"], abs=1e-6
     )
+
+
+def _offset_heavy(rows: int = 40, cols: int = 6, *, seed: int = 3) -> torch.Tensor:
+    generator = torch.Generator().manual_seed(seed)
+    bias = 10 * torch.randn(cols, generator=generator, dtype=torch.float64)
+    return torch.randn(rows, cols, generator=generator, dtype=torch.float64) + bias
+
+
+def test_centered_low_rank_curve_matches_explicit_reconstructions() -> None:
+    from tensor_spectra.approx.low_rank import center_columns, centered_low_rank_curve
+
+    matrix = _offset_heavy()
+    ranks = [1, 2, 3, 6]
+    curve = centered_low_rank_curve(matrix, ranks, per_row_error=True)
+    centered, mean = center_columns(matrix)
+    for index, rank in enumerate(ranks):
+        reconstruction = (truncated_svd(centered, rank) if rank < 6 else centered) + mean
+        residual = matrix - reconstruction
+        assert curve["frobenius_error"][index] == pytest.approx(
+            float(torch.linalg.matrix_norm(residual) / torch.linalg.matrix_norm(matrix)), abs=1e-12
+        )
+        assert curve["spectral_error"][index] == pytest.approx(
+            float(
+                torch.linalg.matrix_norm(residual, ord=2) / torch.linalg.matrix_norm(matrix, ord=2)
+            ),
+            abs=1e-9,
+        )
+        expected_rows = torch.linalg.vector_norm(residual, dim=1) / torch.linalg.vector_norm(
+            matrix, dim=1
+        )
+        torch.testing.assert_close(
+            torch.tensor(curve["per_row_error"][index], dtype=torch.float64), expected_rows
+        )
+    assert curve["centered"] is True
+    assert curve["k_0.95"] == 0  # the exact mean alone keeps over 95% of the energy
+    uncentered = low_rank_curve(matrix, ranks)
+    assert curve["frobenius_error"][0] < uncentered["frobenius_error"][0]
+
+
+def test_centered_quantization_removes_the_offset_from_the_row_ranges() -> None:
+    matrix = _offset_heavy()
+    options = {"scheme": "affine", "granularity": "per_row"}
+    plain = quantization_curve(matrix, [4], **options)
+    centered = quantization_curve(matrix, [4], **options, center=True)
+    assert centered["centered"] is True and "centered" not in plain
+    assert centered["frobenius_error"][0] < plain["frobenius_error"][0] / 5
+
+
+def test_factor_options_pairs_memory_and_sqrt_sigma_reconstruction() -> None:
+    from tensor_spectra.approx.combined import FactorQuantization
+
+    matrix = _known_spectrum()
+    paired = combined_pareto(matrix, [1, 2], [4, 8], [8.0])
+    assert "factors" not in paired and "left_bits" not in paired["surface"][0]
+
+    left = FactorQuantization((4, 8), granularity="per_col")
+    right = FactorQuantization((2, 4, 8), scheme="symmetric", granularity="per_row")
+    crossed = combined_pareto(
+        matrix, [1, 2], [4], [8.0], factorization="sqrt_sigma", left=left, right=right
+    )
+    assert len(crossed["surface"]) == 2 * 2 * 3
+    point = next(
+        item
+        for item in crossed["surface"]
+        if (item["rank"], item["left_bits"], item["right_bits"]) == (2, 8, 2)
+    )
+    assert point["bits"] is None
+    assert point["factor_bits"] == (12 * 8 + 5 * 2) * 2
+    # A: one affine scale per direction; B: one symmetric scale per direction.
+    assert point["scale_zero_point_bits"] == 2 * 64 + 2 * 32
+    assert crossed["factors"]["factorization"] == "sqrt_sigma"
+    assert crossed["chosen_left_bits"][0] is not None
+
+    # Both factorizations reconstruct the same matrix when quantization is negligible.
+    fine = FactorQuantization((16,), granularity="per_tensor")
+    for factorization in ("u_sigma", "sqrt_sigma"):
+        exact = combined_pareto(
+            matrix, [5], [16], [64.0], factorization=factorization, left=fine, right=fine
+        )
+        assert exact["surface"][0]["frobenius_error"] < 1e-3
+
+
+def test_centered_combined_counts_the_mean_and_reports_occupied_levels() -> None:
+    from tensor_spectra.approx.combined import FactorQuantization, _occupancy
+
+    levels, entropy = _occupancy(torch.tensor([[0.0, 1.0], [0.0, 2.0], [0.0, 1.0], [0.0, 3.0]]))
+    assert levels == [1, 3]
+    assert entropy[0] == 0.0 and entropy[1] == pytest.approx(1.5)
+
+    matrix = _offset_heavy()
+    result = combined_pareto(
+        matrix,
+        [2],
+        [4],
+        [64.0],
+        left=FactorQuantization((4,), granularity="per_tensor"),
+        right=FactorQuantization((4,), granularity="per_tensor"),
+        center=True,
+        occupied_levels=True,
+    )
+    point = result["surface"][0]
+    assert point["mean_bits"] == 6 * 32
+    assert point["total_bits"] == point["factor_bits"] + point["scale_zero_point_bits"] + 6 * 32
+    occupied = point["occupied_levels"]
+    assert len(occupied["left"]) == len(occupied["right"]) == 2
+    assert all(1 <= count <= 16 for count in occupied["left"] + occupied["right"])
+    assert all(
+        bits <= math.log2(count) + 1e-12
+        for count, bits in zip(occupied["left"], occupied["left_entropy_bits"], strict=True)
+    )
+    plain = combined_pareto(matrix, [2], [4], [64.0], granularity="per_tensor")
+    assert point["frobenius_error"] < plain["surface"][0]["frobenius_error"]
+
+
+def test_orchestrated_centering_and_factor_options_reach_the_result() -> None:
+    config = load_config(CONFIG_PATH)
+    config.targets.selected = ["kv_cache.K"]
+    config.approximation.center = "column"
+    config.approximation.combined.factorization = "sqrt_sigma"
+    config.approximation.combined.left.granularity = "per_col"
+    config.approximation.combined.right.granularity = "per_row"
+    config.approximation.combined.right.bits = [2, 4]
+    config.approximation.combined.occupied_levels = True
+    result = run(synthetic_bundles("golden", targets=("kv_cache.K",)), config)
+    approximation = result["targets"]["kv_cache.K"]["approximation"]
+    assert approximation["low_rank"]["centered"] is True
+    assert approximation["quantization"]["centered"] is True
+    factors = approximation["combined"]["factors"]
+    assert factors["right"]["bits"] == [2, 4] and factors["left"]["bits"] == [2, 4, 8]
+    assert factors["centered"] is True and factors["paired_bits"] is False
+    from tensor_spectra.analysis.aggregate import aggregate_target
+
+    aggregated = aggregate_target([result["targets"]["kv_cache.K"]], config)["approximation"]
+    assert aggregated["low_rank"]["centered"] is True
+    assert aggregated["combined"]["factors"] == factors
+    record = approximation["records"][0]
+    assert {"left_bits", "right_bits", "mean_bits", "occupied_levels"} <= record["combined"][
+        "surface"
+    ][0].keys()
+
+
+def test_factor_options_without_bits_keep_paired_widths() -> None:
+    config = load_config(CONFIG_PATH)
+    config.targets.selected = ["kv_cache.K"]
+    config.approximation.combined.left.granularity = "per_col"
+    result = run(synthetic_bundles("golden", targets=("kv_cache.K",)), config)
+    combined = result["targets"]["kv_cache.K"]["approximation"]["records"][0]["combined"]
+    assert combined["factors"]["paired_bits"] is True
+    assert all(point["bits"] is not None for point in combined["surface"])
+    assert "left_bits" not in combined["surface"][0]
+
+
+def test_occupied_levels_refuse_unquantized_widths() -> None:
+    from tensor_spectra.config import ConfigError
+
+    with pytest.raises(ConfigError, match="occupied_levels counts integer codes"):
+        load_config(
+            CONFIG_PATH,
+            [
+                "--approximation.quantization.bits",
+                "[4, 32]",
+                "--approximation.combined.occupied_levels",
+                "true",
+            ],
+        )

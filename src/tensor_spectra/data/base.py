@@ -45,8 +45,14 @@ class BenchmarkAdapter(ABC):
         self.tokenizer = tokenizer
 
     @abstractmethod
-    def samples(self, target_length: int) -> list[BenchmarkSample]:
-        """Return exactly ``config.data.n_samples`` records for one target length."""
+    def samples(self, target_length: int, task: str | None = None) -> list[BenchmarkSample]:
+        """Return exactly ``config.data.n_samples`` records for one task and target length.
+
+        ``task`` defaults to the first configured task.
+        """
+
+    def _task(self, task: str | None) -> str:
+        return task if task is not None else self.config.data.tasks[0]
 
 
 AdapterFactory = Callable[[TensorSpectraConfig, TokenizerLike], BenchmarkAdapter]

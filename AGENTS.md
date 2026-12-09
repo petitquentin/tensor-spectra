@@ -16,12 +16,14 @@ Results are schema-versioned JSON (+ NPZ) consumed by figure rendering and a Das
 uv sync --dev                       # install (Linux uses the torch CUDA 12.6 build, see pyproject)
 uv run pytest                       # full suite (~20 s); excludes -m slow (network datasets)
 uv run pytest tests/test_golden.py  # numerical regression gate
+uv run playwright install --only-shell chromium   # once: enables tests/test_web_browser.py
 uv run ruff check . && uv run ruff format --check .
 uv run python benchmarks/bench_analysis.py --preset tinyllama --stages crosslayer --profile
 TENSOR_SPECTRA_UPDATE_GOLDEN=1 uv run pytest tests/test_golden.py   # only for intended changes
 ```
 
-CI (`.github/workflows/ci.yml`) runs ruff check, ruff format --check, pytest, and a package build.
+CI (`.github/workflows/ci.yml`) runs ruff check, ruff format --check, pytest, a package build, PGF
+compilation with `pdflatex`, and the explorer browser test in headless Chromium.
 
 Branches: work goes to `dev`; never push to `main`. `main` only takes merge-commit pull requests
 from `dev`, and every push to `main` publishes a new version to PyPI (`release.yml`), so a
@@ -35,7 +37,8 @@ src/tensor_spectra/
   models/        pinned loading, architecture introspection
   data/          benchmark adapters -> BenchmarkSample
   extraction/    registry + driver; targets/<family>.py plugins -> MatrixRecord/TargetBundle
-  spectral/      pure per-matrix engine (engine.py), randomized SVD
+  spectral/      pure per-matrix engine (engine.py), randomized SVD, float64 leading
+                 decompositions via the Gram matrix + shared cache (decomposition.py)
   analysis/      orchestrator.py (run/analyze_target), crosslayer/ package
   approx/        low_rank, quant, combined, functional (attention-aware), orchestrator
   logging/       result document, result.schema.json, NPZ sidecars
@@ -60,8 +63,11 @@ docs/            user docs; history/ holds the original SPECS.md and past audits
 - Cross-layer, approximation, and attention-aware math runs in `float64`, on the CPU except the
   attention-output softmax (capture device, CPU fallback on OOM); captures may be on GPU, so move
   operands explicitly before mixing tensors.
-- Never recompute a per-matrix decomposition inside a pairwise loop: cache it
-  (`analysis/crosslayer/features.py`, `approx.low_rank.svd64`).
+- Never recompute a per-matrix decomposition inside a pairwise loop or across stages: cache it
+  (`analysis/crosslayer/features.py`; `spectral.decomposition.DecompositionCache`, shared by
+  the spectral stage, cross-layer and approximation for each target). Use `leading_svd64` when
+  only the singular values and the leading vectors are needed (it goes through the smaller Gram
+  matrix for large matrices); `approx.low_rank.svd64` is the exact full SVD.
 - Heavy stacks (matplotlib, plotly, dash) must stay lazily imported; `run` must not import them.
 - Failures are isolated per sample and per target and recorded under `failures`.
 - When a result field is added, removed, or renamed, update `results.py` (tests/test_results.py

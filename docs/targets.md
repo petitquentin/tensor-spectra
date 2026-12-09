@@ -32,6 +32,21 @@ the layer/unit counts, matrix shape, original runtime dtype, and whether the att
 forced. GQA/MQA retains only distinct KV heads by default; set `targets.kv_cache.expand_gqa: true`
 to duplicate each KV head across its query-head group for cross-model comparison.
 
+`targets.kv_cache.source: hooks` recomputes keys and values from the attention input instead of
+reading the cache, which also gives pre-RoPE keys (`rope: pre`); `queries.Q` always uses hooks.
+Recomputation applies the projection bias, any normalization the attention module applies to
+its projections before RoPE (Qwen3 and Gemma3 per-head `q_norm`/`k_norm`, OLMo2 whole-projection
+norms, Cohere and Phi layer norms), and the rotation of the model's own modeling file
+(`apply_rotary_pos_emb`, e.g. Cohere's interleaved RoPE; partial rotary dimensions rotate only
+the leading channels), so post-RoPE hook captures equal the cached tensors (tested for Llama,
+Qwen2, Qwen3, OLMo2, Cohere and Phi). Models whose modeling file defines no such function
+(remote code) fall back to the Llama convention; an unrecognized signature is refused. Set `targets.kv_cache.qk_norm: skip`
+(or `targets.queries.qk_norm: skip`) to capture the raw projection without that normalization;
+records then carry `hook_point: self_attn.<pre|post>_rope_without_qk_norm`. Skipping requires
+hooks and is refused with attention-aware approximation and KV whitening, which need the
+tensors the model attends with. Hooks refuse attention modules with a normalization they cannot
+reproduce (an unrecognized `*norm*` child, or one without weights whose scope is ambiguous).
+
 ## Additional built-in targets
 
 The same registry and normalized `TargetBundle` interface provide:
@@ -71,6 +86,26 @@ opt-in:
 ```bash
 uv run pytest -m slow tests/test_data.py
 ```
+
+`data.task` takes one task or a list. A run over several tasks draws `n_samples` rows for every
+task and sequence length (task by task, then length by length); each task draws the same rows as
+a run over that task alone, and the result adds `aggregates.by_task`:
+
+```yaml
+data:
+  benchmark: ruler
+  task: [niah_single_1, niah_multikey_1, vt, cwe, fwe, qa_1]
+  sequence_lengths: [16384]
+  truncation: middle
+```
+
+The dataset was generated with the Llama 3 tokenizer; other tokenizers can produce more tokens
+than the target length. `data.truncation` chooses where the excess is removed: `end` (default,
+the question at the end of the prompt is lost), `middle` (keeps the leading special tokens, the
+first half of the budget and the last half, so the instructions and the question survive), or
+`start` (keeps the leading special tokens and the last tokens). Each RULER sample records
+`tokenized_length`, `truncated_tokens` and `truncation` in its metadata. Shorter prompts are
+padded only with `force_exact_length`.
 
 Runs selecting only `weights.*` targets return no adapter and do not tokenize or load benchmark
 data.

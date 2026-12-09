@@ -129,7 +129,7 @@ def test_ruler_adapter_selection_is_deterministic_with_fixture_data(
     config.data.n_samples = 4
     config.data.force_exact_length = True
     adapter = RulerAdapter(config, ToyTokenizer())
-    monkeypatch.setattr(adapter, "_load", lambda target_length: rows)
+    monkeypatch.setattr(adapter, "_load", lambda target_length, task: rows)
 
     first = adapter.samples(4096)
     second = adapter.samples(4096)
@@ -156,3 +156,62 @@ def test_real_ruler_adapter_loads_task_length_and_is_reproducible() -> None:
     assert first[0].actual_length == second[0].actual_length == 4096
     assert first[0].source_index == second[0].source_index
     torch.testing.assert_close(first[0].input_ids, second[0].input_ids, rtol=0, atol=0)
+
+
+def test_truncation_modes_keep_the_leading_special_tokens() -> None:
+    from tensor_spectra.data.ruler import truncate_tokens
+
+    tokens = [1, *range(10, 30)]  # BOS then 20 tokens
+    assert truncate_tokens(tokens, 30, "middle", {0, 1}) == tokens
+    assert truncate_tokens(tokens, 7, "end", {0, 1}) == [1, 10, 11, 12, 13, 14, 15]
+    assert truncate_tokens(tokens, 7, "start", {0, 1}) == [1, 24, 25, 26, 27, 28, 29]
+    assert truncate_tokens(tokens, 7, "middle", {0, 1}) == [1, 10, 11, 12, 27, 28, 29]
+    assert truncate_tokens(tokens, 6, "middle", {0, 1}) == [1, 10, 11, 12, 28, 29]
+
+
+def test_several_ruler_tasks_draw_the_rows_of_single_task_runs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rows = {
+        task: [
+            {"input": f"{task} context {index} " * 6 + "question?", "index": index}
+            for index in range(20)
+        ]
+        for task in ("niah_single_1", "vt")
+    }
+
+    def adapter_for(task: str | list[str]) -> RulerAdapter:
+        config = load_config(CONFIG_PATH)
+        config.data.benchmark = "ruler"
+        config.data.task = task
+        config.data.n_samples = 3
+        config.data.sequence_lengths = [4096]
+        config.data.truncation = "middle"
+        adapter = RulerAdapter(config, ToyTokenizer())
+        monkeypatch.setattr(adapter, "_load", lambda target_length, task: rows[task])
+        return adapter
+
+    both = adapter_for(["niah_single_1", "vt"])
+    mixed = [sample for task in ("niah_single_1", "vt") for sample in both.samples(4096, task)]
+    assert [sample.task for sample in mixed] == ["niah_single_1"] * 3 + ["vt"] * 3
+    for task in ("niah_single_1", "vt"):
+        alone = adapter_for(task).samples(4096)
+        assert [item.source_index for item in alone] == [
+            item.source_index for item in mixed if item.task == task
+        ]
+
+    short = adapter_for("vt")
+    # A prompt longer than the target is cut in the middle: BOS, start and question kept.
+    sample = short.samples(4096)[0]
+    assert sample.metadata["truncated_tokens"] == 0
+    token_ids, tokenized_length = short._tokenize(rows["vt"][0], 40)
+    assert len(token_ids) == 40 and tokenized_length > 40
+    assert token_ids[0] == 1
+    assert token_ids[-9:] == ToyTokenizer().encode("question?", add_special_tokens=False)
+
+
+def test_duplicate_tasks_are_refused() -> None:
+    from tensor_spectra.config import ConfigError
+
+    with pytest.raises(ConfigError, match="must not contain duplicates"):
+        load_config(CONFIG_PATH, ["--data.task", "[a, a]"])

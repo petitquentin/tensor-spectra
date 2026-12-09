@@ -32,7 +32,9 @@ def test_known_spectrum_norms_and_ranks() -> None:
     assert result["rank"]["stable"] == pytest.approx(30 / 16, abs=1e-6)
     assert result["rank"]["numerical"]["0.2"] == 4
     assert result["energy_rank"]["1"] == 4
-    assert math.isinf(result["condition_number"])
+    # Rank 4 of 6: sigma_min is float32 noise, flagged rather than read as an infinite kappa.
+    assert result["rank_deficient"] is True
+    assert result["condition_number"] > 1e5
 
 
 @pytest.mark.parametrize("size", [1, 4, 10])
@@ -284,3 +286,116 @@ def test_batched_analysis_matches_single_matrix_results(options: SpectralOptions
         same(result, single)
     assert batched[2]["issues"] == ["zero_matrix"]
     assert batched[3]["valid"] is False
+
+
+# Leading decompositions through the Gram matrix ---------------------------------------------
+
+
+def _decaying(rows: int, cols: int, seed: int = 3) -> torch.Tensor:
+    generator = torch.Generator().manual_seed(seed)
+    scales = torch.arange(1, cols + 1, dtype=torch.float64) ** -0.8
+    return torch.randn(rows, cols, generator=generator, dtype=torch.float64) * scales + 0.05
+
+
+@pytest.mark.parametrize("shape", [(160, 400), (400, 160), (200, 200)])
+def test_gram_decomposition_matches_an_exact_svd(shape: tuple[int, int]) -> None:
+    from tensor_spectra.spectral.decomposition import GRAM_MIN_SIDE, canonical_signs, leading_svd64
+
+    assert min(shape) >= GRAM_MIN_SIDE
+    matrix = _decaying(*shape)
+    rank = 24
+    left, singular_values, right_h = leading_svd64(matrix.float(), rank)
+    exact_left, exact_values, exact_right_h = canonical_signs(
+        torch.linalg.svd(matrix.float().double(), full_matrices=False)
+    )
+
+    assert left.shape == (shape[0], rank) and right_h.shape == (rank, shape[1])
+    assert singular_values.shape == exact_values.shape
+    torch.testing.assert_close(singular_values, exact_values, rtol=0, atol=1e-12 * exact_values[0])
+    # Same canonical signs, so the vectors themselves agree.
+    torch.testing.assert_close(left, exact_left[:, :rank], rtol=0, atol=1e-9)
+    torch.testing.assert_close(right_h, exact_right_h[:rank], rtol=0, atol=1e-9)
+    torch.testing.assert_close(
+        left.T @ left, torch.eye(rank, dtype=torch.float64), atol=1e-10, rtol=0
+    )
+
+
+def test_rank_deficient_leading_vectors_fall_back_to_an_exact_svd() -> None:
+    from tensor_spectra.spectral.decomposition import leading_svd64
+
+    generator = torch.Generator().manual_seed(5)
+    low_rank = torch.randn(150, 4, generator=generator) @ torch.randn(4, 300, generator=generator)
+    left, singular_values, right_h = leading_svd64(low_rank, 8)
+
+    assert bool(torch.isfinite(left).all() and torch.isfinite(right_h).all())
+    torch.testing.assert_close(left.T @ left, torch.eye(8, dtype=torch.float64), atol=1e-10, rtol=0)
+    reconstruction = (left[:, :4] * singular_values[:4]) @ right_h[:4]
+    torch.testing.assert_close(reconstruction, low_rank.double(), atol=1e-4, rtol=0)
+
+
+def test_decomposition_cache_computes_each_matrix_once_at_the_planned_rank(monkeypatch) -> None:
+    from tensor_spectra.spectral import decomposition
+
+    calls: list[int] = []
+    original = decomposition.leading_svd64
+
+    def counting(matrix: torch.Tensor, rank: int):
+        calls.append(rank)
+        return original(matrix, rank)
+
+    monkeypatch.setattr(decomposition, "leading_svd64", counting)
+    cache = decomposition.DecompositionCache(lambda shape: 12)
+    matrix = _decaying(40, 60).float()
+
+    first = cache.get(matrix, 4)
+    assert first[0].shape[1] == 12
+    assert cache.get(matrix, 12) is first
+    assert calls == [12]
+    cache.get(matrix, 20)  # more vectors than planned: recomputed once
+    assert calls == [12, 20]
+    cache.discard(matrix)
+    cache.get(matrix, 0)
+    assert calls == [12, 20, 12]
+
+
+def test_shared_float64_decompositions_replace_the_fp32_svd() -> None:
+    from tensor_spectra.spectral import analyze_matrices
+    from tensor_spectra.spectral.decomposition import leading_svd64
+
+    generator = torch.Generator().manual_seed(5)
+    scales = torch.arange(1, 301, dtype=torch.float32) ** -0.7
+    matrices = [torch.randn(200, 300, generator=generator) * scales for _ in range(2)]
+    options = SpectralOptions(compute_singular_vectors=True, top_k_vectors=8)
+
+    fp32 = analyze_matrices(matrices, options)
+    shared = analyze_matrices(
+        matrices, options, [leading_svd64(matrices[0], 8), leading_svd64(matrices[1], 8)]
+    )
+
+    for expected, actual in zip(fp32, shared, strict=True):
+        assert expected["analysis_dtype"] == "float32"
+        assert actual["analysis_dtype"] == "float64"
+        np.testing.assert_allclose(
+            actual["singular_values"], expected["singular_values"], rtol=1e-4, atol=1e-6
+        )
+        assert actual["rank"]["algebraic"] == expected["rank"]["algebraic"]
+        assert actual["energy_rank"] == expected["energy_rank"]
+        assert actual["norms"]["spectral"] == pytest.approx(expected["norms"]["spectral"], 1e-5)
+        assert actual["coherence"] == pytest.approx(expected["coherence"], rel=1e-4)
+        for side in ("left", "right"):
+            ours = actual["singular_vectors"][side]
+            theirs = expected["singular_vectors"][side]
+            assert ours.shape == theirs.shape == (200 if side == "left" else 300, 8)
+            # Vectors are defined up to a joint sign flip per pair.
+            np.testing.assert_allclose(
+                (ours * theirs).sum(dim=0).abs(), torch.ones(8), rtol=0, atol=1e-4
+            )
+        assert actual["col_norm_stats"] == expected["col_norm_stats"]
+
+
+def test_shared_decompositions_must_match_the_matrices() -> None:
+    from tensor_spectra.spectral import analyze_matrices
+    from tensor_spectra.spectral.engine import SpectralInputError
+
+    with pytest.raises(SpectralInputError, match="one entry"):
+        analyze_matrices([torch.eye(3), torch.eye(3)], decompositions=[None])

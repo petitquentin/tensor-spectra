@@ -42,11 +42,11 @@ def _repeat_to_length(values: list[int], length: int) -> list[int]:
 class SyntheticAdapter(BenchmarkAdapter):
     name = "synthetic"
 
-    def _source_indices(self, target_length: int) -> list[int]:
+    def _source_indices(self, target_length: int, task: str) -> list[int]:
         rng = derived_rng(
             self.config.seed,
             self.name,
-            self.config.data.task,
+            task,
             self.config.data.synthetic_mode,
             target_length,
             "selection",
@@ -105,7 +105,8 @@ class SyntheticAdapter(BenchmarkAdapter):
         tokens = rng.choice(candidates, size=target_length, replace=True)
         return tokens.tolist(), {"mode": "random"}
 
-    def samples(self, target_length: int) -> list[BenchmarkSample]:
+    def samples(self, target_length: int, task: str | None = None) -> list[BenchmarkSample]:
+        task = self._task(task)
         if target_length <= 0:
             raise BenchmarkError("target_length must be positive")
         generators = {
@@ -115,7 +116,7 @@ class SyntheticAdapter(BenchmarkAdapter):
         }
         generator = generators[self.config.data.synthetic_mode]
         samples: list[BenchmarkSample] = []
-        for source_index in self._source_indices(target_length):
+        for source_index in self._source_indices(target_length, task):
             token_ids, metadata = generator(target_length, source_index)
             input_ids = torch.tensor([token_ids], dtype=torch.int64)
             samples.append(
@@ -123,7 +124,7 @@ class SyntheticAdapter(BenchmarkAdapter):
                     input_ids=input_ids,
                     target_length=target_length,
                     actual_length=input_ids.shape[-1],
-                    task=self.config.data.task,
+                    task=task,
                     source_index=source_index,
                     metadata={"benchmark": self.name, **metadata},
                 )

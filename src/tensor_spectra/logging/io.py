@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import os
+import threading
+from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from importlib.resources import files
@@ -63,7 +65,7 @@ def _sample_fields(
         target_length = config.data.sequence_lengths[0]
         return {
             "sample_id": 0 if sample_id is None else sample_id,
-            "task": config.data.task,
+            "task": ",".join(config.data.tasks),
             "sequence_length": target_length,
             "token_length_actual": target_length,
             "source_index": None,
@@ -79,7 +81,7 @@ def _sample_fields(
     target_length = getter("target_length", config.data.sequence_lengths[0])
     return {
         "sample_id": getter("sample_id", 0) if sample_id is None else sample_id,
-        "task": getter("task", config.data.task),
+        "task": getter("task", ",".join(config.data.tasks)),
         "sequence_length": target_length,
         "token_length_actual": getter("actual_length", target_length),
         "source_index": getter("source_index"),
@@ -315,6 +317,30 @@ def read(path: str | Path) -> dict[str, Any]:
     return document
 
 
+# Opening a sidecar parses its whole zip directory (~18 ms for 11k arrays) while reading one
+# array takes ~0.1 ms, so the last few opened sidecars stay open. Entries are keyed by
+# modification time and size: a rewritten sidecar is opened again. Evicted archives are not
+# closed explicitly (another thread may still read them); they close when garbage-collected.
+_SIDECAR_CACHE_SIZE = 4
+_open_sidecars: OrderedDict[tuple[str, int, int], Any] = OrderedDict()
+_sidecar_lock = threading.Lock()
+
+
+def _open_sidecar(path: Path) -> Any:
+    stat = path.stat()
+    key = (str(path.resolve()), stat.st_mtime_ns, stat.st_size)
+    with _sidecar_lock:
+        archive = _open_sidecars.get(key)
+        if archive is None:
+            archive = np.load(path, allow_pickle=False)
+            _open_sidecars[key] = archive
+            while len(_open_sidecars) > _SIDECAR_CACHE_SIZE:
+                _open_sidecars.popitem(last=False)
+        else:
+            _open_sidecars.move_to_end(key)
+        return archive
+
+
 def resolve_array(reference: str, result_path: str | Path) -> np.ndarray:
     """Resolve one ``npz://filename#namespaced/key`` sidecar reference."""
     if not reference.startswith("npz://") or "#" not in reference:
@@ -323,7 +349,7 @@ def resolve_array(reference: str, result_path: str | Path) -> np.ndarray:
     sidecar_path = Path(result_path).parent / location
     if not sidecar_path.is_file():
         raise ResultValidationError(f"missing NPZ sidecar: {sidecar_path}")
-    with np.load(sidecar_path, allow_pickle=False) as sidecar:
-        if key not in sidecar:
-            raise ResultValidationError(f"missing NPZ sidecar key: {key}")
-        return sidecar[key].copy()
+    sidecar = _open_sidecar(sidecar_path)
+    if key not in sidecar:
+        raise ResultValidationError(f"missing NPZ sidecar key: {key}")
+    return sidecar[key]

@@ -83,6 +83,7 @@ class _SpectralMetricsRequired(TypedDict):
     rank: RankDescriptors | None
     energy_rank: dict[str, int] | None
     condition_number: float | None
+    rank_deficient: bool | None
     decay: DecayFit | None
     row_norm_stats: NormSummary | None
     col_norm_stats: ColumnNormSummary | None
@@ -93,11 +94,61 @@ class _SpectralMetricsRequired(TypedDict):
     singular_vectors: SingularVectors | None
 
 
+class BiasOffset(TypedDict):
+    norm: float
+    sqrt_rows_norm: float
+    to_sigma1: float | None
+    cos_mean: float | None
+    residual_mean_norm: float
+    cos_v1: float | None
+
+
+class _OffsetDiagnosticsRequired(TypedDict):
+    rows: int
+    column_mean_norm: float
+    sqrt_rows_mean_norm: float
+    mean_to_sigma1: float | None
+    mean_energy_fraction: float | None
+    cos_u1_ones: float | None
+    cos_v1_mean: float | None
+    bias: BiasOffset | None
+
+
+class OffsetDiagnostics(_OffsetDiagnosticsRequired, total=False):
+    """``analysis.offset`` block of one token-row matrix (see ``analysis/offset.py``)."""
+
+    bias_reason: str
+    """Why ``bias`` is ``None``."""
+
+
+class CenteredSpectrum(TypedDict, total=False):
+    """Spectrum-derived metrics of the column-centered matrix ``A - 1 mu^T``."""
+
+    shape: list[int]
+    valid: bool
+    issues: list[str]
+    spectrum: str
+    singular_values: list[float]
+    norms: SpectralNorms | None
+    rank: RankDescriptors | None
+    energy_rank: dict[str, int] | None
+    condition_number: float | None
+    rank_deficient: bool | None
+    decay: DecayFit | None
+    sigma_ratios: dict[str, float | None]
+
+
 class SpectralMetrics(_SpectralMetricsRequired, total=False):
     singular_values: list[float]
     """Always produced by the engine; dropped from unit results at ``summary`` verbosity."""
     metric_status: dict[str, str]
     """Only for truncated spectra: exactness of each metric (e.g. ``partial_lower_bound``)."""
+    sigma_ratios: dict[str, float | None]
+    """``sigma_1 / sigma_k`` keyed by ``k`` when ``analysis.sigma_ratios`` is set."""
+    offset: OffsetDiagnostics
+    """Token-row targets with ``analysis.offset.enabled``."""
+    centered: CenteredSpectrum
+    """Also with ``analysis.offset.centered_spectrum``."""
 
 
 # --- Target-level orchestration (analysis.orchestrator) --------------------------------------
@@ -127,6 +178,7 @@ class _UnitResultRequired(TypedDict):
     rank: RankDescriptors | None
     energy_rank: dict[str, int] | None
     condition_number: float | None
+    rank_deficient: bool | None
     decay: DecayFit | None
     row_norm_stats: NormSummary | None
     col_norm_stats: ColumnNormSummary | None
@@ -146,6 +198,9 @@ class UnitResult(_UnitResultRequired, total=False):
     matrix: torch.Tensor
     """The analyzed matrix, at ``full`` verbosity only."""
     metric_status: dict[str, str]
+    sigma_ratios: dict[str, float | None]
+    offset: OffsetDiagnostics
+    centered: CenteredSpectrum
 
 
 class _LayerResultRequired(TypedDict):
@@ -173,6 +228,8 @@ class _TargetResultRequired(TypedDict):
 class TargetResult(_TargetResultRequired, total=False):
     layers: list[LayerResult]
     """Absent at ``per_model`` granularity."""
+    composition: dict[str, Any]
+    """Present when ``analysis.compose`` is not ``head`` (see ``analysis.compose``)."""
 
 
 class AnalysisSummary(TypedDict):

@@ -266,7 +266,7 @@ def _approximation(targets: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         if not sections:
             continue
         aggregated = curve_stats(sections, x_key, y_keys)
-        for key in ("scheme", "granularity"):
+        for key in ("scheme", "granularity", "centered", "factors"):
             if key in sections[0]:
                 aggregated[key] = sections[0][key]
         if section == "low_rank":
@@ -296,6 +296,8 @@ def _approximation(targets: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         metrics = ("logit_error", "attention_output_error")
         result["attention_aware"] = {
             "enabled": True,
+            **({"centered": True} if functional[0].get("centered") else {}),
+            **({"key_space": key_space} if (key_space := functional[0].get("key_space")) else {}),
             "low_rank": curve_stats([item["low_rank"] for item in functional], "ranks", metrics),
             "quantization": curve_stats(
                 [item["quantization"] for item in functional], "bits", metrics
@@ -308,8 +310,10 @@ def aggregate_target(
     targets: Sequence[Mapping[str, Any]], config: TensorSpectraConfig
 ) -> dict[str, Any]:
     """Aggregate one target's per-sample results (see the module docstring for the policy)."""
+    composition = targets[0].get("composition") if targets else None
     return {
         "sample_count": len(targets),
+        **({"composition": composition} if composition is not None else {}),
         "model_summary": _model_summary(targets),
         "cross_layer_trends": _cross_layer_trends(targets),
         "inter_layer_similarity": _inter_layer(targets, config),
@@ -333,16 +337,38 @@ def aggregate_samples(
 ) -> dict[str, Any]:
     """Fold per-sample results into ``per_target``, ``by_sequence_length``, ``cross_target``.
 
-    Each sample is a mapping with ``targets`` (activation target results) and
-    ``sequence_length`` (the requested length, used for grouping).
+    Each sample is a mapping with ``targets`` (activation target results),
+    ``sequence_length`` (the requested length) and ``task``, used for grouping. Runs over
+    several tasks also get ``by_task``.
     """
     per_target = _per_target(samples, config)
     by_length: dict[int, list[Mapping[str, Any]]] = defaultdict(list)
+    by_task: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
     for sample in samples:
         length = sample.get("sequence_length")
         if isinstance(length, int):
             by_length[length].append(sample)
+        task = sample.get("task")
+        if isinstance(task, str):
+            by_task[task].append(sample)
+    # Written for runs configured over several tasks (otherwise it repeats per_target), even
+    # when the samples of all but one task failed.
+    task_block = (
+        {
+            "by_task": {
+                task: {
+                    "sample_count": len(group),
+                    "per_target": (grouped_task := _per_target(group, config)),
+                    "cross_target": cross_target_agreement(grouped_task),
+                }
+                for task, group in sorted(by_task.items())
+            }
+        }
+        if len(by_task) > 1 or (by_task and len(config.data.tasks) > 1)
+        else {}
+    )
     return {
+        **task_block,
         "per_target": per_target,
         "cross_target": cross_target_agreement(per_target),
         "by_sequence_length": {

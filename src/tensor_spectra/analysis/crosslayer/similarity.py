@@ -15,6 +15,7 @@ from tensor_spectra.analysis.crosslayer.features import MatrixFeatures
 from tensor_spectra.analysis.crosslayer.matching import hungarian_pairs
 from tensor_spectra.analysis.crosslayer.measures import compare_matrices
 from tensor_spectra.extraction import MatrixRecord, TargetBundle
+from tensor_spectra.spectral.decomposition import DecompositionCache
 
 
 def _records_by_layer(bundle: TargetBundle) -> dict[int, list[MatrixRecord]]:
@@ -61,11 +62,12 @@ def _unit_comparison(
     top_k: int,
     matching: str,
     cache: FeatureCache,
+    decompositions: DecompositionCache | None,
 ) -> PairComparison:
     def features(record: MatrixRecord) -> MatrixFeatures:
         key = (record.layer, record.unit)
         if key not in cache:
-            cache[key] = MatrixFeatures(record.matrix)
+            cache[key] = MatrixFeatures(record.matrix, decompositions)
         return cache[key]
 
     comparisons = [
@@ -110,12 +112,13 @@ def _layer_features(
     bundle: TargetBundle,
     grouped: dict[int, list[MatrixRecord]],
     cache: FeatureCache,
+    decompositions: DecompositionCache | None,
 ) -> dict[int, MatrixFeatures]:
     # Unit -1 marks a whole-layer representation (concatenated units) in the shared cache.
     for layer, records in grouped.items():
         if (layer, -1) not in cache:
             parts, dim = _layer_parts(records, static=bundle.static, target=bundle.target)
-            cache[(layer, -1)] = MatrixFeatures.concatenated(parts, dim)
+            cache[(layer, -1)] = MatrixFeatures.concatenated(parts, dim, decompositions)
     return {layer: cache[(layer, -1)] for layer in grouped}
 
 
@@ -127,11 +130,13 @@ def similarity_matrix(
     top_k: int = 16,
     per_unit_matching: str = "hungarian",
     cache: FeatureCache | None = None,
+    decompositions: DecompositionCache | None = None,
 ) -> dict[str, Any]:
     """Build one symmetric layer-by-layer similarity and distance matrix.
 
     ``cache`` may be shared across calls on the same bundle (e.g. several measures) so
-    per-layer decompositions are computed once instead of once per layer pair.
+    per-layer decompositions are computed once instead of once per layer pair;
+    ``decompositions`` shares single-matrix decompositions with other stages.
     """
     features_cache: FeatureCache = {} if cache is None else cache
     grouped = _records_by_layer(bundle)
@@ -141,7 +146,9 @@ def similarity_matrix(
     distance = np.zeros((size, size), dtype=np.float64)
     pair_details: list[dict[str, Any]] = []
     representations = (
-        _layer_features(bundle, grouped, features_cache) if granularity == "layer" else None
+        _layer_features(bundle, grouped, features_cache, decompositions)
+        if granularity == "layer"
+        else None
     )
     for first, second in combinations(range(size), 2):
         if representations is not None:
@@ -161,6 +168,7 @@ def similarity_matrix(
                 top_k=top_k,
                 matching=per_unit_matching,
                 cache=features_cache,
+                decompositions=decompositions,
             )
         similarity[first, second] = similarity[second, first] = comparison.similarity
         distance[first, second] = distance[second, first] = comparison.distance

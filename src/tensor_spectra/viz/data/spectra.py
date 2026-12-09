@@ -25,11 +25,20 @@ from tensor_spectra.viz.data.results import (
 
 
 def spectrum_series(
-    occurrences: Sequence[TargetOccurrence], filters: ViewFilters | None = None
+    occurrences: Sequence[TargetOccurrence],
+    filters: ViewFilters | None = None,
+    *,
+    limit: int | None = None,
 ) -> list[dict[str, Any]]:
-    series = []
+    """Singular values and cumulative energy of each unit, in occurrence order.
+
+    ``limit`` stops after that many spectra, so sidecar arrays past it are never read.
+    """
+    series: list[dict[str, Any]] = []
     for occurrence in occurrences:
         for layer, unit in iter_units(occurrence, filters):
+            if limit is not None and len(series) >= limit:
+                return series
             values = array_value(unit, "singular_values", occurrence.run.path)
             if values is None or not len(values):
                 continue

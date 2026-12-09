@@ -94,8 +94,14 @@ def test_spectral_metrics_match_typed_dict(options: SpectralOptions) -> None:
     _check(analyze_spectrum([3.0, 2.0, 1.0], (8, 6), options), SpectralMetrics, "$")
 
 
+OFFSET_OPTIONS = ["--analysis.offset.enabled", "true", "--analysis.sigma_ratios", "[2, 10]"]
+
+
 @pytest.mark.parametrize("granularity", ["per_unit", "per_layer", "per_model"])
-def test_analysis_result_matches_typed_dict(granularity: str) -> None:
+@pytest.mark.parametrize(
+    "extra", [[], OFFSET_OPTIONS, [*OFFSET_OPTIONS, "--analysis.compose", "layer"]]
+)
+def test_analysis_result_matches_typed_dict(granularity: str, extra: list[str]) -> None:
     config = load_config(
         CONFIG_PATH,
         [
@@ -107,10 +113,15 @@ def test_analysis_result_matches_typed_dict(granularity: str) -> None:
             "true",
             "--approximation.attention_aware.enabled",
             "true",
+            *extra,
         ],
     )
     result = run(synthetic_bundles("golden", targets=ALL_TARGETS), config)
     _check(result, AnalysisResult, "$")
+    if extra and granularity == "per_unit":
+        unit = result["targets"]["kv_cache.K"]["layers"][0]["units"][0]
+        assert {"offset", "centered", "sigma_ratios"} <= unit.keys()
+        assert "offset" not in result["targets"]["attention_probs"]["layers"][0]["units"][0]
 
 
 @pytest.mark.parametrize("verbosity", ["summary", "spectra", "full"])

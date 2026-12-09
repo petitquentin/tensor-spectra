@@ -59,16 +59,22 @@ class KVCacheTargetConfig(ConfigModel):
     source: Literal["past_key_values", "hooks"] = "past_key_values"
     rope: Literal["post", "pre"] = "post"
     expand_gqa: bool = False
+    # 'skip' leaves out the per-projection normalization some models apply before RoPE
+    # (Qwen3 k_norm): the raw k_proj/v_proj output, not the cached tensor.
+    qk_norm: Literal["apply", "skip"] = "apply"
 
     @model_validator(mode="after")
     def validate_capture_mode(self) -> KVCacheTargetConfig:
         if self.rope == "pre" and self.source != "hooks":
             raise ValueError("targets.kv_cache.rope='pre' requires source='hooks'")
+        if self.qk_norm == "skip" and self.source != "hooks":
+            raise ValueError("targets.kv_cache.qk_norm='skip' requires source='hooks'")
         return self
 
 
 class QueriesTargetConfig(ConfigModel):
     rope: Literal["post", "pre"] = "post"
+    qk_norm: Literal["apply", "skip"] = "apply"
 
 
 class HiddenStatesTargetConfig(ConfigModel):
@@ -117,15 +123,34 @@ class TargetsConfig(ConfigModel):
         return self
 
 
+TaskName = Annotated[str, Field(min_length=1)]
+
+
 class DataConfig(ConfigModel):
     benchmark: Literal["ruler", "longbench", "synthetic"] = "synthetic"
-    task: Annotated[str, Field(min_length=1)] = "default"
+    # One task or several: samples are drawn for every task, then every sequence length.
+    task: TaskName | Annotated[list[TaskName], Field(min_length=1)] = "default"
+    # Where tokens are removed when a tokenized prompt exceeds the target length: 'end' (the
+    # question at the end is lost), 'middle' (keeps the instructions and the question), or
+    # 'start' (keeps the leading special tokens).
+    truncation: Literal["end", "middle", "start"] = "end"
     sequence_lengths: Annotated[list[PositiveInt], Field(min_length=1)] = Field(
         default_factory=lambda: [1024]
     )
     n_samples: PositiveInt = 1
     force_exact_length: bool = False
     synthetic_mode: Literal["natural", "repeated", "random"] = "natural"
+
+    @model_validator(mode="after")
+    def tasks_are_unique(self) -> DataConfig:
+        if isinstance(self.task, list) and len(self.task) != len(set(self.task)):
+            raise ValueError("data.task must not contain duplicates")
+        return self
+
+    @property
+    def tasks(self) -> list[str]:
+        """The configured tasks, in order (one for a single task)."""
+        return list(self.task) if isinstance(self.task, list) else [self.task]
 
 
 class ExtractionConfig(ConfigModel):
@@ -144,8 +169,19 @@ class DecayFitConfig(ConfigModel):
         return self
 
 
+class OffsetConfig(ConfigModel):
+    # Column-mean and bias diagnostics of token-row matrices (analysis/offset.py).
+    enabled: bool = False
+    # Also analyze the column-centered matrix A - 1 mean^T.
+    centered_spectrum: bool = True
+
+
 class AnalysisConfig(ConfigModel):
     granularity: Literal["per_unit", "per_layer", "per_model"] = "per_unit"
+    # Matrices analyzed for token-row targets: one per head, one per layer (heads side by
+    # side), or one per group of layer_group_size consecutive layers.
+    compose: Literal["head", "layer", "layer_group"] = "head"
+    layer_group_size: Annotated[int, Field(ge=2)] = 4
     compute_singular_vectors: bool = False
     top_k_vectors: PositiveInt = 16
     numerical_rank_tol_rel: Annotated[
@@ -155,6 +191,9 @@ class AnalysisConfig(ConfigModel):
         Field(default_factory=lambda: [0.90, 0.95, 0.99])
     )
     decay_fit: DecayFitConfig = Field(default_factory=DecayFitConfig)
+    # sigma_1 / sigma_k for each k listed (e.g. [10] for kappa = sigma_1 / sigma_10).
+    sigma_ratios: list[Annotated[int, Field(ge=2)]] = Field(default_factory=list)
+    offset: OffsetConfig = Field(default_factory=OffsetConfig)
     per_row_norms: bool = True
     per_col_norms: bool = True
     per_row_value_stats: bool = False
@@ -214,20 +253,43 @@ class QuantizationConfig(ConfigModel):
     clip_percentile: Annotated[float, Field(gt=0, le=100)] | None = None
 
 
+class FactorQuantizationConfig(ConfigModel):
+    """Per-factor overrides of approximation.quantization (unset fields inherit it)."""
+
+    bits: Annotated[list[Annotated[int, Field(ge=2)]], Field(min_length=1)] | None = None
+    scheme: Literal["affine", "symmetric"] | None = None
+    granularity: Literal["per_tensor", "per_row", "per_col", "per_group"] | None = None
+    group_size: PositiveInt | None = None
+
+
 class CombinedApproximationConfig(ConfigModel):
     enabled: bool = True
     budgets_bits_per_value: Annotated[list[PositiveFloat], Field(min_length=1)] = Field(
         default_factory=lambda: [1.0, 2.0, 4.0]
     )
+    # A = U S (u_sigma) or A = U S^1/2, B = S^1/2 V^T (sqrt_sigma).
+    factorization: Literal["u_sigma", "sqrt_sigma"] = "u_sigma"
+    # Left factor A [rows, k] and right factor B [k, cols]; one scale per direction is
+    # per_col for A and per_row for B. Setting bits on either evaluates every pair of widths.
+    left: FactorQuantizationConfig = Field(default_factory=FactorQuantizationConfig)
+    right: FactorQuantizationConfig = Field(default_factory=FactorQuantizationConfig)
+    # Distinct codes used (and their entropy) per direction of each quantized factor.
+    occupied_levels: bool = False
 
 
 class AttentionAwareConfig(ConfigModel):
     enabled: bool = False
+    # Where keys are approximated: on the post-RoPE cache (post_rope), or before RoPE and then
+    # rotated to compute the logits (pre_rope; needs targets.kv_cache.rope: pre).
+    key_space: Literal["post_rope", "pre_rope"] = "post_rope"
 
 
 class ApproximationConfig(ConfigModel):
     enabled: bool = True
     targets: list[TargetName] | None = None
+    # 'column' approximates A - 1 mu^T and adds the exact column mean back (all curves,
+    # attention-aware errors included); errors stay relative to A.
+    center: Literal["none", "column"] = "none"
     low_rank: LowRankConfig = Field(default_factory=LowRankConfig)
     quantization: QuantizationConfig = Field(default_factory=QuantizationConfig)
     combined: CombinedApproximationConfig = Field(default_factory=CombinedApproximationConfig)
@@ -278,16 +340,71 @@ class TensorSpectraConfig(ConfigModel):
                     names = ", ".join(sorted(missing))
                     raise ValueError(f"{section_name} contains unselected targets: {names}")
 
+        if self.analysis.compose != "head":
+            if self.targets.kv_cache.expand_gqa and selected.intersection(
+                {"kv_cache.K", "kv_cache.V"}
+            ):
+                raise ValueError(
+                    "analysis.compose concatenates the KV heads of a layer; "
+                    "targets.kv_cache.expand_gqa would repeat each one"
+                )
+            composed_whitening = [
+                target for target in self.whitened_targets() if not target.startswith("weights.")
+            ]
+            if composed_whitening:
+                raise ValueError(
+                    "approximation.low_rank.whiten calibrates per-head KV matrices and cannot "
+                    f"be combined with analysis.compose (whitened: {', '.join(composed_whitening)})"
+                )
+
+        skipped_norm = (
+            self.targets.kv_cache.qk_norm == "skip" or self.targets.queries.qk_norm == "skip"
+        )
         if self.approximation.attention_aware.enabled:
+            if skipped_norm:
+                raise ValueError(
+                    "approximation.attention_aware needs the queries and keys the model attends "
+                    "with: set targets.kv_cache.qk_norm and targets.queries.qk_norm to 'apply'"
+                )
             if "queries.Q" not in selected:
                 raise ValueError(
                     "approximation.attention_aware requires 'queries.Q' in targets.selected"
+                )
+            key_space = self.approximation.attention_aware.key_space
+            if key_space == "pre_rope" and self.targets.kv_cache.rope != "pre":
+                raise ValueError(
+                    "approximation.attention_aware.key_space='pre_rope' approximates pre-RoPE "
+                    "keys: set targets.kv_cache.rope to 'pre' (with source 'hooks')"
+                )
+            if key_space == "post_rope" and (
+                self.targets.kv_cache.rope != "post" or self.targets.queries.rope != "post"
+            ):
+                raise ValueError(
+                    "attention-aware errors with key_space='post_rope' need post-RoPE queries "
+                    "and keys (targets.kv_cache.rope and targets.queries.rope = 'post'); use "
+                    "key_space='pre_rope' to approximate pre-RoPE keys"
                 )
             if not selected.intersection({"kv_cache.K", "kv_cache.V"}):
                 raise ValueError(
                     "approximation.attention_aware requires a KV-cache target in targets.selected"
                 )
 
+        combined = self.approximation.combined
+        if combined.enabled and combined.occupied_levels:
+            widths = {
+                *(combined.left.bits or self.approximation.quantization.bits),
+                *(combined.right.bits or self.approximation.quantization.bits),
+            }
+            if 32 in widths:
+                raise ValueError(
+                    "approximation.combined.occupied_levels counts integer codes, which 32-bit "
+                    "(unquantized) widths do not have: remove 32 from the factor bit widths"
+                )
+        if self.approximation.center != "none" and self.whitened_targets():
+            raise ValueError(
+                "approximation.center does not apply to whitened low-rank curves: disable "
+                "approximation.low_rank.whiten or centering"
+            )
         whitened = set(self.whitened_targets())
         if whitened.intersection({"kv_cache.K", "kv_cache.V"}):
             required = {"queries.Q"} | ({"kv_cache.K"} if "kv_cache.V" in whitened else set())
@@ -296,6 +413,11 @@ class TensorSpectraConfig(ConfigModel):
                 raise ValueError(
                     "approximation.low_rank.whiten weights the KV cache by the attention that "
                     f"reads it and requires {', '.join(sorted(missing))} in targets.selected"
+                )
+            if skipped_norm:
+                raise ValueError(
+                    "approximation.low_rank.whiten on the KV cache needs the normalized queries "
+                    "and keys (targets.kv_cache.qk_norm and targets.queries.qk_norm = 'apply')"
                 )
             if self.targets.kv_cache.rope != "post" or self.targets.queries.rope != "post":
                 raise ValueError(

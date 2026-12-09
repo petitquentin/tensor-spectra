@@ -20,7 +20,20 @@ from tensor_spectra.extraction.registry import (
 )
 from tensor_spectra.models import describe
 
-from .common import apply_rotary, attention_module, decoder_layers, detached_fp32, dtype_name
+from .common import (
+    apply_rotary,
+    attention_module,
+    decoder_layers,
+    detached_fp32,
+    dtype_name,
+    hook_point_name,
+    project_heads,
+    projection_biases,
+    projection_norm_issue,
+    rotary_issue,
+    rotation_for,
+    rotation_needed,
+)
 
 
 class QueriesPlugin(TargetPlugin):
@@ -36,11 +49,28 @@ class QueriesPlugin(TargetPlugin):
                 for layer in layers
             )
         )
-        return SupportStatus(
-            supported,
-            self.architecture_support,
-            None if supported else "query hooks require decoder layers with self-attention q_proj",
-        )
+        if not supported:
+            return SupportStatus(
+                False,
+                self.architecture_support,
+                "query hooks require decoder layers with self-attention q_proj",
+            )
+        try:
+            architecture = describe(model)
+        except ValueError as exc:
+            return SupportStatus(False, self.architecture_support, str(exc))
+        for layer in layers or ():
+            attention = attention_module(layer)
+            issue = projection_norm_issue(
+                attention, {"q": architecture["n_heads"]}, architecture["d_head"]
+            ) or (
+                rotary_issue(attention)
+                if rotation_needed(config.targets.queries.rope, config)
+                else None
+            )
+            if issue is not None:
+                return SupportStatus(False, self.architecture_support, issue)
+        return SupportStatus(True, self.architecture_support)
 
     @contextmanager
     def capture_context(
@@ -53,7 +83,7 @@ class QueriesPlugin(TargetPlugin):
         if layers is None:
             raise CaptureError("query hook could not locate decoder layers")
         architecture = describe(model)
-        captured: list[torch.Tensor | None] = [None] * len(layers)
+        captured: list[tuple[torch.Tensor, Any] | None] = [None] * len(layers)
         handles = []
 
         def hook_for(layer_index: int):
@@ -63,16 +93,20 @@ class QueriesPlugin(TargetPlugin):
                 hidden_states = kwargs.get("hidden_states", args[0] if args else None)
                 if not isinstance(hidden_states, torch.Tensor):
                     raise CaptureError("query hook did not receive hidden states")
-                projected = module.q_proj(hidden_states)
-                queries = projected.view(
-                    hidden_states.shape[0],
-                    hidden_states.shape[1],
+                queries = project_heads(
+                    module,
+                    "q",
+                    hidden_states,
                     architecture["n_heads"],
                     architecture["d_head"],
-                ).transpose(1, 2)
+                    apply_norm=config.targets.queries.qk_norm == "apply",
+                )
+                rotation = None
                 if config.targets.queries.rope == "post":
-                    queries = apply_rotary(queries, kwargs.get("position_embeddings"))
-                captured[layer_index] = queries
+                    queries = apply_rotary(queries, kwargs.get("position_embeddings"), module)
+                else:
+                    rotation = rotation_for(module, kwargs.get("position_embeddings"))
+                captured[layer_index] = (queries, rotation)
 
             return hook
 
@@ -97,9 +131,34 @@ class QueriesPlugin(TargetPlugin):
         config: TensorSpectraConfig,
     ) -> dict[str, TargetBundle]:
         architecture = describe(model)
-        if len(state) != architecture["n_layers"] or any(tensor is None for tensor in state):
+        if len(state) != architecture["n_layers"] or any(item is None for item in state):
             raise CaptureError("query hooks did not capture every decoder layer")
+        captured_rotations = [rotation for _, rotation in state]
+        rotations = (
+            dict(enumerate(captured_rotations))
+            if all(rotation is not None for rotation in captured_rotations)
+            else None
+        )
+        state = [queries for queries, _ in state]
         runtime_dtype = state[0].dtype
+        offsets: dict[tuple[int, int | None], torch.Tensor] | None = {}
+        for layer_index, layer in enumerate(decoder_layers(model) or []):
+            module = attention_module(layer)
+            biases = (
+                projection_biases(
+                    module,
+                    "q",
+                    architecture["n_heads"],
+                    architecture["d_head"],
+                    apply_norm=config.targets.queries.qk_norm == "apply",
+                )
+                if module is not None
+                else None
+            )
+            if biases is None:
+                offsets = None
+                break
+            offsets.update({(layer_index, head): bias for head, bias in enumerate(biases)})
         records = [
             MatrixRecord(
                 target="queries.Q",
@@ -109,7 +168,9 @@ class QueriesPlugin(TargetPlugin):
                 axes={"rows": "tokens", "cols": "channels"},
                 flags={
                     "rope_applied": config.targets.queries.rope == "post",
-                    "hook_point": f"self_attn.{config.targets.queries.rope}_rope",
+                    "hook_point": hook_point_name(
+                        config.targets.queries.rope, config.targets.queries.qk_norm
+                    ),
                 },
             )
             for layer in range(architecture["n_layers"])
@@ -128,5 +189,7 @@ class QueriesPlugin(TargetPlugin):
                     "runtime_dtype": dtype_name(runtime_dtype),
                     "kernel_forced": False,
                 },
+                offsets=offsets or None,
+                rotations=rotations,
             )
         }

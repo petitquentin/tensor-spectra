@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import inspect
+import sys
+from collections.abc import Callable, Sequence
 from typing import Any
 
 import torch
@@ -53,17 +55,185 @@ def detached_fp32(matrix: torch.Tensor) -> torch.Tensor:
     return matrix.detach().to(dtype=torch.float32).contiguous()
 
 
+# Per-projection normalizations some attention modules apply before RoPE (Qwen3, OLMo2, Gemma3,
+# Cohere, Persimmon, ...). Hooks that recompute a projection must apply them too.
+QK_NORM_NAMES: dict[str, tuple[str, ...]] = {
+    "q": ("q_norm", "q_layernorm", "query_layernorm"),
+    "k": ("k_norm", "k_layernorm", "key_layernorm"),
+    "v": ("v_norm", "v_layernorm", "value_layernorm"),
+}
+_KNOWN_NORM_NAMES = {name for names in QK_NORM_NAMES.values() for name in names}
+
+
+def projection_norm(attention: nn.Module, kind: str) -> nn.Module | None:
+    """The normalization ``attention`` applies to its ``kind`` ('q', 'k', 'v') projection."""
+    for name in QK_NORM_NAMES[kind]:
+        module = getattr(attention, name, None)
+        if isinstance(module, nn.Module):
+            return module
+    return None
+
+
+def _norm_scope(norm: nn.Module, n_heads: int, d_head: int) -> str | None:
+    """Whether ``norm`` acts on each head (``'head'``) or on the whole projection.
+
+    Read from the normalization weight: ``[d_head]`` or ``[n_heads, d_head]`` means per head
+    (applied after splitting the heads), ``[n_heads * d_head]`` means the whole projection
+    (applied before). A weightless normalization is ambiguous and returns ``None``.
+    """
+    weight = getattr(norm, "weight", None)
+    if not isinstance(weight, torch.Tensor):
+        return None
+    shape = tuple(weight.shape)
+    if shape in {(d_head,), (n_heads, d_head)}:
+        return "head"
+    if shape == (n_heads * d_head,):
+        return "projection"
+    return None
+
+
+def projection_norm_issue(attention: nn.Module, heads: dict[str, int], d_head: int) -> str | None:
+    """Why the projection normalizations of ``attention`` cannot be reproduced, if they cannot.
+
+    ``heads`` maps each projection kind the hook recomputes to its head count. Unknown
+    normalization children are refused rather than silently skipped: a recomputed projection
+    that misses one would not be the tensor the model attends with.
+    """
+    for name, _ in attention.named_children():
+        if "norm" in name.lower() and name not in _KNOWN_NORM_NAMES:
+            return f"attention module has an unrecognized normalization '{name}'"
+    for kind, n_heads in heads.items():
+        norm = projection_norm(attention, kind)
+        if norm is not None and _norm_scope(norm, n_heads, d_head) is None:
+            return (
+                f"cannot tell whether the {kind} projection normalization acts per head or on "
+                "the whole projection"
+            )
+    return None
+
+
+def project_heads(
+    attention: nn.Module,
+    kind: str,
+    hidden_states: torch.Tensor,
+    n_heads: int,
+    d_head: int,
+    *,
+    apply_norm: bool = True,
+) -> torch.Tensor:
+    """Recompute one attention projection as ``[batch, heads, tokens, d_head]`` before RoPE.
+
+    With ``apply_norm`` the module's projection normalization (e.g. Qwen3 ``k_norm``) is
+    applied where the model applies it, so the result is the tensor RoPE receives.
+    """
+    projected = getattr(attention, f"{kind}_proj")(hidden_states)
+    norm = projection_norm(attention, kind) if apply_norm else None
+    scope = _norm_scope(norm, n_heads, d_head) if norm is not None else None
+    if norm is not None and scope is None:
+        raise ValueError(f"cannot reproduce the {kind} projection normalization")
+    if scope == "projection":
+        projected = norm(projected)  # type: ignore[misc]
+    heads = projected.view(hidden_states.shape[0], hidden_states.shape[1], n_heads, d_head)
+    if scope == "head":
+        heads = norm(heads)  # type: ignore[misc]
+    return heads.transpose(1, 2)
+
+
+def projection_biases(
+    attention: nn.Module, kind: str, n_heads: int, d_head: int, *, apply_norm: bool = True
+) -> list[torch.Tensor] | None:
+    """Per-head bias of the ``kind`` projection as float32 CPU vectors, when it is an offset.
+
+    ``None`` when the projection has no bias, or when a normalization applied after it
+    (``apply_norm``) makes the bias no longer a constant added to every token.
+    """
+    bias = getattr(getattr(attention, f"{kind}_proj", None), "bias", None)
+    if not isinstance(bias, torch.Tensor):
+        return None
+    if apply_norm and projection_norm(attention, kind) is not None:
+        return None
+    value = bias.detach().to(device="cpu", dtype=torch.float32)
+    if value.shape != (n_heads * d_head,):
+        return None
+    return list(value.view(n_heads, d_head).unbind(0))
+
+
+def hook_point_name(rope: str, qk_norm: str) -> str:
+    """Record ``hook_point`` of a recomputed attention projection."""
+    suffix = "_without_qk_norm" if qk_norm == "skip" else ""
+    return f"self_attn.{rope}_rope{suffix}"
+
+
 def rotate_half(value: torch.Tensor) -> torch.Tensor:
     first, second = value.chunk(2, dim=-1)
     return torch.cat((-second, first), dim=-1)
 
 
-def apply_rotary(value: torch.Tensor, position_embeddings: Any) -> torch.Tensor:
+Rotary = Callable[[torch.Tensor, torch.Tensor, torch.Tensor], torch.Tensor]
+
+
+def _modeling_rotary(attention: nn.Module) -> tuple[bool, Rotary | None]:
+    """The ``apply_rotary_pos_emb`` of the module's own modeling file, adapted to one tensor.
+
+    Returns ``(defined, rotary)``: ``defined`` tells whether the file defines the function,
+    ``rotary`` is ``None`` when its signature is not one of the two common forms.
+    """
+    module = sys.modules.get(type(attention).__module__)
+    function = getattr(module, "apply_rotary_pos_emb", None)
+    if not callable(function):
+        return False, None
+    try:
+        names = list(inspect.signature(function).parameters)
+    except (TypeError, ValueError):
+        return True, None
+    if names[:4] == ["q", "k", "cos", "sin"]:
+        return True, lambda value, cos, sin: function(value, value, cos, sin)[0]
+    if names[:3] == ["x", "cos", "sin"]:
+        return True, lambda value, cos, sin: function(value, cos, sin)
+    return True, None
+
+
+def rotation_needed(rope: str, config: Any) -> bool:
+    """Whether a capture must reproduce the model's RoPE: post-RoPE projections, or pre-RoPE
+    ones that attention-aware errors rotate (``key_space: pre_rope``)."""
+    aware = config.approximation.attention_aware
+    return rope == "post" or (aware.enabled and aware.key_space == "pre_rope")
+
+
+def rotary_issue(attention: nn.Module) -> str | None:
+    """Why post-RoPE projections of ``attention`` cannot be recomputed, if they cannot."""
+    defined, rotary = _modeling_rotary(attention)
+    if defined and rotary is None:
+        return "the model's apply_rotary_pos_emb has an unrecognized signature"
+    return None
+
+
+def apply_rotary(
+    value: torch.Tensor, position_embeddings: Any, attention: nn.Module | None = None
+) -> torch.Tensor:
+    """Rotate ``[batch, heads, tokens, d_head]`` projections as ``attention`` does.
+
+    The rotation of the attention module's own modeling file is used when it defines one
+    (e.g. the interleaved RoPE of Cohere); otherwise the Llama convention (``rotate_half`` on
+    the two halves of the head dimension). When ``cos`` is narrower than the head (partial
+    rotary: Phi, StableLM, GLM), only the leading ``cos.shape[-1]`` channels are rotated, as
+    the Hugging Face implementations do.
+    """
     if not isinstance(position_embeddings, (tuple, list)) or len(position_embeddings) != 2:
         raise ValueError("attention hook did not receive rotary cos/sin position embeddings")
     cos, sin = position_embeddings
     if not isinstance(cos, torch.Tensor) or not isinstance(sin, torch.Tensor):
         raise ValueError("rotary position embeddings must be tensors")
+    rotary_dim = cos.shape[-1]
+    if rotary_dim < value.shape[-1]:
+        rotated = apply_rotary(value[..., :rotary_dim], (cos, sin), attention)
+        return torch.cat((rotated, value[..., rotary_dim:]), dim=-1)
+    if attention is not None:
+        defined, rotary = _modeling_rotary(attention)
+        if rotary is not None:
+            return rotary(value, cos, sin)
+        if defined:
+            raise ValueError(rotary_issue(attention))
     if cos.ndim == value.ndim - 2:
         cos = cos.unsqueeze(0)
         sin = sin.unsqueeze(0)
@@ -71,3 +241,30 @@ def apply_rotary(value: torch.Tensor, position_embeddings: Any) -> torch.Tensor:
         cos = cos.unsqueeze(1)
         sin = sin.unsqueeze(1)
     return value * cos + rotate_half(value) * sin
+
+
+def rotation_for(
+    attention: nn.Module, position_embeddings: Any
+) -> Callable[[torch.Tensor], torch.Tensor] | None:
+    """The RoPE ``attention`` applies in this forward, as a map of ``[tokens, d_head]`` matrices.
+
+    Built from the forward's ``(cos, sin)`` and the model's own rotation (see
+    :func:`apply_rotary`); the matrix keeps its dtype and device. ``None`` without rotary
+    embeddings.
+    """
+    if not isinstance(position_embeddings, (tuple, list)) or len(position_embeddings) != 2:
+        return None
+    if not all(isinstance(item, torch.Tensor) for item in position_embeddings):
+        return None
+    if rotary_issue(attention) is not None:
+        return None
+    cos, sin = (item.detach() for item in position_embeddings)
+
+    def rotate(matrix: torch.Tensor) -> torch.Tensor:
+        angles = (
+            cos.to(device=matrix.device, dtype=matrix.dtype),
+            sin.to(device=matrix.device, dtype=matrix.dtype),
+        )
+        return apply_rotary(matrix.unsqueeze(0).unsqueeze(0), angles, attention)[0, 0]
+
+    return rotate

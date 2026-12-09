@@ -1,4 +1,4 @@
-"""Post-RoPE key/value extraction from Hugging Face ``past_key_values``."""
+"""Key/value extraction from ``past_key_values`` or attention-input hooks (pre/post RoPE)."""
 
 from __future__ import annotations
 
@@ -20,7 +20,18 @@ from tensor_spectra.extraction.registry import (
 )
 from tensor_spectra.models import describe
 
-from .common import apply_rotary, attention_module, decoder_layers
+from .common import (
+    apply_rotary,
+    attention_module,
+    decoder_layers,
+    hook_point_name,
+    project_heads,
+    projection_biases,
+    projection_norm_issue,
+    rotary_issue,
+    rotation_for,
+    rotation_needed,
+)
 
 
 def _cache_layers(cache: Any) -> Iterator[tuple[torch.Tensor, torch.Tensor]]:
@@ -80,6 +91,27 @@ def _expand_gqa(tensor: torch.Tensor, factor: int) -> torch.Tensor:
     return tensor.repeat_interleave(factor, dim=1)
 
 
+def _bias_offsets(
+    layers: Any, kind: str, metadata: Any, factor: int, *, apply_norm: bool
+) -> dict[tuple[int, int | None], torch.Tensor] | None:
+    """Per-head ``k_proj``/``v_proj`` biases keyed like the records, if every layer has one."""
+    offsets: dict[tuple[int, int | None], torch.Tensor] = {}
+    for layer_index, layer in enumerate(layers):
+        module = attention_module(layer)
+        biases = (
+            projection_biases(
+                module, kind, metadata["n_kv_heads"], metadata["d_head"], apply_norm=apply_norm
+            )
+            if module is not None
+            else None
+        )
+        if biases is None:
+            return None
+        for unit in range(len(biases) * factor):
+            offsets[(layer_index, unit)] = biases[unit // factor]
+    return offsets or None
+
+
 class KVCachePlugin(TargetPlugin):
     names = ("kv_cache.K", "kv_cache.V")
     static = False
@@ -97,15 +129,27 @@ class KVCachePlugin(TargetPlugin):
                     for layer in layers
                 )
             )
-            return SupportStatus(
-                supported=supported,
-                level=ArchitectureSupport.PER_FAMILY,
-                reason=(
-                    None
-                    if supported
-                    else "KV hooks require decoder attention modules with k_proj and v_proj"
-                ),
-            )
+            if not supported:
+                return SupportStatus(
+                    supported=False,
+                    level=ArchitectureSupport.PER_FAMILY,
+                    reason="KV hooks require decoder attention modules with k_proj and v_proj",
+                )
+            try:
+                metadata = describe(model)
+            except ValueError as exc:
+                return SupportStatus(False, ArchitectureSupport.PER_FAMILY, str(exc))
+            heads = {"k": metadata["n_kv_heads"], "v": metadata["n_kv_heads"]}
+            for layer in layers or ():
+                attention = attention_module(layer)
+                issue = projection_norm_issue(attention, heads, metadata["d_head"]) or (
+                    rotary_issue(attention)
+                    if rotation_needed(config.targets.kv_cache.rope, config)
+                    else None
+                )
+                if issue is not None:
+                    return SupportStatus(False, ArchitectureSupport.PER_FAMILY, issue)
+            return SupportStatus(supported=True, level=ArchitectureSupport.PER_FAMILY)
         try:
             describe(model)
         except ValueError as exc:
@@ -127,7 +171,7 @@ class KVCachePlugin(TargetPlugin):
         model: PreTrainedModel,
         selected_names: tuple[str, ...],
         config: TensorSpectraConfig,
-    ) -> Iterator[list[tuple[torch.Tensor, torch.Tensor] | None] | None]:
+    ) -> Iterator[list[tuple[torch.Tensor, torch.Tensor, Any] | None] | None]:
         if config.targets.kv_cache.source == "past_key_values":
             yield None
             return
@@ -135,7 +179,8 @@ class KVCachePlugin(TargetPlugin):
         if layers is None:
             raise CaptureError("KV hooks could not locate decoder layers")
         metadata = describe(model)
-        captured: list[tuple[torch.Tensor, torch.Tensor] | None] = [None] * len(layers)
+        apply_norm = config.targets.kv_cache.qk_norm == "apply"
+        captured: list[tuple[torch.Tensor, torch.Tensor, Any] | None] = [None] * len(layers)
         handles = []
 
         def hook_for(layer_index: int):
@@ -145,17 +190,25 @@ class KVCachePlugin(TargetPlugin):
                 hidden_states = kwargs.get("hidden_states", args[0] if args else None)
                 if not isinstance(hidden_states, torch.Tensor):
                     raise CaptureError("KV hook did not receive hidden states")
-                shape = (
-                    hidden_states.shape[0],
-                    hidden_states.shape[1],
-                    metadata["n_kv_heads"],
-                    metadata["d_head"],
+                # Recompute the cached tensors, including any per-projection normalization
+                # applied before RoPE (Qwen3 k_norm) unless qk_norm='skip'.
+                keys, values = (
+                    project_heads(
+                        module,
+                        kind,
+                        hidden_states,
+                        metadata["n_kv_heads"],
+                        metadata["d_head"],
+                        apply_norm=apply_norm,
+                    )
+                    for kind in ("k", "v")
                 )
-                keys = module.k_proj(hidden_states).view(shape).transpose(1, 2)
-                values = module.v_proj(hidden_states).view(shape).transpose(1, 2)
+                rotation = None
                 if config.targets.kv_cache.rope == "post":
-                    keys = apply_rotary(keys, kwargs.get("position_embeddings"))
-                captured[layer_index] = (keys, values)
+                    keys = apply_rotary(keys, kwargs.get("position_embeddings"), module)
+                else:
+                    rotation = rotation_for(module, kwargs.get("position_embeddings"))
+                captured[layer_index] = (keys, values, rotation)
 
             return hook
 
@@ -181,10 +234,14 @@ class KVCachePlugin(TargetPlugin):
     ) -> dict[str, TargetBundle]:
         metadata = describe(model)
         sequence_length = input_ids.shape[-1]
+        rotations = None
         if config.targets.kv_cache.source == "hooks":
             if not isinstance(state, list) or any(layer is None for layer in state):
                 raise CaptureError("KV hooks did not capture every decoder layer")
-            layers = list(state)
+            layers = [(keys, values) for keys, values, _ in state]
+            captured_rotations = [rotation for _, _, rotation in state]
+            if all(rotation is not None for rotation in captured_rotations):
+                rotations = dict(enumerate(captured_rotations))
         else:
             cache = getattr(output, "past_key_values", None)
             layers = list(_cache_layers(cache))
@@ -224,10 +281,20 @@ class KVCachePlugin(TargetPlugin):
         expand = config.targets.kv_cache.expand_gqa
         factor = metadata["gqa_factor"] if expand else 1
         n_units = metadata["n_heads"] if expand else metadata["n_kv_heads"]
+        hook_point = (
+            hook_point_name(config.targets.kv_cache.rope, config.targets.kv_cache.qk_norm)
+            if config.targets.kv_cache.source == "hooks"
+            else None
+        )
+        apply_norm = config.targets.kv_cache.qk_norm == "apply"
+        decoder = decoder_layers(model) or []
         bundles: dict[str, TargetBundle] = {}
         for target in selected_names:
             is_key = target == "kv_cache.K"
             records: list[MatrixRecord] = []
+            offsets = _bias_offsets(
+                decoder, "k" if is_key else "v", metadata, factor, apply_norm=apply_norm
+            )
             for layer_index, pair in enumerate(normalized):
                 tensor = _expand_gqa(pair[0] if is_key else pair[1], factor)
                 for unit in range(n_units):
@@ -245,11 +312,7 @@ class KVCachePlugin(TargetPlugin):
                                     if is_key
                                     else False
                                 ),
-                                "hook_point": (
-                                    f"self_attn.{config.targets.kv_cache.rope}_rope"
-                                    if config.targets.kv_cache.source == "hooks"
-                                    else None
-                                ),
+                                "hook_point": hook_point,
                             },
                         )
                     )
@@ -265,5 +328,7 @@ class KVCachePlugin(TargetPlugin):
                     "runtime_dtype": str(runtime_dtype).removeprefix("torch."),
                     "kernel_forced": False,
                 },
+                offsets=offsets,
+                rotations=rotations if is_key else None,
             )
         return bundles

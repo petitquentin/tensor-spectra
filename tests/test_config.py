@@ -99,6 +99,46 @@ def test_pre_rope_requires_hook_capture() -> None:
         load_config(CONFIG_PATH, ["--targets.kv_cache.rope", "pre"])
 
 
+def test_skipping_the_qk_norm_requires_hooks_and_excludes_attention_aware() -> None:
+    with pytest.raises(ConfigError, match=r"qk_norm='skip' requires source='hooks'"):
+        load_config(CONFIG_PATH, ["--targets.kv_cache.qk_norm", "skip"])
+    with pytest.raises(ConfigError, match="attention_aware needs the queries and keys"):
+        load_config(
+            CONFIG_PATH,
+            [
+                "--targets.selected",
+                "[queries.Q, kv_cache.K]",
+                "--targets.queries.qk_norm",
+                "skip",
+                "--approximation.attention_aware.enabled",
+                "true",
+            ],
+        )
+
+
+def test_composition_excludes_expanded_gqa_and_kv_whitening() -> None:
+    assert load_config(CONFIG_PATH, ["--analysis.compose", "layer"]).analysis.compose == "layer"
+    with pytest.raises(ConfigError, match="expand_gqa would repeat"):
+        load_config(
+            CONFIG_PATH,
+            ["--analysis.compose", "layer", "--targets.kv_cache.expand_gqa", "true"],
+        )
+    with pytest.raises(ConfigError, match=r"cannot be combined with analysis\.compose"):
+        load_config(
+            CONFIG_PATH,
+            [
+                "--analysis.compose",
+                "layer_group",
+                "--targets.selected",
+                "[queries.Q, kv_cache.K]",
+                "--approximation.low_rank.whiten",
+                "true",
+            ],
+        )
+    with pytest.raises(ConfigError):
+        load_config(CONFIG_PATH, ["--analysis.layer_group_size", "1"])
+
+
 def test_attention_aware_requires_queries() -> None:
     with pytest.raises(ConfigError, match=r"requires 'queries\.Q'"):
         load_config(CONFIG_PATH, ["--approximation.attention_aware.enabled", "true"])

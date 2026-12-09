@@ -208,6 +208,34 @@ def test_sidecar_references_resolve_to_original_arrays(tmp_path: Path) -> None:
     assert all(resolve_array(ref, output_path).size > 0 for ref in all_references)
 
 
+def test_sidecar_is_opened_once_and_reopened_when_rewritten(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sidecar = tmp_path / "result.npz"
+    np.savez_compressed(sidecar, **{f"targets/a/{index}": np.full(3, index) for index in range(5)})
+    opened = []
+    original_load = np.load
+
+    def counting_load(*args: Any, **kwargs: Any) -> Any:
+        opened.append(args[0])
+        return original_load(*args, **kwargs)
+
+    monkeypatch.setattr(np, "load", counting_load)
+    result_path = tmp_path / "result.json"
+    for index in range(5):
+        value = resolve_array(f"npz://result.npz#targets/a/{index}", result_path)
+        np.testing.assert_array_equal(value, np.full(3, index))
+    assert len(opened) == 1
+
+    np.savez_compressed(sidecar, **{"targets/a/0": np.arange(7)})
+    np.testing.assert_array_equal(
+        resolve_array("npz://result.npz#targets/a/0", result_path), np.arange(7)
+    )
+    assert len(opened) == 2
+    with pytest.raises(ResultValidationError, match="missing NPZ sidecar key"):
+        resolve_array("npz://result.npz#targets/a/1", result_path)
+
+
 def test_repeated_writes_are_equal_after_masking_timestamp(tmp_path: Path) -> None:
     analysis, config = mixed_analysis()
     first_path = write(

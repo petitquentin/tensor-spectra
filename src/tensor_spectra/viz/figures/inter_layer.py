@@ -87,7 +87,8 @@ def inter_layer_figure(
     axes[1, 0].set_ylabel("Similarity")
     axes[1, 0].set_ylim(0, 1.02)
     axes[1, 0].set_title("Adjacent-layer similarity")
-    axes[1, 0].legend(fontsize=7)
+    if axes[1, 0].get_legend_handles_labels()[0]:  # no adjacent pair with a single layer
+        axes[1, 0].legend(fontsize=7)
 
     layers = data.get("layers", list(range(len(data.get("matrix", [])))))
     linkage = data.get("clustering", {}).get("linkage", [])

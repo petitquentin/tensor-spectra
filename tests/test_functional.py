@@ -212,3 +212,167 @@ def test_attention_aware_accepts_accelerator_resident_bundles() -> None:
     expected = analyze_attention_aware(cpu_bundles, config)
     actual = analyze_attention_aware(cuda_bundles, config)
     assert diff(normalize(expected), normalize(actual)) == []
+
+
+@pytest.mark.parametrize("block", [1, 7, 16, 40])
+def test_blocked_causal_outputs_match_the_full_masked_softmax(block) -> None:
+    from tensor_spectra.approx.functional import _causal_outputs
+
+    generator = torch.Generator().manual_seed(3)
+    tokens, channels = 37, 8
+    queries = torch.randn(tokens, channels, generator=generator, dtype=torch.float64)
+    keys = torch.randn(3, tokens, channels, generator=generator, dtype=torch.float64)
+    values = torch.randn(3, tokens, channels, generator=generator, dtype=torch.float64)
+    mask = torch.triu(torch.ones(block, block, dtype=torch.bool), diagonal=1)
+
+    blocked = _causal_outputs(queries, keys, values, mask)
+
+    for index in range(3):
+        _, expected = causal_attention(queries, keys[index], values[index])
+        torch.testing.assert_close(blocked[index], expected, rtol=1e-12, atol=1e-12)
+
+
+def test_centered_attention_aware_errors_add_the_mean_back() -> None:
+    generator = torch.Generator().manual_seed(71)
+    offset = 6 * torch.randn(4, generator=generator)
+    queries = [[torch.randn((8, 4), generator=generator)]]
+    keys = [[torch.randn((8, 4), generator=generator) + offset]]
+    values = [[torch.randn((8, 4), generator=generator) + offset]]
+    bundles = {
+        "queries.Q": _bundle("queries.Q", queries),
+        "kv_cache.K": _bundle("kv_cache.K", keys),
+        "kv_cache.V": _bundle("kv_cache.V", values),
+    }
+    config = _functional_config()
+    config.approximation.center = "column"
+    result = analyze_attention_aware(bundles, config)
+    assert result["centered"] is True
+
+    record = result["records"][0]
+    q, k, v = queries[0][0].double(), keys[0][0].double(), values[0][0].double()
+    k_mean, v_mean = k.mean(dim=0), v.mean(dim=0)
+    rank_index = record["low_rank"]["ranks"].index(1)
+    logit, output = _direct_errors(
+        q,
+        k,
+        v,
+        truncated_svd(k - k_mean, 1) + k_mean,
+        truncated_svd(v - v_mean, 1) + v_mean,
+    )
+    assert record["low_rank"]["logit_error"][rank_index] == pytest.approx(logit, abs=1e-9)
+    assert record["low_rank"]["attention_output_error"][rank_index] == pytest.approx(
+        output, abs=1e-9
+    )
+    bits_index = record["quantization"]["bits"].index(4)
+    options = {"scheme": "affine", "granularity": "per_tensor"}
+    logit, _ = _direct_errors(
+        q,
+        k,
+        v,
+        quantize_dequantize(k - k_mean, 4, **options).value + k_mean,
+        quantize_dequantize(v - v_mean, 4, **options).value + v_mean,
+    )
+    assert record["quantization"]["logit_error"][bits_index] == pytest.approx(logit, abs=1e-9)
+    for section in ("low_rank", "quantization"):
+        assert result[section]["logit_error"][-1] == pytest.approx(0.0, abs=1e-12)
+
+
+def test_centering_is_refused_with_whitened_curves() -> None:
+    with pytest.raises(ConfigError, match=r"approximation\.center does not apply"):
+        load_config(
+            CONFIG_PATH,
+            [
+                "--targets.selected",
+                "[queries.Q, kv_cache.K]",
+                "--approximation.low_rank.whiten",
+                "true",
+                "--approximation.center",
+                "column",
+            ],
+        )
+
+
+def test_pre_rope_key_approximation_is_rotated_before_the_logits() -> None:
+    from transformers import Qwen2Config, Qwen2ForCausalLM
+
+    torch.manual_seed(5)
+    model = Qwen2ForCausalLM(
+        Qwen2Config(
+            vocab_size=64,
+            hidden_size=16,
+            intermediate_size=32,
+            num_hidden_layers=1,
+            num_attention_heads=4,
+            num_key_value_heads=2,
+            head_dim=4,
+            eos_token_id=0,
+            attn_implementation="eager",
+        )
+    ).eval()
+    with torch.no_grad():
+        model.model.layers[0].self_attn.k_proj.bias.normal_(std=3.0)
+    config = _functional_config()
+    config.targets.kv_cache.source = "hooks"
+    config.targets.kv_cache.rope = "pre"
+    config.targets.queries.rope = "pre"
+    config.approximation.attention_aware.key_space = "pre_rope"
+    config.approximation.center = "column"
+    input_ids = torch.tensor([[3, 1, 4, 1, 5, 9, 2, 6]])
+    bundles = capture_targets(model, input_ids, config)
+    result = analyze_attention_aware(bundles, config)
+    assert result["key_space"] == "pre_rope" and result["centered"] is True
+
+    rotate = bundles["kv_cache.K"].rotations[0]
+    for record in result["records"]:
+        q = bundles["queries.Q"].rotations[0](
+            bundles["queries.Q"].records[record["query_unit"]].matrix.double()
+        )
+        k_pre = bundles["kv_cache.K"].records[record["kv_unit"]].matrix.double()
+        v = bundles["kv_cache.V"].records[record["kv_unit"]].matrix.double()
+        k_mean, v_mean = k_pre.mean(dim=0), v.mean(dim=0)
+        for index, rank in enumerate(record["low_rank"]["ranks"]):
+            if rank >= 4:
+                continue
+            logit, output = _direct_errors(
+                q,
+                rotate(k_pre),
+                v,
+                rotate(truncated_svd(k_pre - k_mean, rank) + k_mean),
+                truncated_svd(v - v_mean, rank) + v_mean,
+            )
+            assert record["low_rank"]["logit_error"][index] == pytest.approx(logit, abs=1e-9)
+            assert record["low_rank"]["attention_output_error"][index] == pytest.approx(
+                output, abs=1e-9
+            )
+    for section in ("low_rank", "quantization"):
+        assert result[section]["logit_error"][-1] == pytest.approx(0.0, abs=1e-12)
+
+    from tensor_spectra.analysis.aggregate import aggregate_target
+
+    analyzed = run(bundles, config)["targets"]["kv_cache.K"]
+    aggregated = aggregate_target([analyzed], config)["approximation"]["attention_aware"]
+    assert aggregated["key_space"] == "pre_rope" and aggregated["centered"] is True
+
+
+def test_key_space_must_match_the_captured_rope_side() -> None:
+    attention = [
+        "--targets.selected",
+        "[queries.Q, kv_cache.K]",
+        "--approximation.attention_aware.enabled",
+        "true",
+    ]
+    with pytest.raises(ConfigError, match=r"set targets\.kv_cache\.rope to 'pre'"):
+        load_config(
+            CONFIG_PATH, [*attention, "--approximation.attention_aware.key_space", "pre_rope"]
+        )
+    with pytest.raises(ConfigError, match="need post-RoPE queries and keys"):
+        load_config(
+            CONFIG_PATH,
+            [
+                *attention,
+                "--targets.kv_cache.source",
+                "hooks",
+                "--targets.kv_cache.rope",
+                "pre",
+            ],
+        )

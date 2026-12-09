@@ -138,6 +138,32 @@
         "cross_target": {
           "$ref": "#/$defs/crossTarget"
         },
+        "by_task": {
+          "type": "object",
+          "propertyNames": {
+            "minLength": 1
+          },
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "sample_count",
+              "per_target",
+              "cross_target"
+            ],
+            "properties": {
+              "sample_count": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "per_target": {
+                "$ref": "#/$defs/targetAggregates"
+              },
+              "cross_target": {
+                "$ref": "#/$defs/crossTarget"
+              }
+            }
+          }
+        },
         "by_sequence_length": {
           "type": "object",
           "propertyNames": {
@@ -165,7 +191,7 @@
           }
         }
       },
-      "description": "Run-level aggregates. per_target / cross_target / by_sequence_length are written by every current run and validated when present; older 2.0.0 documents may omit them."
+      "description": "Run-level aggregates. per_target / cross_target / by_sequence_length are written by every current run and validated when present; older 2.0.0 documents may omit them. by_task is written only by runs over several tasks."
     },
     "failures": {
       "type": "array",

@@ -7,11 +7,18 @@ from typing import Any
 import numpy as np
 
 from tensor_spectra.approx.calibration import CalibrationProvider
-from tensor_spectra.approx.combined import combined_pareto
-from tensor_spectra.approx.low_rank import low_rank_curve, svd64, weighted_low_rank_curve
+from tensor_spectra.approx.combined import FactorQuantization, combined_pareto
+from tensor_spectra.approx.low_rank import (
+    center_columns,
+    centered_low_rank_curve,
+    low_rank_curve,
+    resolve_ranks,
+    weighted_low_rank_curve,
+)
 from tensor_spectra.approx.quant import quantization_curve
 from tensor_spectra.config import TensorSpectraConfig
 from tensor_spectra.extraction import TargetBundle
+from tensor_spectra.spectral.decomposition import DecompositionCache, leading_svd64
 
 
 def _mean_curve(records: list[dict[str, Any]], section: str, key: str) -> list[float | None]:
@@ -44,37 +51,92 @@ def _whitening_plan(
     return calibration, None
 
 
+def _factor_options(config: TensorSpectraConfig) -> tuple[Any, Any, bool]:
+    """Left/right factor quantization (``None`` when neither is customized), and whether the
+    two factors share each bit width (neither sets ``bits``)."""
+    quantization = config.approximation.quantization
+    combined = config.approximation.combined
+
+    def build(overrides: Any) -> FactorQuantization:
+        return FactorQuantization(
+            tuple(sorted(set(overrides.bits or quantization.bits))),
+            overrides.scheme or quantization.scheme,
+            overrides.granularity or quantization.granularity,
+            overrides.group_size or quantization.group_size,
+            quantization.clip_percentile,
+        )
+
+    customized = [
+        side.model_dump(exclude_none=True) != {} for side in (combined.left, combined.right)
+    ]
+    if not any(customized):
+        return None, None, True
+    return (
+        build(combined.left),
+        build(combined.right),
+        (combined.left.bits is None and combined.right.bits is None),
+    )
+
+
+def approximation_skip_reason(target: str, config: TensorSpectraConfig) -> str | None:
+    """Why approximation curves are not computed for ``target``, or ``None`` if they are."""
+    if not config.approximation.enabled:
+        return "approximation.enabled is false"
+    if config.approximation.targets is not None and target not in config.approximation.targets:
+        return "target is excluded by approximation.targets"
+    return None
+
+
 def analyze_bundle_approximation(
     bundle: TargetBundle,
     config: TensorSpectraConfig,
     calibration: CalibrationProvider | None = None,
+    decompositions: DecompositionCache | None = None,
 ) -> dict[str, Any]:
     """Compute per-record curves and target means without target-specific assumptions.
 
     With ``approximation.low_rank.whiten``, ``calibration`` supplies the input weighting of
     each record (see :mod:`tensor_spectra.approx.calibration`); the raw curve is always kept.
+    ``decompositions`` may hold decompositions already computed by another stage (e.g.
+    cross-layer analysis); each record's entry is dropped once its curves are computed.
     """
-    if not config.approximation.enabled:
-        return {"enabled": False, "reason": "approximation.enabled is false"}
-    if (
-        config.approximation.targets is not None
-        and bundle.target not in config.approximation.targets
-    ):
-        return {"enabled": False, "reason": "target is excluded by approximation.targets"}
+    skip_reason = approximation_skip_reason(bundle.target, config)
+    if skip_reason is not None:
+        return {"enabled": False, "reason": skip_reason}
     low_rank_config = config.approximation.low_rank
     quantization_config = config.approximation.quantization
     combined_config = config.approximation.combined
     provider, skipped_whitening = _whitening_plan(bundle, config, calibration)
+    cache = decompositions if decompositions is not None else DecompositionCache()
+    center = config.approximation.center == "column"
+    left_factor, right_factor, paired_bits = _factor_options(config)
     records: list[dict[str, Any]] = []
     for record in bundle.records:
-        decomposition = svd64(record.matrix)
-        low_rank = low_rank_curve(
-            record.matrix,
-            low_rank_config.ranks,
-            error_norms=low_rank_config.error_norms,
-            per_row_error=low_rank_config.per_row_error,
-            decomposition=decomposition,
-        )
+        # Every curve reads the singular values and at most max(ranks) leading vectors.
+        shape = (int(record.matrix.shape[0]), int(record.matrix.shape[1]))
+        max_rank = max(resolve_ranks(low_rank_config.ranks, shape))
+        decomposition = cache.get(record.matrix, 0 if center else max_rank)
+        cache.discard(record.matrix)
+        if center:
+            # Curves approximate A - 1 mu^T: they share its decomposition instead of A's.
+            spectral_norm = float(decomposition[1][0])
+            decomposition = leading_svd64(center_columns(record.matrix)[0], max_rank)
+            low_rank = centered_low_rank_curve(
+                record.matrix,
+                low_rank_config.ranks,
+                error_norms=low_rank_config.error_norms,
+                per_row_error=low_rank_config.per_row_error,
+                decomposition=decomposition,
+                spectral_norm=spectral_norm,
+            )
+        else:
+            low_rank = low_rank_curve(
+                record.matrix,
+                low_rank_config.ranks,
+                error_norms=low_rank_config.error_norms,
+                per_row_error=low_rank_config.per_row_error,
+                decomposition=decomposition,
+            )
         if provider is not None:
             weighting = provider.get(record)
             low_rank["whitening"] = {
@@ -98,6 +160,7 @@ def analyze_bundle_approximation(
             granularity=quantization_config.granularity,
             group_size=quantization_config.group_size,
             clip_percentile=quantization_config.clip_percentile,
+            center=center,
         )
         combined = (
             combined_pareto(
@@ -110,6 +173,12 @@ def analyze_bundle_approximation(
                 group_size=quantization_config.group_size,
                 clip_percentile=quantization_config.clip_percentile,
                 decomposition=decomposition,
+                factorization=combined_config.factorization,
+                left=left_factor,
+                right=right_factor,
+                paired_bits=paired_bits,
+                center=center,
+                occupied_levels=combined_config.occupied_levels,
             )
             if combined_config.enabled
             else {"enabled": False}
@@ -129,6 +198,8 @@ def analyze_bundle_approximation(
         "ranks": first["low_rank"]["ranks"],
         "k_0.95_mean": float(np.mean([item["low_rank"]["k_0.95"] for item in records])),
     }
+    if center:
+        low_rank_aggregate["centered"] = True
     for key in ("frobenius_error", "spectral_error", "energy_retained"):
         curve = _mean_curve(records, "low_rank", key)
         if curve:
@@ -156,6 +227,8 @@ def analyze_bundle_approximation(
         "mse": _mean_curve(records, "quantization", "mse"),
         "sqnr_db": _mean_curve(records, "quantization", "sqnr_db"),
     }
+    if center:
+        quantization_aggregate["centered"] = True
     if combined_config.enabled:
         combined_aggregate: dict[str, Any] = {
             "budgets_bits_per_value": first["combined"]["budgets_bits_per_value"],
@@ -163,6 +236,9 @@ def analyze_bundle_approximation(
             "chosen_rank": first["combined"]["chosen_rank"],
             "chosen_bits": first["combined"]["chosen_bits"],
         }
+        for key in ("chosen_left_bits", "chosen_right_bits", "factors"):
+            if key in first["combined"]:
+                combined_aggregate[key] = first["combined"][key]
     else:
         combined_aggregate = {"enabled": False}
     return {
