@@ -127,8 +127,13 @@ For each matrix retained at `per_unit` granularity, TensorSpectra calculates:
   values.
 - `rank.numerical`: numerical rank for each configured relative tolerance.
 - `energy_rank`: minimum rank needed to retain each configured energy threshold.
-- `condition_number`: spectral condition number, or lower bound for truncated
-  spectra.
+- `condition_number`: `sigma_1 / sigma_min` of the computed spectrum (a lower bound for
+  truncated spectra), `null` with `condition_number_non_finite` when `sigma_min` is zero.
+- `rank_deficient`: whether `sigma_min` is below the algebraic-rank tolerance
+  `eps_fp32 * max(R, C) * sigma_1` (`rank.algebraic < min(R, C)`); the condition number then
+  exceeds what a float32 spectrum resolves, and layer and model summaries count it under
+  `non_finite_count` instead of averaging it. For truncated spectra, `true` when the top-k
+  values already show it, `null` otherwise.
 - `decay`: fitted singular-value decay model.
 - `row_norm_stats`: row norm summary when `analysis.per_row_norms` is enabled.
 - `col_norm_stats`: column norm summary and outlier count when
@@ -152,7 +157,7 @@ For each matrix retained at `per_unit` granularity, TensorSpectra calculates:
 - `offset`: offset diagnostics, for targets whose rows are tokens when `analysis.offset.enabled`
   (see below).
 - `centered`: spectrum-derived metrics (`singular_values`, `norms`, `rank`, `energy_rank`,
-  `condition_number`, `decay`, `sigma_ratios`) of the column-centered matrix `A - 1 mu^T`, with
+  `condition_number`, `rank_deficient`, `decay`, `sigma_ratios`) of the column-centered matrix `A - 1 mu^T`, with
   `analysis.offset.centered_spectrum` (on by default with `offset`).
 
 The `offset` block describes `A` (`[L, C]`, tokens x channels) through its column mean

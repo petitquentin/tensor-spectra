@@ -152,7 +152,7 @@ def _spectrum_metrics(
     frobenius = torch.linalg.vector_norm(singular_values, dim=1)
     nuclear = singular_values.sum(dim=1)
     algebraic = (cleaned > 0).sum(dim=1)
-    smallest = cleaned[:, -1]
+    smallest = singular_values[:, -1]
     numerical = torch.stack(
         [
             (singular_values > (relative * spectral).unsqueeze(1)).sum(dim=1)
@@ -180,8 +180,14 @@ def _spectrum_metrics(
         fro = host["frobenius"][index]
         rank = host["algebraic"][index]
         smallest_value = host["smallest"][index]
-        condition_lower_bound = top / smallest_value if smallest_value > 0 else math.inf
-        condition = math.inf if rank < full_size else condition_lower_bound
+        # sigma_1 / sigma_min from the computed spectrum, even below the rank tolerance: that
+        # tolerance (eps * max(R, C) * sigma_1) grows with the token count, so at 16k tokens
+        # every kappa above ~500 would otherwise read as infinite. rank_deficient tells when
+        # sigma_min is below it (kappa then exceeds what the float32 spectrum resolves).
+        condition = top / smallest_value if smallest_value > 0 else math.inf
+        rank_deficient = (
+            rank < full_size if not truncated else (rank < len(host["values"][index]) or None)
+        )
         result: dict[str, Any] = {
             "shape": list(shape),
             "analysis_dtype": "float32",
@@ -204,7 +210,8 @@ def _spectrum_metrics(
                 _key(threshold): host["energy"][index][position]
                 for position, threshold in enumerate(options.energy_thresholds)
             },
-            "condition_number": condition_lower_bound if truncated else condition,
+            "condition_number": condition,
+            "rank_deficient": rank_deficient,
             "decay": _decay_fit(
                 host["cleaned"][index], options.decay_type, options.decay_index_range
             ),
@@ -309,6 +316,7 @@ def _invalid_result(shape: tuple[int, int], issue: str) -> dict[str, Any]:
         "rank": None,
         "energy_rank": None,
         "condition_number": None,
+        "rank_deficient": None,
         "decay": None,
         "row_norm_stats": None,
         "col_norm_stats": None,

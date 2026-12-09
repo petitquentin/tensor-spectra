@@ -564,4 +564,4 @@ def test_centered_spectrum_has_no_spurious_value_when_the_offset_dominates() -> 
     )
     centered = _centered_spectra([record("x", 0, 0, matrix)], SpectralOptions(), "spectra")[0]
     assert centered["rank"]["algebraic"] == 199
-    assert math.isinf(centered["condition_number"])
+    assert centered["rank_deficient"] is True

@@ -83,6 +83,7 @@ class _SpectralMetricsRequired(TypedDict):
     rank: RankDescriptors | None
     energy_rank: dict[str, int] | None
     condition_number: float | None
+    rank_deficient: bool | None
     decay: DecayFit | None
     row_norm_stats: NormSummary | None
     col_norm_stats: ColumnNormSummary | None
@@ -132,6 +133,7 @@ class CenteredSpectrum(TypedDict, total=False):
     rank: RankDescriptors | None
     energy_rank: dict[str, int] | None
     condition_number: float | None
+    rank_deficient: bool | None
     decay: DecayFit | None
     sigma_ratios: dict[str, float | None]
 
@@ -176,6 +178,7 @@ class _UnitResultRequired(TypedDict):
     rank: RankDescriptors | None
     energy_rank: dict[str, int] | None
     condition_number: float | None
+    rank_deficient: bool | None
     decay: DecayFit | None
     row_norm_stats: NormSummary | None
     col_norm_stats: ColumnNormSummary | None

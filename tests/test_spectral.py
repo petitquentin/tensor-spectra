@@ -32,7 +32,9 @@ def test_known_spectrum_norms_and_ranks() -> None:
     assert result["rank"]["stable"] == pytest.approx(30 / 16, abs=1e-6)
     assert result["rank"]["numerical"]["0.2"] == 4
     assert result["energy_rank"]["1"] == 4
-    assert math.isinf(result["condition_number"])
+    # Rank 4 of 6: sigma_min is float32 noise, flagged rather than read as an infinite kappa.
+    assert result["rank_deficient"] is True
+    assert result["condition_number"] > 1e5
 
 
 @pytest.mark.parametrize("size", [1, 4, 10])

@@ -36,6 +36,7 @@ _CENTERED_KEYS = (
     "rank",
     "energy_rank",
     "condition_number",
+    "rank_deficient",
     "decay",
     "sigma_ratios",
 )

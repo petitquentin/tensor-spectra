@@ -60,6 +60,9 @@ def _flatten_scalars(value: Any, prefix: str = "") -> dict[str, float]:
     if isinstance(value, Mapping):
         for key, child in value.items():
             path = f"{prefix}.{key}" if prefix else str(key)
+            if key == "condition_number" and value.get("rank_deficient") is True:
+                # Beyond the float32 resolution: summarized as non-finite, not averaged.
+                child = math.inf
             flattened.update(_flatten_scalars(child, path))
     elif isinstance(value, (int, float, np.number)) and not isinstance(value, (bool, np.bool_)):
         flattened[prefix] = float(value)
