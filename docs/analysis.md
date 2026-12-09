@@ -239,7 +239,8 @@ approximation:
 
 The hooks keep the rotation of each layer (the forward's `cos`/`sin` with the model's own
 `apply_rotary_pos_emb`, so interleaved and partial RoPE are handled); the exact keys and every
-approximation are rotated in float64 before the logit and output errors. Values are never
+approximation are rotated in float64 before the logit and output errors (in float32 for models
+whose rotation casts to float32 itself, such as Cohere: a relative rounding of about 1e-7). Values are never
 rotated. `key_space: pre_rope` requires `targets.kv_cache.rope: pre`, and the default
 `post_rope` requires post-RoPE queries and keys: logits mixing pre- and post-RoPE operands are
 refused. The reconstruction curves of `kv_cache.K` are then those of the pre-RoPE keys.

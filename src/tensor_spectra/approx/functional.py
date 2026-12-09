@@ -243,8 +243,9 @@ def analyze_attention_aware(
     pre_rope = config.approximation.attention_aware.key_space == "pre_rope"
     if pre_rope and key_bundle.rotations is None:
         raise FunctionalApproximationError(
-            "pre-RoPE key approximation needs the RoPE of each layer: capture keys with "
-            "targets.kv_cache.source='hooks' and rope='pre' on a model with rotary embeddings"
+            "pre-RoPE key approximation needs the RoPE of each layer, which the key hooks did "
+            "not receive: the model has no rotary position embeddings (cos, sin) in its "
+            "attention forward"
         )
     # rope_applied None (unknown, e.g. synthetic records) is taken as is.
     if any(record.flags.get("rope_applied") is False for record in query_bundle.records) and (

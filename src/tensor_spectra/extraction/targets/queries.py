@@ -32,6 +32,7 @@ from .common import (
     projection_norm_issue,
     rotary_issue,
     rotation_for,
+    rotation_needed,
 )
 
 
@@ -62,7 +63,11 @@ class QueriesPlugin(TargetPlugin):
             attention = attention_module(layer)
             issue = projection_norm_issue(
                 attention, {"q": architecture["n_heads"]}, architecture["d_head"]
-            ) or (rotary_issue(attention) if config.targets.queries.rope == "post" else None)
+            ) or (
+                rotary_issue(attention)
+                if rotation_needed(config.targets.queries.rope, config)
+                else None
+            )
             if issue is not None:
                 return SupportStatus(False, self.architecture_support, issue)
         return SupportStatus(True, self.architecture_support)

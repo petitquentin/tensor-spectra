@@ -30,6 +30,7 @@ from .common import (
     projection_norm_issue,
     rotary_issue,
     rotation_for,
+    rotation_needed,
 )
 
 
@@ -142,7 +143,9 @@ class KVCachePlugin(TargetPlugin):
             for layer in layers or ():
                 attention = attention_module(layer)
                 issue = projection_norm_issue(attention, heads, metadata["d_head"]) or (
-                    rotary_issue(attention) if config.targets.kv_cache.rope == "post" else None
+                    rotary_issue(attention)
+                    if rotation_needed(config.targets.kv_cache.rope, config)
+                    else None
                 )
                 if issue is not None:
                     return SupportStatus(False, ArchitectureSupport.PER_FAMILY, issue)

@@ -351,7 +351,8 @@ def aggregate_samples(
         task = sample.get("task")
         if isinstance(task, str):
             by_task[task].append(sample)
-    # Written only for runs over several tasks (otherwise it repeats per_target).
+    # Written for runs configured over several tasks (otherwise it repeats per_target), even
+    # when the samples of all but one task failed.
     task_block = (
         {
             "by_task": {
@@ -363,7 +364,7 @@ def aggregate_samples(
                 for task, group in sorted(by_task.items())
             }
         }
-        if len(by_task) > 1
+        if len(by_task) > 1 or (by_task and len(config.data.tasks) > 1)
         else {}
     )
     return {

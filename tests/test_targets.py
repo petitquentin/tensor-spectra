@@ -503,6 +503,27 @@ def test_hooks_refuse_projection_norms_they_cannot_reproduce(
         default_registry.validate(("queries.Q",), model, config)
 
 
+def test_hooks_refuse_an_unrecognized_rotation_only_when_they_need_it(monkeypatch) -> None:
+    import transformers.models.llama.modeling_llama as modeling
+
+    def unrecognized(first, second, third, fourth):  # pragma: no cover - never called
+        raise AssertionError
+
+    monkeypatch.setattr(modeling, "apply_rotary_pos_emb", unrecognized)
+    model = _model()
+    config = _config()
+    config.targets.selected = ["kv_cache.K", "queries.Q"]
+    config.targets.kv_cache.source = "hooks"
+    config.targets.kv_cache.rope = "pre"
+    config.targets.queries.rope = "pre"
+    default_registry.validate(("kv_cache.K", "queries.Q"), model, config)
+    config.approximation.attention_aware.key_space = "pre_rope"
+    config.approximation.attention_aware.enabled = True
+    for target in ("kv_cache.K", "queries.Q"):
+        with pytest.raises(UnsupportedTargetError, match="signature"):
+            default_registry.validate((target,), model, config)
+
+
 def test_kv_and_query_bundles_carry_their_projection_biases() -> None:
     model = _normed_model("qwen2")
     config = _config()

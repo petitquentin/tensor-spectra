@@ -193,6 +193,13 @@ def _modeling_rotary(attention: nn.Module) -> tuple[bool, Rotary | None]:
     return True, None
 
 
+def rotation_needed(rope: str, config: Any) -> bool:
+    """Whether a capture must reproduce the model's RoPE: post-RoPE projections, or pre-RoPE
+    ones that attention-aware errors rotate (``key_space: pre_rope``)."""
+    aware = config.approximation.attention_aware
+    return rope == "post" or (aware.enabled and aware.key_space == "pre_rope")
+
+
 def rotary_issue(attention: nn.Module) -> str | None:
     """Why post-RoPE projections of ``attention`` cannot be recomputed, if they cannot."""
     defined, rotary = _modeling_rotary(attention)

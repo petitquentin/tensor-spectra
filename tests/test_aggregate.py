@@ -204,3 +204,6 @@ def test_by_task_aggregates_only_for_runs_over_several_tasks() -> None:
     assert aggregates["by_task"]["vt"]["sample_count"] == 2
     assert "kv_cache.K" in aggregates["by_task"]["vt"]["per_target"]
     assert "by_task" not in aggregate_samples(samples[1:], config)
+    # A run configured over several tasks keeps by_task when only one task has samples left.
+    config.data.task = ["niah_single_1", "vt"]
+    assert set(aggregate_samples(samples[1:], config)["by_task"]) == {"vt"}
