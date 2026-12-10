@@ -85,6 +85,13 @@ def test_unknown_field_is_rejected(tmp_path: Path) -> None:
         load_config(path)
 
 
+def test_removed_weights_matrices_points_to_targets_selected(tmp_path: Path) -> None:
+    path = _config_with_change(tmp_path, "targets.weights.matrices", ["q_proj"])
+
+    with pytest.raises(ConfigError, match=r"matrices was removed.*targets\.selected"):
+        load_config(path)
+
+
 def test_config_hash_is_stable_and_changes_after_mutation() -> None:
     first = load_config(CONFIG_PATH)
     second = load_config(CONFIG_PATH)

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, PositiveFloat, PositiveInt, model_validator
 
@@ -21,15 +21,6 @@ TargetName = Literal[
     "weights.up_proj",
     "weights.gate_proj",
     "weights.down_proj",
-]
-WeightMatrixName = Literal[
-    "q_proj",
-    "k_proj",
-    "v_proj",
-    "o_proj",
-    "up_proj",
-    "gate_proj",
-    "down_proj",
 ]
 
 
@@ -95,17 +86,17 @@ class AttentionProbsTargetConfig(ConfigModel):
 
 
 class WeightsTargetConfig(ConfigModel):
-    matrices: Annotated[list[WeightMatrixName], Field(min_length=1)] = Field(
-        default_factory=lambda: [
-            "q_proj",
-            "k_proj",
-            "v_proj",
-            "o_proj",
-            "up_proj",
-            "down_proj",
-        ]
-    )
     per_head_split: bool = True
+
+    @model_validator(mode="before")
+    @classmethod
+    def matrices_was_removed(cls, data: Any) -> Any:
+        if isinstance(data, dict) and "matrices" in data:
+            raise ValueError(
+                "targets.weights.matrices was removed (it was never read): select weight "
+                "matrices in targets.selected, e.g. [weights.q_proj, weights.o_proj]"
+            )
+        return data
 
 
 class TargetsConfig(ConfigModel):
@@ -130,7 +121,7 @@ TaskName = Annotated[str, Field(min_length=1)]
 
 
 class DataConfig(ConfigModel):
-    benchmark: Literal["ruler", "longbench", "synthetic"] = "synthetic"
+    benchmark: Literal["ruler", "synthetic"] = "synthetic"
     # One task or several: samples are drawn for every task, then every sequence length.
     task: TaskName | Annotated[list[TaskName], Field(min_length=1)] = "default"
     # Where tokens are removed when a tokenized prompt exceeds the target length: 'end' (the

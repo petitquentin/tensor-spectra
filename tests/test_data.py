@@ -4,9 +4,10 @@ from typing import ClassVar
 import pytest
 import torch
 
-from tensor_spectra.config import TensorSpectraConfig, load_config
+from tensor_spectra.config import ConfigError, TensorSpectraConfig, load_config
 from tensor_spectra.data import (
     NATURAL_LENGTH_TOLERANCE,
+    BenchmarkRegistry,
     BenchmarkSample,
     RulerAdapter,
     SyntheticAdapter,
@@ -96,12 +97,17 @@ def test_static_only_run_bypasses_tokenizer_and_adapter() -> None:
     assert load_benchmark_samples(config, None) == []
 
 
-def test_unimplemented_configured_benchmark_has_clear_error() -> None:
-    config = load_config(CONFIG_PATH)
-    config.data.benchmark = "longbench"
+def test_unimplemented_benchmark_is_rejected_by_config_and_registry() -> None:
+    # No LongBench adapter exists, so the configuration does not accept it.
+    with pytest.raises(ConfigError, match="'ruler' or 'synthetic'"):
+        load_config(CONFIG_PATH, overrides=["--data.benchmark", "longbench"])
 
-    with pytest.raises(UnknownBenchmarkError, match="registered benchmarks: ruler, synthetic"):
-        build_benchmark_adapter(config, ToyTokenizer())
+    # A registry without the configured adapter names the ones it has.
+    config = load_config(CONFIG_PATH)
+    registry = BenchmarkRegistry()
+    registry.register("ruler", RulerAdapter)
+    with pytest.raises(UnknownBenchmarkError, match="'synthetic'; registered benchmarks: ruler"):
+        build_benchmark_adapter(config, ToyTokenizer(), registry=registry)
 
 
 def test_benchmark_sample_validates_actual_length() -> None:
