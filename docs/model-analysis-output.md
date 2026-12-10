@@ -19,6 +19,13 @@ Top-level result files use `schema_version: "2.0.0"` and contain these sections:
   (see [Run-Level Aggregates](#run-level-aggregates)) and run summaries.
 - `failures`: non-fatal extraction or analysis failures recorded during the run.
 
+Every document is checked against `src/tensor_spectra/logging/result.schema.json` before it is
+written and when it is read. The schema describes the envelope, the target results (layers,
+per-matrix metrics, metric summaries, analysis blocks with their `enabled` flag), run aggregates
+and cross-target agreement. Arrays moved to the sidecar appear as `<field>_ref` (`npz://...`),
+and non-finite numbers as `null` with `<field>_non_finite: true`. Configuration-dependent
+blocks (approximation curves, similarity measures) are only checked at their top level.
+
 ## Run Metadata
 
 The `run` section records:

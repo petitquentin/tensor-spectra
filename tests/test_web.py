@@ -36,7 +36,17 @@ def _unit(layer: int, *, spectra: bool) -> dict[str, Any]:
         "unit": 0,
         "axes": {"rows": "tokens", "cols": "channels"},
         "flags": {"rope_applied": True, "hook_point": None},
-        "rank": {"effective_entropy": 1.5 + layer, "stable": 1.2 + layer},
+        "shape": [4, 2],
+        "valid": True,
+        "issues": [],
+        "spectrum": "full",
+        "norms": {"frobenius": 3.5 + layer, "spectral": 3.0 + layer, "nuclear": 4.0 + layer},
+        "rank": {
+            "algebraic": 2,
+            "effective_entropy": 1.5 + layer,
+            "stable": 1.2 + layer,
+            "numerical": {"0.01": 2},
+        },
         "energy_rank": {"0.95": 2 + layer},
         "condition_number": 3.0 + layer,
         "row_norm_stats": {"mean": 1.0 + layer},
@@ -86,6 +96,7 @@ def _target(*, spectra: bool = True, static: bool = False) -> dict[str, Any]:
             "matrix": [[1.0, 0.8], [0.8, 1.0]],
             "adjacent_curve": [0.8],
             "clustering": {
+                "enabled": True,
                 "labels": [0, 1],
                 "linkage": [[0, 1, 0.2, 2]],
             },
@@ -105,12 +116,14 @@ def _target(*, spectra: bool = True, static: bool = False) -> dict[str, Any]:
             },
             "records": [
                 {
+                    "layer": 0,
+                    "unit": 0,
                     "combined": {
                         "pareto": [
                             {"bits_per_value": 1.0, "frobenius_error": 0.4},
                             {"bits_per_value": 2.0, "frobenius_error": 0.2},
                         ]
-                    }
+                    },
                 }
             ],
         },

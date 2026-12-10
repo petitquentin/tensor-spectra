@@ -240,14 +240,7 @@
     "targets": {
       "type": "object",
       "additionalProperties": {
-        "type": "object",
-        "required": [
-          "static",
-          "axes",
-          "meta",
-          "granularity",
-          "model_summary"
-        ]
+        "$ref": "#/$defs/targetResult"
       }
     },
     "stats": {
@@ -302,26 +295,13 @@
             "type": "object"
           },
           "inter_layer_similarity": {
-            "type": "object",
-            "required": [
-              "enabled"
-            ],
-            "properties": {
-              "enabled": {
-                "type": "boolean"
-              }
-            }
+            "$ref": "#/$defs/enabledBlock"
           },
           "approximation": {
-            "type": "object",
-            "required": [
-              "enabled"
-            ],
-            "properties": {
-              "enabled": {
-                "type": "boolean"
-              }
-            }
+            "$ref": "#/$defs/enabledBlock"
+          },
+          "rope_comparison": {
+            "$ref": "#/$defs/enabledBlock"
           }
         }
       }
@@ -333,7 +313,527 @@
       ],
       "properties": {
         "cluster_label_agreement": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "adjusted_rand_index"
+            ],
+            "properties": {
+              "adjusted_rand_index": {
+                "$ref": "#/$defs/number"
+              },
+              "layers": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "number": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "metricSummary": {
+      "type": "object",
+      "required": [
+        "mean"
+      ],
+      "properties": {
+        "mean": {
+          "$ref": "#/$defs/number"
+        },
+        "p99": {
+          "$ref": "#/$defs/number"
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "non_finite_count": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "summaryByPath": {
+      "description": "Summary of every scalar metric, keyed by dotted path (e.g. rank.stable).",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/metricSummary"
+      }
+    },
+    "enabledBlock": {
+      "description": "An analysis block that may be switched off; disabled blocks may say why.",
+      "type": "object",
+      "required": [
+        "enabled"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        }
+      }
+    },
+    "spectralMetrics": {
+      "description": "Per-matrix spectral metrics (one unit of a per_unit target result).",
+      "type": "object",
+      "required": [
+        "shape",
+        "valid",
+        "issues",
+        "spectrum",
+        "norms",
+        "rank",
+        "energy_rank",
+        "condition_number"
+      ],
+      "properties": {
+        "unit": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "axes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "flags": {
           "type": "object"
+        },
+        "shape": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "analysis_dtype": {
+          "enum": [
+            "float32",
+            "float64"
+          ]
+        },
+        "valid": {
+          "type": "boolean"
+        },
+        "issues": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "spectrum": {
+          "type": "string",
+          "pattern": "^(full|truncated@[0-9]+|unavailable)$"
+        },
+        "singular_values": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/number"
+          }
+        },
+        "norms": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "required": [
+            "frobenius",
+            "spectral",
+            "nuclear"
+          ],
+          "properties": {
+            "frobenius": {
+              "$ref": "#/$defs/number"
+            },
+            "spectral": {
+              "$ref": "#/$defs/number"
+            },
+            "nuclear": {
+              "$ref": "#/$defs/number"
+            }
+          }
+        },
+        "rank": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "required": [
+            "algebraic",
+            "stable",
+            "effective_entropy",
+            "numerical"
+          ],
+          "properties": {
+            "algebraic": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "stable": {
+              "$ref": "#/$defs/number"
+            },
+            "effective_entropy": {
+              "$ref": "#/$defs/number"
+            },
+            "effective_entropy_squared": {
+              "$ref": "#/$defs/number"
+            },
+            "numerical": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "energy_rank": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "condition_number": {
+          "$ref": "#/$defs/number"
+        },
+        "rank_deficient": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "decay": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "row_norm_stats": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "col_norm_stats": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "column_stats": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "row_value_stats": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "col_value_stats": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "coherence": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "required": [
+            "value",
+            "k"
+          ],
+          "properties": {
+            "value": {
+              "$ref": "#/$defs/number"
+            },
+            "k": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "singular_vectors": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "metric_status": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "sigma_ratios": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/number"
+          }
+        },
+        "svd": {
+          "type": "object",
+          "required": [
+            "method",
+            "top_k",
+            "oversampling",
+            "power_iterations",
+            "sketch_size",
+            "seed"
+          ],
+          "properties": {
+            "method": {
+              "enum": [
+                "randomized",
+                "exact"
+              ]
+            },
+            "top_k": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "oversampling": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "power_iterations": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "sketch_size": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "seed": {
+              "type": "integer"
+            }
+          }
+        },
+        "offset": {
+          "type": "object"
+        },
+        "centered": {
+          "type": "object"
+        }
+      },
+      "patternProperties": {
+        "_ref$": {
+          "type": "string",
+          "pattern": "^npz://"
+        },
+        "_non_finite$": {
+          "const": true
+        }
+      }
+    },
+    "layerResult": {
+      "type": "object",
+      "required": [
+        "layer",
+        "layer_summary"
+      ],
+      "properties": {
+        "layer": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "layer_summary": {
+          "$ref": "#/$defs/summaryByPath"
+        },
+        "units": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/spectralMetrics"
+          }
+        }
+      }
+    },
+    "targetResult": {
+      "description": "One target's analysis (activation targets per sample, static ones in model_level).",
+      "type": "object",
+      "required": [
+        "static",
+        "axes",
+        "meta",
+        "granularity",
+        "model_summary"
+      ],
+      "properties": {
+        "static": {
+          "type": "boolean"
+        },
+        "axes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "meta": {
+          "type": "object",
+          "required": [
+            "n_layers",
+            "n_units"
+          ],
+          "properties": {
+            "n_layers": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "n_units": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "R": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "C": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "granularity": {
+          "enum": [
+            "per_unit",
+            "per_layer",
+            "per_model"
+          ]
+        },
+        "composition": {
+          "type": "object"
+        },
+        "model_summary": {
+          "$ref": "#/$defs/summaryByPath"
+        },
+        "cross_layer_trends": {
+          "type": "object"
+        },
+        "cross_unit_principal_angles": {
+          "$ref": "#/$defs/enabledBlock"
+        },
+        "inter_layer_similarity": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/enabledBlock"
+            }
+          ],
+          "properties": {
+            "measures": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object"
+              }
+            },
+            "clustering": {
+              "$ref": "#/$defs/enabledBlock"
+            },
+            "layers": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "matrix": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/number"
+                }
+              }
+            }
+          }
+        },
+        "approximation": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/enabledBlock"
+            }
+          ],
+          "properties": {
+            "low_rank": {
+              "type": "object"
+            },
+            "quantization": {
+              "type": "object"
+            },
+            "combined": {
+              "type": "object"
+            },
+            "attention_aware": {
+              "$ref": "#/$defs/enabledBlock"
+            },
+            "records": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "layer",
+                  "unit"
+                ],
+                "properties": {
+                  "layer": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "unit": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "rope_comparison": {
+          "$ref": "#/$defs/enabledBlock"
+        },
+        "layers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/layerResult"
+          }
+        }
+      },
+      "patternProperties": {
+        "_ref$": {
+          "type": "string",
+          "pattern": "^npz://"
+        },
+        "_non_finite$": {
+          "const": true
         }
       }
     }
