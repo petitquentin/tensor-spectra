@@ -33,7 +33,12 @@ import numpy as np
 
 from tensor_spectra.config import TensorSpectraConfig
 
-from .crosslayer import CrossLayerError, cluster_similarity, cross_target_agreement
+from .crosslayer import (
+    CrossLayerError,
+    cluster_similarity,
+    clustering_metric,
+    cross_target_agreement,
+)
 
 
 def _finite(value: Any) -> float | None:
@@ -202,11 +207,12 @@ def _inter_layer(
             }
         )
     clustering_config = config.cross_layer.clustering
-    source = measures.get(clustering_config.metric)
+    metric = clustering_metric(config, static=targets[0].get("static") is True)
+    source = measures.get(metric)
     if source is None:
         result["clustering"] = {
             "enabled": False,
-            "measure": clustering_config.metric,
+            "measure": metric,
             "reason": "the clustering measure was not computed for this target",
         }
         return result
@@ -214,7 +220,7 @@ def _inter_layer(
     if not np.isfinite(mean).all():
         result["clustering"] = {
             "enabled": False,
-            "measure": clustering_config.metric,
+            "measure": metric,
             "reason": "the mean similarity matrix has missing entries",
         }
         return result
@@ -230,13 +236,13 @@ def _inter_layer(
     except CrossLayerError as exc:
         result["clustering"] = {
             "enabled": False,
-            "measure": clustering_config.metric,
+            "measure": metric,
             "reason": str(exc),
         }
         return result
     result["clustering"] = {
         "enabled": True,
-        "measure": clustering_config.metric,
+        "measure": metric,
         "source": "mean similarity matrix",
         **clustering,
     }

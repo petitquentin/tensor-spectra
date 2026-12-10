@@ -11,13 +11,14 @@ from tensor_spectra.analysis import (
     adjusted_rand_index,
     analyze_cross_layer,
     cluster_similarity,
+    clustering_metric,
     compare_matrices,
     cross_target_agreement,
     linear_cka,
     run,
     similarity_matrix,
 )
-from tensor_spectra.config import load_config
+from tensor_spectra.config import ConfigError, load_config
 from tensor_spectra.extraction import MatrixRecord, TargetBundle
 
 CONFIG_PATH = Path(__file__).parent / "configs" / "tiny.yaml"
@@ -154,6 +155,38 @@ def test_static_dispatch_rejects_cka_and_runs_geometry_measures() -> None:
     assert analyzed["measures"]["cka"]["enabled"] is False
     assert "matrix" in analyzed["measures"]["principal_angles"]
     assert "matrix" in analyzed["measures"]["spectral_divergence"]
+    # Clustering falls back to the static-compatible measure instead of being disabled.
+    assert config.cross_layer.clustering.metric == "cka"
+    assert analyzed["clustering"]["enabled"] is True
+    assert analyzed["clustering"]["measure"] == "principal_angles"
+    assert len(analyzed["clustering"]["labels"]) == 2
+
+
+def test_static_clustering_metric_is_configurable_and_rejects_cka() -> None:
+    generator = torch.Generator().manual_seed(5)
+    weights = _bundle(
+        [torch.randn((6, 4), generator=generator) for _ in range(4)],
+        target="weights.q_proj",
+        static=True,
+    )
+    config = load_config(
+        CONFIG_PATH,
+        overrides=[
+            "--cross_layer.measures",
+            "[cka]",
+            "--cross_layer.clustering.static_metric",
+            "spectral_divergence",
+        ],
+    )
+    analyzed = analyze_cross_layer(weights, config)
+    # Computed on demand when the measure is not among cross_layer.measures.
+    assert "spectral_divergence" not in analyzed["measures"]
+    assert analyzed["clustering"]["enabled"] is True
+    assert analyzed["clustering"]["measure"] == "spectral_divergence"
+    assert clustering_metric(config, static=False) == "cka"
+
+    with pytest.raises(ConfigError, match="static_metric"):
+        load_config(CONFIG_PATH, overrides=["--cross_layer.clustering.static_metric", "cka"])
 
 
 def test_per_unit_hungarian_matching_handles_swapped_units() -> None:

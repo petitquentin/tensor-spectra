@@ -7,7 +7,11 @@ Layout: ``common`` (types/errors) -> ``features`` (cached per-matrix SVD/Gram/sp
 points used by the orchestrator).
 """
 
-from tensor_spectra.analysis.crosslayer.analyze import analyze_cross_layer, cross_target_agreement
+from tensor_spectra.analysis.crosslayer.analyze import (
+    analyze_cross_layer,
+    clustering_metric,
+    cross_target_agreement,
+)
 from tensor_spectra.analysis.crosslayer.clustering import (
     adjusted_rand_index,
     cluster_similarity,
@@ -25,6 +29,7 @@ __all__ = [
     "adjusted_rand_index",
     "analyze_cross_layer",
     "cluster_similarity",
+    "clustering_metric",
     "compare_matrices",
     "cross_target_agreement",
     "linear_cka",

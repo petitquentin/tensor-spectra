@@ -116,6 +116,11 @@ where token-anchored CKA is explicitly disabled. Results include symmetric simil
 adjacent-layer trajectories, deterministic clustering labels/linkage, silhouette scores, and
 cross-target adjusted Rand agreement.
 
+Clustering is target-class aware: activation targets are clustered on
+`cross_layer.clustering.metric` (default `cka`) and static weight targets on
+`cross_layer.clustering.static_metric` (default `principal_angles`; `cka` is not accepted there).
+The measure is computed for clustering even when it is not listed in `cross_layer.measures`.
+
 `cross_layer.granularity: per_unit` enables identity or Hungarian unit matching. Set
 `cross_layer.enabled: false` to skip this heavier analysis.
 

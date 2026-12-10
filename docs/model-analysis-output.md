@@ -293,7 +293,8 @@ When `cross_layer.granularity` is `per_unit`, unit matching uses either
 Clustering records:
 
 - `enabled`: whether clustering ran.
-- `measure`: source similarity measure.
+- `measure`: source similarity measure: `cross_layer.clustering.metric` for activation
+  targets, `cross_layer.clustering.static_metric` for static weight targets.
 - `method`: `agglomerative`, `spectral`, or `none`.
 - `n_clusters`: selected cluster count.
 - `labels`: cluster label for each layer.
@@ -301,7 +302,7 @@ Clustering records:
 - `silhouette`: silhouette score.
 
 Cross-target cluster agreement is calculated for targets with identical layer
-sets. Per-sample values are in `aggregates.analysis_summaries[].cross_target`;
+sets, static weight targets included (in the sample that analyzed them). Per-sample values are in `aggregates.analysis_summaries[].cross_target`;
 `aggregates.cross_target` and `aggregates.by_sequence_length.<S>.cross_target`
 compare the run-level clusters (see below). Each target pair records
 `adjusted_rand_index` and `layers`.

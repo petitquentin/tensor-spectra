@@ -70,6 +70,7 @@ cross_layer:
   clustering:
     method: agglomerative
     metric: cka
+    static_metric: principal_angles
     linkage: average
     select_k: silhouette
     fixed_k: null

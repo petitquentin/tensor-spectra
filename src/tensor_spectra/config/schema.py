@@ -205,6 +205,10 @@ class AnalysisConfig(ConfigModel):
 class ClusteringConfig(ConfigModel):
     method: Literal["agglomerative", "spectral", "none"] = "agglomerative"
     metric: Literal["cka", "principal_angles", "spectral_divergence", "procrustes", "raw"] = "cka"
+    # Static weight targets have no token axis, so token-anchored CKA is undefined for them.
+    static_metric: Literal["principal_angles", "spectral_divergence", "procrustes", "raw"] = (
+        "principal_angles"
+    )
     linkage: Literal["single", "complete", "average", "ward"] = "average"
     select_k: Literal["silhouette", "fixed", "none"] = "silhouette"
     fixed_k: Annotated[int, Field(ge=2)] | None = None
