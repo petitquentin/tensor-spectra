@@ -37,8 +37,8 @@ from tensor_spectra.viz import ViewFilters, load_results, render_figures
 DEFAULT_MODEL = "TinyLlama/TinyLlama-1.1B-Chat-v1.0"
 DEFAULT_TARGETS = "kv_cache.K,kv_cache.V,queries.Q,hidden_states"
 DEFAULT_FIGURES = (
-    "spectra,singular_values_depth,singular_value_ratio_depth,rank_depth,rank_length,heatmap,norms,"
-    "inter_layer,target_comparison"
+    "spectra,singular_values_depth,singular_value_ratio_depth,metric_depth,layer_spectra,"
+    "rank_depth,rank_length,heatmap,norms,inter_layer,target_comparison"
 )
 COMMIT_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 

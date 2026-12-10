@@ -6,6 +6,8 @@ FIGURE_NAMES = (
     "spectra",
     "singular_values_depth",
     "singular_value_ratio_depth",
+    "metric_depth",
+    "layer_spectra",
     "rank_depth",
     "rank_length",
     "heatmap",
@@ -14,3 +16,6 @@ FIGURE_NAMES = (
     "approximation",
     "target_comparison",
 )
+
+# Figures that can also be written as pgfplots data tables (``format="dat"``).
+TABLE_FIGURE_NAMES = ("metric_depth", "layer_spectra")

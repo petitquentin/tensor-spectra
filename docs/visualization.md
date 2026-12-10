@@ -12,6 +12,9 @@ For generation commands, panel-by-panel definitions, interpretation guidance, an
 
 - normalized spectral envelopes for early/middle/late depth, with 10–90% bands and fitted-decay
   annotations;
+- any stored metric (σ_k, κ, offset diagnostics, centered-spectrum ranks) against layer or relative
+  depth, several models overlaid, with mean and min-max bands over prompts; per-layer spectra;
+  both also as pgfplots data tables;
 - normalized effective/energy rank, stable rank, and condition-number profiles over depth and
   sequence length, including head/sample dispersion;
 - condition-specific layer-by-unit maps for rank, conditioning, and decay diagnostics;
@@ -45,7 +48,57 @@ uv run python -m tensor_spectra figures \
   --sequence-lengths 4096 16384
 ```
 
-To plot the largest and smallest singular values against Layer ID, as in
+### Any metric against depth, several models, pgfplots tables
+
+`metric_depth` draws chosen metrics against depth, one panel per metric and one line per
+model/length condition: the mean over units and samples (prompts), with a min-max band
+(`--band quantile` for 10-90%). A metric is a dotted path into a unit result:
+
+- `singular_values.<k>`: σ_k (1-based); `centered.singular_values.<k>` for the column-centered
+  spectrum (`analysis.offset.centered_spectrum`);
+- any stored scalar, e.g. `sigma_ratios.10` (κ = σ₁/σ₁₀ with `analysis.sigma_ratios: [10]`),
+  `offset.cos_u1_ones`, `offset.bias.to_sigma1`, `offset.mean_to_sigma1`,
+  `centered.sigma_ratios.10`, `energy_rank.0.95`, `centered.energy_rank.0.99`,
+  `rank.effective_entropy`.
+
+The default is `singular_values.1`. `--depth relative` puts every layer at the mean of its source
+decoder layers divided by the model's last layer index, in [0, 1], so models of different depths
+share one axis. With `analysis.compose: layer_group`, the axis reads "Layer group" and its ticks
+name the source layers (`0-3`). `layer_spectra` draws the mean σ_i of every layer (or layer group)
+for one condition, colored by depth, beside the centered spectrum when it was stored.
+
+```bash
+uv run python -m tensor_spectra figures \
+  --input runs/qwen25-7b runs/llama31-8b runs/qwen3-8b \
+  --out figures/kappa \
+  --only metric_depth \
+  --targets kv_cache.K \
+  --metrics singular_values.1 singular_values.10 sigma_ratios.10 centered.sigma_ratios.10 \
+  --depth relative
+```
+
+`--format dat` writes the data of `metric_depth` and `layer_spectra` instead of drawing it:
+whitespace-separated tables with a header row, one file per target and model/length condition,
+for `\addplot table` in pgfplots (`%` lines are comments; missing values are `nan`):
+
+- `<target>__metric_depth__<model>__s<length>.dat`: columns `layer`, `depth` (relative),
+  `first_layer`, `last_layer`, then `<metric>_{mean,median,min,max,q10,q90,count}` per metric,
+  with every non-alphanumeric run of the path replaced by `_` (`sigma_ratios_10_mean`);
+- `<target>__layer_spectra__<model>__s<length>.dat` (and `layer_spectra_centered`): column
+  `index`, then `l<layer>_{mean,median,min,max}` per layer.
+
+```latex
+% \usepgfplotslibrary{fillbetween}
+\pgfplotstableread{kv_cache.K__metric_depth__Qwen_Qwen2.5-7B__s16384.dat}\qwen
+\addplot[name path=hi, draw=none, forget plot] table[x=depth, y=sigma_ratios_10_max] {\qwen};
+\addplot[name path=lo, draw=none, forget plot] table[x=depth, y=sigma_ratios_10_min] {\qwen};
+\addplot[fill opacity=0.2, forget plot] fill between[of=hi and lo];
+\addplot table[x=depth, y=sigma_ratios_10_mean] {\qwen};
+```
+
+### Largest and smallest singular values per layer
+
+To plot the largest and smallest singular values against the layer, as in
 [`image.png`](image.png), run:
 
 ```bash

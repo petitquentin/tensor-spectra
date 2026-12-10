@@ -486,7 +486,7 @@ def test_singular_value_depth_figure_matches_raw_endpoints_and_keeps_zero() -> N
         assert figure is not None
         axis = figure.axes[0]
         assert axis.get_yscale() == scale
-        assert axis.get_xlabel() == "Layer ID"
+        assert axis.get_xlabel() == "Layer"
         np.testing.assert_allclose(axis.lines[0].get_ydata(), [15])
         np.testing.assert_allclose(axis.lines[1].get_ydata(), [minimum])
         plt.close(figure)
@@ -576,3 +576,295 @@ def test_ratio_retains_infinity_and_excludes_truncated_spectra() -> None:
             )
             is None
         )
+
+
+# Depth profiles of arbitrary metrics, layer spectra, and pgfplots tables --------------------
+
+
+def _offset_bundle(n_layers: int, seed: int) -> TargetBundle:
+    generator = torch.Generator().manual_seed(seed)
+    records = []
+    for layer in range(n_layers):
+        for unit in range(2):
+            noise = torch.randn(12, 3, generator=generator)
+            offset = torch.tensor([4.0 + layer, -2.0, 1.0])
+            records.append(
+                MatrixRecord(
+                    target="kv_cache.K",
+                    layer=layer,
+                    unit=unit,
+                    matrix=noise + offset,
+                    axes={"rows": "tokens", "cols": "channels"},  # type: ignore[arg-type]
+                    flags={"rope_applied": False, "hook_point": None},
+                )
+            )
+    return TargetBundle(
+        target="kv_cache.K",
+        static=False,
+        records=records,
+        meta={
+            "n_layers": n_layers,
+            "n_units": 2,
+            "R": 12,
+            "C": 3,
+            "runtime_dtype": "float32",
+            "kernel_forced": False,
+        },
+    )
+
+
+def _composed_result(tmp_path: Path, model: str, n_layers: int) -> Path:
+    from tensor_spectra.logging.io import LoggedSample, write_many
+
+    config = load_config(CONFIG_PATH)
+    config.model.hf_id = model
+    config.targets.selected = ["kv_cache.K"]
+    config.output.verbosity = "full"
+    config.output.save_sidecar_npz = False
+    config.analysis.compose = "layer_group"
+    config.analysis.layer_group_size = 2
+    config.analysis.sigma_ratios = [2]
+    config.analysis.offset.enabled = True
+    samples = [
+        LoggedSample(
+            sample_id,
+            run([_offset_bundle(n_layers, seed=10 * n_layers + sample_id)], config),
+            {
+                "sample_id": sample_id,
+                "task": "viz",
+                "target_length": 12,
+                "actual_length": 12,
+                "source_index": sample_id,
+                "metadata": {},
+            },
+        )
+        for sample_id in range(3)
+    ]
+    return write_many(
+        samples,
+        config,
+        output_path=tmp_path / _slug_model(model) / "result.json",
+        environment=STABLE_ENVIRONMENT,
+        written_at="fixed",
+    )
+
+
+def _slug_model(model: str) -> str:
+    return model.replace("/", "_")
+
+
+def test_metric_value_resolves_paths_spectra_and_dotted_keys() -> None:
+    from tensor_spectra.viz.data import metric_value
+
+    unit = {
+        "singular_values": [9.0, 3.0, 1.0],
+        "energy_rank": {"0.95": 2},
+        "sigma_ratios": {"2": 3.0},
+        "condition_number": float("inf"),
+        "offset": {"cos_u1_ones": 0.99, "bias": None},
+        "centered": {"singular_values": [2.0, 1.0], "energy_rank": {"0.9": 1}},
+        "valid": True,
+    }
+    path = Path("result.json")
+    assert metric_value(unit, "singular_values.1", path) == 9.0
+    assert metric_value(unit, "singular_values.3", path) == 1.0
+    assert metric_value(unit, "singular_values.4", path) is None
+    assert metric_value(unit, "singular_values.0", path) is None
+    assert metric_value(unit, "centered.singular_values.2", path) == 1.0
+    assert metric_value(unit, "energy_rank.0.95", path) == 2.0
+    assert metric_value(unit, "centered.energy_rank.0.9", path) == 1.0
+    assert metric_value(unit, "sigma_ratios.2", path) == 3.0
+    assert metric_value(unit, "offset.cos_u1_ones", path) == 0.99
+    assert metric_value(unit, "offset.bias.to_sigma1", path) is None
+    assert metric_value(unit, "condition_number", path) is None
+    assert metric_value(unit, "valid", path) is None
+    assert metric_value(unit, "missing.path", path) is None
+
+
+def test_metric_depth_profiles_follow_layer_groups_across_samples(tmp_path: Path) -> None:
+    from tensor_spectra.viz.data import depth_axis_label, metric_depth_profiles
+
+    runs = load_results([_composed_result(tmp_path, "test/deep", 5)])
+    occurrences = select_targets(runs)["kv_cache.K"]
+    assert depth_axis_label(occurrences) == "Layer group"
+    assert depth_axis_label(occurrences, "relative") == "Relative depth"
+
+    rows = metric_depth_profiles(occurrences, "singular_values.1")
+    # Layers 0-1 and 2-3 are composed; trailing layer 4 is dropped but still sets the span.
+    assert [row["layer"] for row in rows] == [0, 1]
+    assert [row["source_layers"] for row in rows] == [[0, 1], [2, 3]]
+    assert [row["relative_depth"] for row in rows] == pytest.approx([0.125, 0.625])
+    for row in rows:
+        expected = [
+            occurrence.result["layers"][row["layer"]]["units"][0]["singular_values"][0]
+            for occurrence in occurrences
+        ]
+        assert row["count"] == 3
+        assert row["mean"] == pytest.approx(np.mean(expected))
+        assert (row["min"], row["max"]) == pytest.approx((min(expected), max(expected)))
+
+    ratio = metric_depth_profiles(occurrences, "sigma_ratios.2")
+    cosine = metric_depth_profiles(occurrences, "offset.cos_u1_ones")
+    centered = metric_depth_profiles(occurrences, "centered.singular_values.1")
+    assert all(row["min"] >= 1 for row in ratio)
+    assert all(0.9 < row["mean"] <= 1 for row in cosine)
+    # Removing the column mean removes the dominant direction.
+    assert all(c["mean"] < r["mean"] for c, r in zip(centered, rows, strict=True))
+    assert metric_depth_profiles(occurrences, "no.such.metric") == []
+
+
+def test_layer_spectrum_profiles_summarize_raw_and_centered(tmp_path: Path) -> None:
+    from tensor_spectra.viz.data import layer_spectrum_profiles
+
+    occurrences = select_targets(load_results([_composed_result(tmp_path, "test/m", 4)]))[
+        "kv_cache.K"
+    ]
+    raw = layer_spectrum_profiles(occurrences)
+    centered = layer_spectrum_profiles(occurrences, centered=True)
+    assert [row["layer"] for row in raw] == [0, 1]
+    assert [row["count"] for row in raw] == [3, 3]
+    first = np.asarray(
+        [item.result["layers"][0]["units"][0]["singular_values"] for item in occurrences]
+    )
+    np.testing.assert_allclose(raw[0]["mean"], first.mean(axis=0))
+    np.testing.assert_allclose(raw[0]["max"], first.max(axis=0))
+    # Two layers of two 3-channel heads side by side: 12 x 12 composed matrices.
+    assert list(raw[0]["index"]) == list(range(1, 13))
+    assert len(centered) == 2
+    assert np.all(centered[0]["mean"] < raw[0]["mean"][0])
+
+
+def _read_table(path: Path) -> np.ndarray:
+    """Parse a pgfplots table as pgfplots does: ``%`` lines are comments, then a header row."""
+    lines = [line for line in path.read_text().splitlines() if not line.startswith("%")]
+    return np.genfromtxt(lines, names=True)
+
+
+def test_dat_tables_hold_depth_profiles_and_layer_spectra(tmp_path: Path) -> None:
+    from tensor_spectra.viz.data import layer_spectrum_profiles, metric_depth_profiles
+
+    results = tmp_path / "results"
+    paths = [
+        _composed_result(results, "test/deep", 9),
+        _composed_result(results, "test/shallow", 5),
+    ]
+    runs = load_results(paths)
+    output = tmp_path / "tables"
+    metrics = ["singular_values.1", "energy_rank.0.95"]
+    written = render_figures(runs, output, format="dat", metrics=metrics)
+    assert sorted(path.name for path in written) == [
+        "kv_cache.K__layer_spectra__test_deep__s12.dat",
+        "kv_cache.K__layer_spectra__test_shallow__s12.dat",
+        "kv_cache.K__layer_spectra_centered__test_deep__s12.dat",
+        "kv_cache.K__layer_spectra_centered__test_shallow__s12.dat",
+        "kv_cache.K__metric_depth__test_deep__s12.dat",
+        "kv_cache.K__metric_depth__test_shallow__s12.dat",
+    ]
+    occurrences = [
+        item for item in select_targets(runs)["kv_cache.K"] if item.run.model == "test/deep"
+    ]
+
+    table = _read_table(output / "kv_cache.K__metric_depth__test_deep__s12.dat")
+    rows = metric_depth_profiles(occurrences, "singular_values.1")
+    assert list(table["layer"]) == [0, 1, 2, 3]
+    assert list(table["first_layer"]) == [0, 2, 4, 6]
+    assert list(table["last_layer"]) == [1, 3, 5, 7]
+    np.testing.assert_allclose(table["depth"], [row["relative_depth"] for row in rows])
+    for statistic in ("mean", "min", "max", "q10", "q90", "count"):
+        np.testing.assert_allclose(
+            table[f"singular_values_1_{statistic}"],
+            [row[statistic] for row in rows],
+            rtol=1e-8,
+        )
+    assert "energy_rank_0_95_mean" in table.dtype.names
+
+    spectra = _read_table(output / "kv_cache.K__layer_spectra__test_deep__s12.dat")
+    profiles = layer_spectrum_profiles(occurrences)
+    assert list(spectra["index"]) == list(range(1, 13))
+    np.testing.assert_allclose(spectra["l3_mean"], profiles[3]["mean"], rtol=1e-8)
+
+    with pytest.raises(ValueError, match="format dat supports only"):
+        render_figures(runs, output, format="dat", only=["spectra"])
+    with pytest.raises(ValueError, match="depth must be"):
+        render_figures(runs, output, only=["metric_depth"], depth="absolute")
+
+
+def test_metric_depth_overlays_models_on_relative_depth(tmp_path: Path) -> None:
+    paths = [
+        _composed_result(tmp_path, "test/deep", 9),
+        _composed_result(tmp_path, "test/shallow", 5),
+    ]
+    occurrences = select_targets(load_results(paths))["kv_cache.K"]
+    figure = build_figure(
+        "metric_depth",
+        "kv_cache.K",
+        occurrences,
+        metrics=["singular_values.1", "sigma_ratios.2", "offset.cos_u1_ones"],
+        depth="relative",
+        band="quantile",
+    )
+    assert figure is not None
+    assert len(figure.axes) == 3
+    for axis in figure.axes:
+        assert axis.get_xlabel() == "Relative depth"
+        assert len(axis.get_lines()) == 2
+        xs = [line.get_xdata() for line in axis.get_lines()]
+        assert all(0 <= value <= 1 for x in xs for value in x)
+    assert figure.axes[1].get_ylabel() == r"$\sigma_1/\sigma_{2}$"
+
+    single = build_figure(
+        "metric_depth",
+        "kv_cache.K",
+        [item for item in occurrences if item.run.model == "test/deep"],
+    )
+    assert single is not None
+    axis = single.axes[0]
+    assert axis.get_xlabel() == "Layer group"
+    assert [tick.get_text() for tick in axis.get_xticklabels()] == ["0-1", "2-3", "4-5", "6-7"]
+
+
+def test_cli_renders_metric_depth_and_layer_spectra(tmp_path: Path) -> None:
+    paths = [
+        _composed_result(tmp_path / "results", "test/deep", 9),
+        _composed_result(tmp_path / "results", "test/shallow", 5),
+    ]
+    output = tmp_path / "figures"
+    code = runner.main(
+        [
+            "figures",
+            "--input",
+            str(tmp_path / "results"),
+            "--out",
+            str(output),
+            "--only",
+            "metric_depth,layer_spectra",
+            "--metrics",
+            "singular_values.1,offset.cos_u1_ones",
+            "--depth",
+            "relative",
+            "--dpi",
+            "60",
+        ]
+    )
+    assert code == 0
+    assert len(paths) == 2
+    assert sorted(path.name for path in output.iterdir()) == [
+        "kv_cache.K__layer_spectra__test_deep__s12.png",
+        "kv_cache.K__layer_spectra__test_shallow__s12.png",
+        "kv_cache.K__metric_depth.png",
+    ]
+    code = runner.main(
+        [
+            "figures",
+            "--input",
+            str(tmp_path / "results"),
+            "--out",
+            str(output / "dat"),
+            "--format",
+            "dat",
+            "--only",
+            "metric_depth",
+        ]
+    )
+    assert code == 0
+    assert len(list((output / "dat").glob("*.dat"))) == 2

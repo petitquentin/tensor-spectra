@@ -77,7 +77,12 @@ def _parser() -> argparse.ArgumentParser:
     figures_parser.add_argument(
         "--input", nargs="+", required=True, help="result JSON file(s) or directories"
     )
-    figures_parser.add_argument("--format", choices=("png", "pgf"), default="png")
+    figures_parser.add_argument(
+        "--format",
+        choices=("png", "pgf", "dat"),
+        default="png",
+        help="dat writes pgfplots data tables of metric_depth and layer_spectra",
+    )
     figures_parser.add_argument("--out", required=True, help="output directory")
     figures_parser.add_argument(
         "--only",
@@ -90,6 +95,24 @@ def _parser() -> argparse.ArgumentParser:
     figures_parser.add_argument("--layers", nargs="+", type=int)
     figures_parser.add_argument("--units", nargs="+", type=int)
     figures_parser.add_argument("--dpi", type=int, default=200)
+    figures_parser.add_argument(
+        "--metrics",
+        nargs="+",
+        help="metric_depth paths (space/comma separated), e.g. singular_values.1 "
+        "sigma_ratios.10 offset.cos_u1_ones centered.energy_rank.0.95",
+    )
+    figures_parser.add_argument(
+        "--depth",
+        choices=("layer", "relative"),
+        default="layer",
+        help="metric_depth x axis: layer index, or relative depth to overlay models",
+    )
+    figures_parser.add_argument(
+        "--band",
+        choices=("minmax", "quantile"),
+        default="minmax",
+        help="metric_depth band over units and samples: min-max or 10-90%%",
+    )
     explore_parser = subparsers.add_parser("explore", help="launch the interactive web explorer")
     explore_parser.add_argument(
         "--input",
@@ -146,8 +169,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 only=only,
                 filters=filters,
                 dpi=args.dpi,
+                metrics=_split_values(args.metrics),
+                depth=args.depth,
+                band=args.band,
             )
-            print(f"Wrote {len(paths)} figure(s) to {Path(args.out)}")
+            kind = "table" if args.format == "dat" else "figure"
+            print(f"Wrote {len(paths)} {kind}(s) to {Path(args.out)}")
             return 0
         if args.command != "run":
             parser.error(f"unsupported command: {args.command}")

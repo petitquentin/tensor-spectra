@@ -11,6 +11,7 @@ from matplotlib.figure import Figure
 from tensor_spectra.viz.data import (
     TargetOccurrence,
     ViewFilters,
+    depth_axis_label,
     rank_depth_profiles,
     rank_length_profiles,
 )
@@ -41,7 +42,7 @@ def rank_depth_figure(
             axis.set_axis_off()
             continue
         plot_profile(axis, rows, x_key="layer", representative_lengths=True)
-        axis.set_xlabel("Layer")
+        axis.set_xlabel(depth_axis_label(occurrences))
         axis.set_ylabel(ylabel)
         axis.set_title(title)
         if name in {"effective_rank", "energy_rank_0.95"}:

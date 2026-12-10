@@ -3,11 +3,21 @@
 Shared by the static figures (``viz.figures``) and the web explorer (``web``).
 ``results`` loads/selects runs and target occurrences; ``common`` holds condition grouping
 and summary helpers; the remaining modules mirror the figure families (``spectra``,
-``ranks``, ``heatmap``, ``norms``, ``inter_layer``, ``approximation``).
+``depth``, ``ranks``, ``heatmap``, ``norms``, ``inter_layer``, ``approximation``), and
+``tables`` formats depth profiles and layer spectra as pgfplots data tables.
 """
 
 from tensor_spectra.viz.data.approximation import approximation_data
 from tensor_spectra.viz.data.common import condition_label, representative_occurrences
+from tensor_spectra.viz.data.depth import (
+    BANDS,
+    DEPTH_AXES,
+    depth_axis_label,
+    layer_positions,
+    layer_spectrum_profiles,
+    metric_depth_profiles,
+    metric_value,
+)
 from tensor_spectra.viz.data.heatmap import heatmap_data
 from tensor_spectra.viz.data.inter_layer import cluster_agreement_series, inter_layer_data
 from tensor_spectra.viz.data.norms import norm_depth_profiles, norm_series
@@ -34,8 +44,15 @@ from tensor_spectra.viz.data.spectra import (
     spectral_envelopes,
     spectrum_series,
 )
+from tensor_spectra.viz.data.tables import (
+    format_table,
+    layer_spectra_table,
+    metric_depth_table,
+)
 
 __all__ = [
+    "BANDS",
+    "DEPTH_AXES",
     "RANK_METRIC_PATHS",
     "ResultRun",
     "TargetOccurrence",
@@ -44,11 +61,19 @@ __all__ = [
     "approximation_data",
     "cluster_agreement_series",
     "condition_label",
+    "depth_axis_label",
     "discover_result_paths",
+    "format_table",
     "heatmap_data",
     "inter_layer_data",
     "iter_units",
+    "layer_positions",
+    "layer_spectra_table",
+    "layer_spectrum_profiles",
     "load_results",
+    "metric_depth_profiles",
+    "metric_depth_table",
+    "metric_value",
     "norm_depth_profiles",
     "norm_series",
     "rank_depth_profiles",
