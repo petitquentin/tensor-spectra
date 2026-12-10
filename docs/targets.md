@@ -27,6 +27,11 @@ itself fails, it is replayed once per plugin; a replayed plugin runs without the
 of the others (e.g. without the eager attention forced by `attention_probs`). `targets=[...]`
 captures a subset of `targets.selected`.
 
+No target reads the logits, so the forward asks for the last position's only
+(`logits_to_keep=1`, or `num_logits_to_keep=1` on older Transformers) when the model's forward
+accepts it. At long context this removes the `[L, vocab]` logits tensor, about 9 GiB in float32
+for a 152k vocabulary at 16k tokens.
+
 Each `MatrixRecord` carries explicit axis semantics and RoPE flags. Each `TargetBundle` records
 the layer/unit counts, matrix shape, original runtime dtype, and whether the attention kernel was
 forced. GQA/MQA retains only distinct KV heads by default; set `targets.kv_cache.expand_gqa: true`
