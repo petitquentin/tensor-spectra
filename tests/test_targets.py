@@ -10,7 +10,7 @@ from transformers.models.llama.modeling_llama import apply_rotary_pos_emb
 
 from tensor_spectra.analysis import run as analyze_targets
 from tensor_spectra.cli import runner
-from tensor_spectra.config import load_config
+from tensor_spectra.config import ConfigError, load_config
 from tensor_spectra.extraction import (
     CaptureError,
     UnsupportedTargetError,
@@ -178,9 +178,19 @@ def test_attention_probabilities_guard_causality_and_truncated_svd() -> None:
     exact = torch.linalg.svdvals(bundle.records[0].matrix)[:2]
     torch.testing.assert_close(approximate, exact, rtol=1e-5, atol=1e-6)
     analysis = analyze_targets({"attention_probs": bundle}, config)
-    assert (
-        analysis["targets"]["attention_probs"]["layers"][0]["units"][0]["spectrum"] == "truncated@2"
-    )
+    target = analysis["targets"]["attention_probs"]
+    unit = target["layers"][0]["units"][0]
+    assert unit["spectrum"] == "truncated@2"
+    # Row/column statistics are exact even though the spectrum is randomized.
+    assert unit["row_norm_stats"] is not None
+    assert unit["col_norm_stats"] is not None
+    layer, head = target["layers"][0]["layer"], unit["unit"]
+    assert unit["svd"]["seed"] == config.seed + 1_000_003 * layer + (head or 0)
+    assert unit["svd"]["top_k"] == 2
+    assert unit["svd"]["oversampling"] == config.targets.attention_probs.oversampling
+    assert unit["svd"]["power_iterations"] == config.targets.attention_probs.power_iterations
+    # Provenance is recorded per matrix, not averaged into the summaries.
+    assert not any(path.startswith("svd.") for path in target["model_summary"])
 
     config.data.sequence_lengths = [7]
     with pytest.raises(UnsupportedTargetError, match="exceeds max_sequence_length"):
@@ -574,3 +584,62 @@ def test_stored_rotations_map_pre_rope_captures_to_post_rope(family: str) -> Non
             assert rotated.dtype == torch.float64
             torch.testing.assert_close(rotated.float(), after.matrix, rtol=1e-5, atol=1e-5)
     assert capture_targets(model, input_ids, config)["kv_cache.K"].rotations is not None
+
+
+@pytest.mark.parametrize("compose", ["head", "layer"])
+def test_rope_comparison_rotates_the_pre_rope_capture_in_one_run(compose: str) -> None:
+    model = _model()
+    config = load_config(
+        CONFIG_PATH,
+        overrides=[
+            "--targets.selected",
+            "[kv_cache.K, queries.Q]",
+            "--targets.kv_cache.source",
+            "hooks",
+            "--targets.kv_cache.rope",
+            "pre",
+            "--targets.queries.rope",
+            "pre",
+            "--analysis.rope_comparison",
+            "true",
+            "--analysis.compose",
+            compose,
+            "--approximation.enabled",
+            "false",
+        ],
+    )
+    input_ids = torch.tensor([[3, 9, 14, 27, 31, 40, 52, 60]])
+    bundles = capture_targets(model, input_ids, config)
+    assert bundles["kv_cache.K"].rotations is not None
+    result = analyze_targets(bundles, config)
+
+    # Reference: the post-RoPE capture the model attends with, analyzed the same way.
+    config.targets.kv_cache.rope = "post"
+    config.targets.queries.rope = "post"
+    config.analysis.rope_comparison = False
+    post = analyze_targets(capture_targets(model, input_ids, config), config)
+    for target in ("kv_cache.K", "queries.Q"):
+        comparison = result["targets"][target]["rope_comparison"]
+        assert comparison["enabled"] is True
+        expected = post["targets"][target]["layers"]
+        records = comparison["records"]
+        units = [unit for layer in expected for unit in layer["units"]]
+        assert len(records) == len(units)
+        for record, unit in zip(records, units, strict=True):
+            assert record["post"]["spectral_norm"] == pytest.approx(
+                unit["norms"]["spectral"], rel=1e-5
+            )
+            assert record["post"]["stable_rank"] == pytest.approx(unit["rank"]["stable"], rel=1e-4)
+            # RoPE rotates each token row: the Frobenius norm is unchanged.
+            assert record["post"]["frobenius_norm"] == pytest.approx(
+                record["pre"]["frobenius_norm"], rel=1e-5
+            )
+        assert any(record["spectrum_relative_change"] > 1e-3 for record in records)
+        summary = comparison["summary"]
+        assert summary["pre"]["spectral_norm"] > 0 and summary["post"]["stable_rank"] > 0
+        assert ("composition" in comparison) is (compose != "head")
+
+
+def test_rope_comparison_needs_a_pre_rope_capture() -> None:
+    with pytest.raises(ConfigError, match="rope_comparison rotates pre-RoPE captures"):
+        load_config(CONFIG_PATH, overrides=["--analysis.rope_comparison", "true"])

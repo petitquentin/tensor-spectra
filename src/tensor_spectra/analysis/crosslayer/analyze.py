@@ -6,11 +6,17 @@ from itertools import combinations
 from typing import Any
 
 from tensor_spectra.analysis.crosslayer.clustering import adjusted_rand_index, cluster_similarity
-from tensor_spectra.analysis.crosslayer.common import CrossLayerError
+from tensor_spectra.analysis.crosslayer.common import CrossLayerError, MeasureName
 from tensor_spectra.analysis.crosslayer.similarity import FeatureCache, similarity_matrix
 from tensor_spectra.config import TensorSpectraConfig
 from tensor_spectra.extraction import TargetBundle
 from tensor_spectra.spectral.decomposition import DecompositionCache
+
+
+def clustering_metric(config: TensorSpectraConfig, *, static: bool) -> MeasureName:
+    """The similarity measure layers are clustered on: ``static_metric`` for weight targets."""
+    clustering = config.cross_layer.clustering
+    return clustering.static_metric if static else clustering.metric
 
 
 def analyze_cross_layer(
@@ -43,7 +49,7 @@ def analyze_cross_layer(
             measures[measure] = {"enabled": False, "error": str(exc)}
 
     clustering_config = config.cross_layer.clustering
-    clustering_measure = clustering_config.metric
+    clustering_measure = clustering_metric(config, static=bundle.static)
     clustering_source = measures.get(clustering_measure)
     if not isinstance(clustering_source, dict) or "matrix" not in clustering_source:
         try:

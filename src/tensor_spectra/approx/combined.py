@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from itertools import product
 from typing import Any
 
+import numpy as np
 import torch
 
 from tensor_spectra.approx.low_rank import (
@@ -191,6 +192,26 @@ def combined_pareto(
                     "right_entropy_bits": right_entropy,
                 }
             surface.append(point)
+    result: dict[str, Any] = {
+        "dense_baseline_bits": rows * columns * 32,
+        **_operating_points(surface, budgets_bits_per_value, paired=paired),
+    }
+    customized = left is not None or right is not None
+    if customized or not paired or factorization != "u_sigma" or center or occupied_levels:
+        result["factors"] = {
+            "factorization": factorization,
+            "centered": center,
+            "paired_bits": paired,
+            "left": left_options.describe(),
+            "right": right_options.describe(),
+        }
+    return result
+
+
+def _operating_points(
+    surface: list[dict[str, Any]], budgets_bits_per_value: Sequence[float], *, paired: bool
+) -> dict[str, Any]:
+    """Pareto front of ``surface`` and its lowest-error point under each memory budget."""
     pareto: list[dict[str, Any]] = []
     best_error = math.inf
     for point in sorted(surface, key=lambda item: (item["total_bits"], item["frobenius_error"])):
@@ -220,7 +241,6 @@ def combined_pareto(
             selection["chosen_right_bits"] = selected["right_bits"] if selected else None
         selections.append(selection)
     result: dict[str, Any] = {
-        "dense_baseline_bits": rows * columns * 32,
         "surface": surface,
         "pareto": pareto,
         "budgets_bits_per_value": budgets,
@@ -232,13 +252,56 @@ def combined_pareto(
     if not paired:
         result["chosen_left_bits"] = [item["chosen_left_bits"] for item in selections]
         result["chosen_right_bits"] = [item["chosen_right_bits"] for item in selections]
-    customized = left is not None or right is not None
-    if customized or not paired or factorization != "u_sigma" or center or occupied_levels:
-        result["factors"] = {
-            "factorization": factorization,
-            "centered": center,
-            "paired_bits": paired,
-            "left": left_options.describe(),
-            "right": right_options.describe(),
-        }
     return result
+
+
+def _configuration(point: Mapping[str, Any]) -> tuple[int, int | None, int | None]:
+    """The ``(rank, left bits, right bits)`` a surface point was evaluated at."""
+    return (
+        point["rank"],
+        point.get("left_bits", point["bits"]),
+        point.get("right_bits", point["bits"]),
+    )
+
+
+def shared_operating_points(
+    results: Sequence[Mapping[str, Any]], budgets_bits_per_value: Sequence[float]
+) -> dict[str, Any]:
+    """One ``(rank, bits)`` for every matrix: budgets selected on the aggregate surface.
+
+    ``results`` are :func:`combined_pareto` outputs of several matrices. A configuration
+    evaluated for all of them becomes one aggregate point: ``frobenius_error`` is the mean
+    of their relative errors, ``total_bits`` their sum and ``bits_per_value`` the total
+    over all their values. Pareto front and budget selections are then taken on these
+    points, so each chosen rank and width yields the reported error.
+    """
+    if not results:
+        raise ApproximationError("shared operating points need at least one combined result")
+    paired = "chosen_left_bits" not in results[0]
+    by_configuration: dict[tuple[int, int | None, int | None], list[Mapping[str, Any]]] = {}
+    for result in results:
+        for point in result["surface"]:
+            by_configuration.setdefault(_configuration(point), []).append(point)
+    values = sum(result["dense_baseline_bits"] // 32 for result in results)
+    surface: list[dict[str, Any]] = []
+    for configuration, points in by_configuration.items():
+        if len(points) != len(results):
+            continue
+        rank, left_bits, right_bits = configuration
+        total_bits = sum(point["total_bits"] for point in points)
+        aggregate: dict[str, Any] = {
+            "rank": rank,
+            "bits": left_bits if left_bits == right_bits else None,
+            "frobenius_error": float(np.mean([point["frobenius_error"] for point in points])),
+            "total_bits": total_bits,
+            "total_bytes": math.ceil(total_bits / 8),
+            "bits_per_value": total_bits / values,
+        }
+        if not paired:
+            aggregate["left_bits"] = left_bits
+            aggregate["right_bits"] = right_bits
+        surface.append(aggregate)
+    return {
+        "matrix_count": len(results),
+        **_operating_points(surface, budgets_bits_per_value, paired=paired),
+    }

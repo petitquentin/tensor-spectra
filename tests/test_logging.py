@@ -377,3 +377,93 @@ def test_results_are_compact_and_column_vectors_follow_the_sidecar(
     else:
         assert len(stats["dynamic_range"]) == 4
         assert len(stats["excess_kurtosis"]) == 4
+
+
+def _written(tmp_path: Path, config: TensorSpectraConfig, bundles: Any) -> dict[str, Any]:
+    analysis = run(bundles, config)
+    path = write(
+        analysis,
+        config,
+        output_path=tmp_path / f"{len(list(tmp_path.iterdir()))}" / "result.json",
+        environment=STABLE_ENVIRONMENT,
+        written_at="2026-01-01T00:00:00+00:00",
+    )
+    return read(path)
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        [],
+        ["--output.verbosity", "full", "--analysis.compute_singular_vectors", "true"],
+        ["--output.verbosity", "summary", "--output.save_sidecar_npz", "false"],
+        ["--analysis.granularity", "per_layer", "--analysis.compose", "layer"],
+        ["--analysis.granularity", "per_model", "--analysis.sigma_ratios", "[2]"],
+    ],
+)
+def test_real_documents_match_the_detailed_target_schema(
+    tmp_path: Path, overrides: list[str]
+) -> None:
+    from tensor_spectra.testing import synthetic_bundles
+
+    config = load_config(CONFIG_PATH, overrides=overrides)
+    config.targets.selected = [
+        "kv_cache.K",
+        "kv_cache.V",
+        "queries.Q",
+        "attention_probs",
+        "weights.up_proj",
+    ]
+    bundles = synthetic_bundles("golden", targets=tuple(config.targets.selected))
+    # write() validates before writing and read() validates again.
+    document = _written(tmp_path, config, bundles)
+    jsonschema.validate(document, load_schema())
+
+
+def _target(document: dict[str, Any]) -> dict[str, Any]:
+    return document["samples"][0]["targets"]["kv_cache.K"]
+
+
+@pytest.mark.parametrize(
+    ("corrupt", "location"),
+    [
+        (lambda doc: _target(doc).update(granularity="per_head"), "granularity"),
+        (
+            lambda doc: _target(doc)["model_summary"]["rank.stable"].update(count=-1),
+            "rank.stable",
+        ),
+        (lambda doc: _target(doc)["layers"][0].pop("layer_summary"), "layers.0"),
+        (
+            lambda doc: _target(doc)["layers"][0]["units"][0].update(spectrum="partial"),
+            "units.0.spectrum",
+        ),
+        (
+            lambda doc: _target(doc)["layers"][0]["units"][0]["rank"].update(algebraic=1.5),
+            "rank.algebraic",
+        ),
+        (
+            lambda doc: _target(doc)["layers"][0]["units"][0].update(singular_values_ref="x.npz"),
+            "singular_values_ref",
+        ),
+        (lambda doc: _target(doc)["inter_layer_similarity"].pop("enabled"), "inter_layer"),
+        (lambda doc: _target(doc)["approximation"]["records"][0].pop("layer"), "records.0"),
+    ],
+)
+def test_schema_rejects_malformed_target_internals(
+    tmp_path: Path, corrupt: Any, location: str
+) -> None:
+    analysis, config = mixed_analysis()
+    path = write(
+        analysis,
+        config,
+        output_path=tmp_path / "result.json",
+        environment=STABLE_ENVIRONMENT,
+        written_at="2026-01-01T00:00:00+00:00",
+    )
+    document = read(path)
+    corrupt(document)
+    with pytest.raises(jsonschema.ValidationError) as error:
+        jsonschema.validate(document, load_schema())
+    assert location in ".".join(str(part) for part in error.value.absolute_path) + str(
+        error.value.message
+    )

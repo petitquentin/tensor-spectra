@@ -9,6 +9,7 @@ import torch
 
 from tensor_spectra.analysis.crosslayer.common import CrossLayerError, MeasureName, PairComparison
 from tensor_spectra.analysis.crosslayer.features import MatrixFeatures, as_features
+from tensor_spectra.analysis.subspaces import principal_angles64
 
 
 def _cka(x: MatrixFeatures, y: MatrixFeatures) -> float:
@@ -56,8 +57,7 @@ def _subspace_comparison(
     k = min(top_k, min(x.shape), min(y.shape))
     if k <= 0:
         raise CrossLayerError("principal-angle comparison has no available subspace dimensions")
-    cosines = torch.linalg.svdvals(x.basis(side, k).transpose(0, 1) @ y.basis(side, k)).clamp(0, 1)
-    angles = torch.acos(cosines)
+    angles = principal_angles64(x.basis(side, k), y.basis(side, k))
     chordal = torch.sqrt(torch.sin(angles).square().sum())
     normalized_distance = float((chordal / math.sqrt(k)).clamp(0, 1).item())
     return PairComparison(

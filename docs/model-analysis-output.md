@@ -19,6 +19,13 @@ Top-level result files use `schema_version: "2.0.0"` and contain these sections:
   (see [Run-Level Aggregates](#run-level-aggregates)) and run summaries.
 - `failures`: non-fatal extraction or analysis failures recorded during the run.
 
+Every document is checked against `src/tensor_spectra/logging/result.schema.json` before it is
+written and when it is read. The schema describes the envelope, the target results (layers,
+per-matrix metrics, metric summaries, analysis blocks with their `enabled` flag), run aggregates
+and cross-target agreement. Arrays moved to the sidecar appear as `<field>_ref` (`npz://...`),
+and non-finite numbers as `null` with `<field>_non_finite: true`. Configuration-dependent
+blocks (approximation curves, similarity measures) are only checked at their top level.
+
 ## Run Metadata
 
 The `run` section records:
@@ -87,6 +94,15 @@ Every target result contains:
   analysis is enabled.
 - `layers`: per-layer output when `analysis.granularity` is `per_unit` or
   `per_layer`.
+- `rope_comparison` (`kv_cache.K` and `queries.Q` with `analysis.rope_comparison`): the
+  pre-RoPE capture against the same matrices rotated by the model's RoPE, composed like the
+  target and analyzed by the same fp32 engine. `records` hold, per `layer`/`unit`, `pre` and
+  `post` (`spectral_norm`, `frobenius_norm`, `stable_rank`, `effective_rank`,
+  `energy_rank`, `condition_number`, and `sigma_ratios` when configured) and
+  `spectrum_relative_change` (`||s_post - s_pre|| / ||s_pre||`); `summary` holds the mean of
+  each `pre` / `post` metric over the records and the mean and max spectrum change;
+  `composition` repeats the target's. A target captured after RoPE reports
+  `enabled: false` and a `reason`.
 
 The `meta` block records:
 
@@ -214,6 +230,13 @@ statistic, aligned with the row or column index of the analyzed matrix:
 For truncated spectra, `metric_status` marks metrics as exact, partial lower
 bounds, lower bounds, partial top-k normalizations, or partial top-k fits.
 
+Randomized `attention_probs` spectra (`targets.attention_probs.svd: randomized`) keep the
+row/column statistics, computed exactly from the matrix; `coherence` and `singular_vectors`
+come from the randomized leading vectors. Each matrix also records `svd`, its provenance:
+`method` (`randomized`, or `exact` when the sketch would span the smaller side), `top_k`,
+`oversampling`, `power_iterations`, `sketch_size`, and `seed`
+(`seed + 1000003 * layer + head`). `svd` is not summarized into layer and model summaries.
+
 ## Layer And Model Summaries
 
 TensorSpectra aggregates every scalar metric path with:
@@ -252,7 +275,9 @@ Each layer entry records:
 - `pair_count`: number of compared unit pairs.
 - `pairs`: retained only at `per_unit` granularity.
 
-Each pair records `unit_a`, `unit_b`, `angles`, and `mean`.
+Each pair records `unit_a`, `unit_b`, `angles`, and `mean`. Angles are in radians, ascending,
+computed in float64 from the leading left singular vectors; angles below π/4 come from the
+sines rather than `acos` of the cosines, which is inaccurate near zero.
 
 ## Inter-Layer Similarity
 
@@ -293,7 +318,8 @@ When `cross_layer.granularity` is `per_unit`, unit matching uses either
 Clustering records:
 
 - `enabled`: whether clustering ran.
-- `measure`: source similarity measure.
+- `measure`: source similarity measure: `cross_layer.clustering.metric` for activation
+  targets, `cross_layer.clustering.static_metric` for static weight targets.
 - `method`: `agglomerative`, `spectral`, or `none`.
 - `n_clusters`: selected cluster count.
 - `labels`: cluster label for each layer.
@@ -301,7 +327,7 @@ Clustering records:
 - `silhouette`: silhouette score.
 
 Cross-target cluster agreement is calculated for targets with identical layer
-sets. Per-sample values are in `aggregates.analysis_summaries[].cross_target`;
+sets, static weight targets included (in the sample that analyzed them). Per-sample values are in `aggregates.analysis_summaries[].cross_target`;
 `aggregates.cross_target` and `aggregates.by_sequence_length.<S>.cross_target`
 compare the run-level clusters (see below). Each target pair records
 `adjusted_rand_index` and `layers`.
@@ -358,10 +384,18 @@ Target-level combined approximation output records:
 
 - `enabled: false` when combined approximation is disabled.
 - `budgets_bits_per_value`: configured memory budgets.
-- `best_error`: mean best relative Frobenius error under each budget.
-- `chosen_rank`: selected rank under each budget, copied from the first record.
-- `chosen_bits`: selected bit width under each budget, copied from the first
-  record.
+- `best_error`: under each budget, the mean over matrices of each matrix's own best
+  relative Frobenius error (every matrix at its own operating point; the per-matrix
+  choices are in `records[].combined.chosen_rank` / `chosen_bits`).
+- `shared`: one operating point for every matrix of the target. Each configuration
+  (`rank`, `bits`, or `left_bits`/`right_bits`) evaluated for all matrices becomes an
+  aggregate `surface` point with the mean relative `frobenius_error`, the summed
+  `total_bits`/`total_bytes`, and `bits_per_value` over all their values; `pareto`,
+  `best_error`, `chosen_rank`, `chosen_bits` (and `chosen_left_bits` /
+  `chosen_right_bits`), and `budget_selection` are then taken on that surface, so the
+  chosen configuration gives the reported error. `matrix_count` is the number of
+  matrices. When all matrices share a shape, `shared.best_error` is never below
+  `best_error`.
 
 Per-record combined approximation output records:
 
@@ -479,8 +513,11 @@ Each target aggregate holds:
   clustering measure (`source: "mean similarity matrix"`).
 - `approximation`: `low_rank` (by `ranks`, with `k_0.95_mean` and `whitening`
   when applied), `quantization` (by `bits`), `combined` (by
-  `budgets_bits_per_value`), and `attention_aware` curves, each point as
+  `budgets_bits_per_value`, with `shared.best_error`), and `attention_aware` curves, each point as
   `{mean, std, count}` lists aligned on the x-axis values.
+- `rope_comparison` (when computed): `pre.<metric>` and `post.<metric>` as `{mean, std,
+  count}` of the per-sample summary means, `spectrum_relative_change` over the per-sample
+  means, and `sample_count`.
 
 Statistics leave out missing and non-finite values (`count` says how many were
 used). Curves are aligned on their x-axis because resolved ranks can differ

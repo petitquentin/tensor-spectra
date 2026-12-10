@@ -83,6 +83,34 @@ def test_end_to_end_reproducibility_override_and_skip_existing(tmp_path, monkeyp
     assert outcome.skipped is True
 
 
+def test_end_to_end_rope_comparison_reaches_samples_and_aggregates(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("HF_HOME", "/tmp/tensor_spectra-hf")
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    overrides = [
+        *_base_overrides(str(tmp_path), "rope"),
+        "--targets.kv_cache.source",
+        "hooks",
+        "--targets.kv_cache.rope",
+        "pre",
+        "--analysis.rope_comparison",
+        "true",
+    ]
+    assert runner.main(["run", "--config", CONFIG_PATH, *overrides]) == 0
+
+    document = read(tmp_path / "rope" / "result.json")
+    validate_document(document)
+    targets = document["samples"][0]["targets"]
+    comparison = targets["kv_cache.K"]["rope_comparison"]
+    assert comparison["enabled"] is True
+    assert comparison["records"][0]["pre"]["frobenius_norm"] == pytest.approx(
+        comparison["records"][0]["post"]["frobenius_norm"], rel=1e-5
+    )
+    assert "rope_comparison" not in targets["kv_cache.V"]
+    aggregate = document["aggregates"]["per_target"]["kv_cache.K"]["rope_comparison"]
+    assert aggregate["sample_count"] == 1
+    assert aggregate["post"]["stable_rank"]["count"] == 1
+
+
 def test_malformed_sample_is_recorded_and_run_continues(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("HF_HOME", "/tmp/tensor_spectra-hf")
     monkeypatch.setenv("HF_HUB_OFFLINE", "1")

@@ -3,7 +3,8 @@
 ``analyze_matrices`` stacks matrices that share a shape and device into ``[N, R, C]`` batches
 and computes every metric with batched tensor ops, transferring results to Python once per
 batch. Matrices given a float64 decomposition (shared with other stages) skip the fp32 SVD.
-``analyze_matrix`` and ``analyze_spectrum`` are the single-matrix entry points.
+``analyze_matrix``, ``analyze_spectrum`` and ``analyze_truncated`` (top-k spectrum of a known
+matrix, with exact row/column statistics) are the single-matrix entry points.
 """
 
 from __future__ import annotations
@@ -362,6 +363,19 @@ def _analyze_batch(
         for result in results:
             result["analysis_dtype"] = "float64"
 
+    for result, statistics in zip(results, _structural_statistics(batch, options), strict=True):
+        result.update(statistics)
+    for index, result in enumerate(results):
+        if left is None or right_h is None:
+            result["coherence"] = None
+            result["singular_vectors"] = None
+        else:
+            _attach_vectors(result, left[index], right_h[index], options, shape[0])
+    return results
+
+
+def _structural_statistics(batch: torch.Tensor, options: SpectralOptions) -> list[dict[str, Any]]:
+    """Row/column norm and value statistics of ``[N, R, C]`` matrices (exact, SVD-free)."""
     row_norms = (
         _norm_summaries(torch.linalg.vector_norm(batch, dim=2))
         if options.per_row_norms
@@ -378,30 +392,38 @@ def _analyze_batch(
     col_values = (
         _axis_value_statistics(batch, dim=1) if options.per_col_value_stats else [None] * len(batch)
     )
+    return [
+        {
+            "row_norm_stats": row_norms[index],
+            "col_norm_stats": col_norms[index],
+            "column_stats": column_stats[index],
+            "row_value_stats": row_values[index],
+            "col_value_stats": col_values[index],
+        }
+        for index in range(len(batch))
+    ]
 
-    for index, result in enumerate(results):
-        result["row_norm_stats"] = row_norms[index]
-        result["col_norm_stats"] = col_norms[index]
-        result["column_stats"] = column_stats[index]
-        result["row_value_stats"] = row_values[index]
-        result["col_value_stats"] = col_values[index]
-        if left is None or right_h is None:
-            result["coherence"] = None
-            result["singular_vectors"] = None
-            continue
-        algebraic_rank = result["rank"]["algebraic"]
-        vector_count = min(options.top_k_vectors, algebraic_rank, left[index].shape[1])
-        top_left = left[index][:, :vector_count].clone()
-        top_right = right_h[index][:vector_count, :].transpose(0, 1).clone()
-        if algebraic_rank == 0:
-            coherence, coherence_k = 0.0, 0
-        else:
-            coherence_k = min(vector_count, algebraic_rank)
-            leverage = top_left[:, :coherence_k].square().sum(dim=1)
-            coherence = float(shape[0] / coherence_k * leverage.max().item())
-        result["coherence"] = {"value": coherence, "k": coherence_k}
-        result["singular_vectors"] = {"left": top_left.detach(), "right": top_right.detach()}
-    return results
+
+def _attach_vectors(
+    result: dict[str, Any],
+    left: torch.Tensor,
+    right_h: torch.Tensor,
+    options: SpectralOptions,
+    rows: int,
+) -> None:
+    """Add coherence and the top ``top_k_vectors`` singular vectors to a valid result."""
+    algebraic_rank = result["rank"]["algebraic"]
+    vector_count = min(options.top_k_vectors, algebraic_rank, left.shape[1])
+    top_left = left[:, :vector_count].clone()
+    top_right = right_h[:vector_count, :].transpose(0, 1).clone()
+    if algebraic_rank == 0:
+        coherence, coherence_k = 0.0, 0
+    else:
+        coherence_k = min(vector_count, algebraic_rank)
+        leverage = top_left[:, :coherence_k].square().sum(dim=1)
+        coherence = float(rows / coherence_k * leverage.max().item())
+    result["coherence"] = {"value": coherence, "k": coherence_k}
+    result["singular_vectors"] = {"left": top_left.detach(), "right": top_right.detach()}
 
 
 def analyze_matrices(
@@ -492,4 +514,34 @@ def analyze_spectrum(
             "singular_vectors": None,
         }
     )
+    return cast(SpectralMetrics, result)
+
+
+def analyze_truncated(
+    matrix: MatrixLike,
+    singular_values: torch.Tensor | np.ndarray | Sequence[float],
+    options: SpectralOptions | AnalysisConfig | None = None,
+    *,
+    left: torch.Tensor | None = None,
+    right_h: torch.Tensor | None = None,
+) -> SpectralMetrics:
+    """Analyze a matrix from its externally computed top-k spectrum (e.g. a randomized SVD).
+
+    Spectrum metrics are those of :func:`analyze_spectrum` with ``truncated=True``; the
+    row/column statistics are computed exactly from ``matrix``; coherence and singular
+    vectors come from the given leading vectors (``left [R, k]``, ``right_h [k, C]``).
+    """
+    resolved = resolve_options(options)
+    tensor = _matrix_tensor(matrix)
+    shape = (tensor.shape[0], tensor.shape[1])
+    if not bool(torch.isfinite(tensor).all()):
+        return cast(SpectralMetrics, _invalid_result(shape, "non_finite_input"))
+    result = cast(dict[str, Any], analyze_spectrum(singular_values, shape, resolved))
+    if not result["valid"]:
+        return cast(SpectralMetrics, result)
+    result.update(_structural_statistics(tensor.unsqueeze(0), resolved)[0])
+    if resolved.compute_singular_vectors and left is not None and right_h is not None:
+        _attach_vectors(
+            result, left.to(torch.float32), right_h.to(torch.float32), resolved, shape[0]
+        )
     return cast(SpectralMetrics, result)

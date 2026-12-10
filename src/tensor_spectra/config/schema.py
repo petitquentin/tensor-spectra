@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, PositiveFloat, PositiveInt, model_validator
 
@@ -21,15 +21,6 @@ TargetName = Literal[
     "weights.up_proj",
     "weights.gate_proj",
     "weights.down_proj",
-]
-WeightMatrixName = Literal[
-    "q_proj",
-    "k_proj",
-    "v_proj",
-    "o_proj",
-    "up_proj",
-    "gate_proj",
-    "down_proj",
 ]
 
 
@@ -89,20 +80,23 @@ class AttentionProbsTargetConfig(ConfigModel):
     max_sequence_length: PositiveInt = 4096
     svd: Literal["randomized", "full"] = "randomized"
     top_k: PositiveInt = 64
+    # Randomized SVD: extra sketch columns and power iterations (spectral/randomized.py).
+    oversampling: Annotated[int, Field(ge=0)] = 8
+    power_iterations: Annotated[int, Field(ge=0)] = 2
 
 
 class WeightsTargetConfig(ConfigModel):
-    matrices: Annotated[list[WeightMatrixName], Field(min_length=1)] = Field(
-        default_factory=lambda: [
-            "q_proj",
-            "k_proj",
-            "v_proj",
-            "o_proj",
-            "up_proj",
-            "down_proj",
-        ]
-    )
     per_head_split: bool = True
+
+    @model_validator(mode="before")
+    @classmethod
+    def matrices_was_removed(cls, data: Any) -> Any:
+        if isinstance(data, dict) and "matrices" in data:
+            raise ValueError(
+                "targets.weights.matrices was removed (it was never read): select weight "
+                "matrices in targets.selected, e.g. [weights.q_proj, weights.o_proj]"
+            )
+        return data
 
 
 class TargetsConfig(ConfigModel):
@@ -127,7 +121,7 @@ TaskName = Annotated[str, Field(min_length=1)]
 
 
 class DataConfig(ConfigModel):
-    benchmark: Literal["ruler", "longbench", "synthetic"] = "synthetic"
+    benchmark: Literal["ruler", "synthetic"] = "synthetic"
     # One task or several: samples are drawn for every task, then every sequence length.
     task: TaskName | Annotated[list[TaskName], Field(min_length=1)] = "default"
     # Where tokens are removed when a tokenized prompt exceeds the target length: 'end' (the
@@ -200,11 +194,18 @@ class AnalysisConfig(ConfigModel):
     per_col_value_stats: bool = False
     cross_unit_principal_angles: bool = True
     cross_layer_summary: bool = True
+    # Pre-RoPE keys/queries (rope: pre) are also rotated by the model's RoPE and both spectra
+    # are compared under rope_comparison (analysis/rope.py).
+    rope_comparison: bool = False
 
 
 class ClusteringConfig(ConfigModel):
     method: Literal["agglomerative", "spectral", "none"] = "agglomerative"
     metric: Literal["cka", "principal_angles", "spectral_divergence", "procrustes", "raw"] = "cka"
+    # Static weight targets have no token axis, so token-anchored CKA is undefined for them.
+    static_metric: Literal["principal_angles", "spectral_divergence", "procrustes", "raw"] = (
+        "principal_angles"
+    )
     linkage: Literal["single", "complete", "average", "ward"] = "average"
     select_k: Literal["silhouette", "fixed", "none"] = "silhouette"
     fixed_k: Annotated[int, Field(ge=2)] | None = None
@@ -387,6 +388,22 @@ class TensorSpectraConfig(ConfigModel):
             if not selected.intersection({"kv_cache.K", "kv_cache.V"}):
                 raise ValueError(
                     "approximation.attention_aware requires a KV-cache target in targets.selected"
+                )
+
+        if self.analysis.rope_comparison:
+            pre_rope = [
+                target
+                for target, rope in (
+                    ("kv_cache.K", self.targets.kv_cache.rope),
+                    ("queries.Q", self.targets.queries.rope),
+                )
+                if target in selected and rope == "pre"
+            ]
+            if not pre_rope:
+                raise ValueError(
+                    "analysis.rope_comparison rotates pre-RoPE captures: select kv_cache.K "
+                    "with targets.kv_cache.rope='pre' (source 'hooks') or queries.Q with "
+                    "targets.queries.rope='pre'"
                 )
 
         combined = self.approximation.combined

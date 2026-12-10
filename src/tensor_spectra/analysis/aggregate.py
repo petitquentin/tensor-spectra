@@ -33,7 +33,12 @@ import numpy as np
 
 from tensor_spectra.config import TensorSpectraConfig
 
-from .crosslayer import CrossLayerError, cluster_similarity, cross_target_agreement
+from .crosslayer import (
+    CrossLayerError,
+    cluster_similarity,
+    clustering_metric,
+    cross_target_agreement,
+)
 
 
 def _finite(value: Any) -> float | None:
@@ -202,11 +207,12 @@ def _inter_layer(
             }
         )
     clustering_config = config.cross_layer.clustering
-    source = measures.get(clustering_config.metric)
+    metric = clustering_metric(config, static=targets[0].get("static") is True)
+    source = measures.get(metric)
     if source is None:
         result["clustering"] = {
             "enabled": False,
-            "measure": clustering_config.metric,
+            "measure": metric,
             "reason": "the clustering measure was not computed for this target",
         }
         return result
@@ -214,7 +220,7 @@ def _inter_layer(
     if not np.isfinite(mean).all():
         result["clustering"] = {
             "enabled": False,
-            "measure": clustering_config.metric,
+            "measure": metric,
             "reason": "the mean similarity matrix has missing entries",
         }
         return result
@@ -230,13 +236,13 @@ def _inter_layer(
     except CrossLayerError as exc:
         result["clustering"] = {
             "enabled": False,
-            "measure": clustering_config.metric,
+            "measure": metric,
             "reason": str(exc),
         }
         return result
     result["clustering"] = {
         "enabled": True,
-        "measure": clustering_config.metric,
+        "measure": metric,
         "source": "mean similarity matrix",
         **clustering,
     }
@@ -269,6 +275,15 @@ def _approximation(targets: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         for key in ("scheme", "granularity", "centered", "factors"):
             if key in sections[0]:
                 aggregated[key] = sections[0][key]
+        if section == "combined":
+            # Errors at each sample's shared operating point (one rank and width per target).
+            shared = [
+                {x_key: item["shared"].get(x_key), "best_error": item["shared"].get("best_error")}
+                for item in sections
+                if isinstance(item.get("shared"), Mapping)
+            ]
+            if shared:
+                aggregated["shared"] = curve_stats(shared, x_key, ("best_error",))
         if section == "low_rank":
             aggregated["k_0.95_mean"] = scalar_stats(item.get("k_0.95_mean") for item in sections)
             # A whitening block shares the ranks of its low-rank block and does not repeat them.
@@ -306,11 +321,38 @@ def _approximation(targets: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     return result
 
 
+def _rope_comparison(targets: Sequence[Mapping[str, Any]]) -> dict[str, Any] | None:
+    """Per-sample RoPE-comparison means folded into ``{mean, std, count}`` per metric."""
+    summaries = [
+        block["summary"]
+        for target in targets
+        if isinstance(block := target.get("rope_comparison"), Mapping) and block.get("enabled")
+    ]
+    if not summaries:
+        return None
+    sides = {
+        side: {
+            path: scalar_stats(summary[side].get(path) for summary in summaries)
+            for path in sorted({path for summary in summaries for path in summary[side]})
+        }
+        for side in ("pre", "post")
+    }
+    return {
+        "enabled": True,
+        "sample_count": len(summaries),
+        **sides,
+        "spectrum_relative_change": scalar_stats(
+            summary["spectrum_relative_change"]["mean"] for summary in summaries
+        ),
+    }
+
+
 def aggregate_target(
     targets: Sequence[Mapping[str, Any]], config: TensorSpectraConfig
 ) -> dict[str, Any]:
     """Aggregate one target's per-sample results (see the module docstring for the policy)."""
     composition = targets[0].get("composition") if targets else None
+    rope_comparison = _rope_comparison(targets)
     return {
         "sample_count": len(targets),
         **({"composition": composition} if composition is not None else {}),
@@ -318,6 +360,7 @@ def aggregate_target(
         "cross_layer_trends": _cross_layer_trends(targets),
         "inter_layer_similarity": _inter_layer(targets, config),
         "approximation": _approximation(targets),
+        **({"rope_comparison": rope_comparison} if rope_comparison is not None else {}),
     }
 
 

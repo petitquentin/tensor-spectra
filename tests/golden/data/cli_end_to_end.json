@@ -84,7 +84,31 @@
          1.0,
          2.0,
          4.0
-        ]
+        ],
+        "shared": {
+         "best_error": {
+          "count": [
+           0,
+           0,
+           0
+          ],
+          "mean": [
+           null,
+           null,
+           null
+          ],
+          "std": [
+           null,
+           null,
+           null
+          ]
+         },
+         "budgets_bits_per_value": [
+          1.0,
+          2.0,
+          4.0
+         ]
+        }
        },
        "enabled": true,
        "low_rank": {
@@ -233,13 +257,13 @@
         {
          "count": 1,
          "layer": 1,
-         "mean": 8.822264,
+         "mean": 8.822262,
          "std": 0.0
         },
         {
          "count": 1,
          "layer": 2,
-         "mean": 9.227133,
+         "mean": 9.227134,
          "std": 0.0
         }
        ],
@@ -321,7 +345,7 @@
         {
          "count": 1,
          "layer": 2,
-         "mean": 3.561093,
+         "mean": 3.561094,
          "std": 0.0
         }
        ]
@@ -568,12 +592,12 @@
        },
        "condition_number": {
         "count": 1,
-        "mean": 7638.81078,
+        "mean": 7640.425032,
         "std": 0.0
        },
        "decay.alpha": {
         "count": 1,
-        "mean": 1.91141,
+        "mean": 1.911416,
         "std": 0.0
        },
        "decay.n_points": {
@@ -583,7 +607,7 @@
        },
        "decay.r2": {
         "count": 1,
-        "mean": 0.706457,
+        "mean": 0.706455,
         "std": 0.0
        },
        "energy_rank.0.9": {
@@ -608,7 +632,7 @@
        },
        "norms.nuclear": {
         "count": 1,
-        "mean": 15.819343,
+        "mean": 15.81934,
         "std": 0.0
        },
        "norms.spectral": {
@@ -623,12 +647,12 @@
        },
        "rank.effective_entropy": {
         "count": 1,
-        "mean": 8.699583,
+        "mean": 8.699582,
         "std": 0.0
        },
        "rank.effective_entropy_squared": {
         "count": 1,
-        "mean": 6.480971,
+        "mean": 6.48097,
         "std": 0.0
        },
        "rank.numerical.0.001": {
@@ -783,7 +807,31 @@
          1.0,
          2.0,
          4.0
-        ]
+        ],
+        "shared": {
+         "best_error": {
+          "count": [
+           0,
+           0,
+           0
+          ],
+          "mean": [
+           null,
+           null,
+           null
+          ],
+          "std": [
+           null,
+           null,
+           null
+          ]
+         },
+         "budgets_bits_per_value": [
+          1.0,
+          2.0,
+          4.0
+         ]
+        }
        },
        "enabled": true,
        "low_rank": {
@@ -898,9 +946,9 @@
           1
          ],
          "mean": [
-          10.718914,
+          10.718915,
           24.44155,
-          49.357041
+          49.357065
          ],
          "std": [
           0.0,
@@ -980,7 +1028,7 @@
         {
          "count": 1,
          "layer": 1,
-         "mean": 2.182001,
+         "mean": 2.182,
          "std": 0.0
         }
        ]
@@ -1375,7 +1423,31 @@
          1.0,
          2.0,
          4.0
-        ]
+        ],
+        "shared": {
+         "best_error": {
+          "count": [
+           0,
+           0,
+           0
+          ],
+          "mean": [
+           null,
+           null,
+           null
+          ],
+          "std": [
+           null,
+           null,
+           null
+          ]
+         },
+         "budgets_bits_per_value": [
+          1.0,
+          2.0,
+          4.0
+         ]
+        }
        },
        "enabled": true,
        "low_rank": {
@@ -1492,7 +1564,7 @@
          "mean": [
           12.076785,
           25.794125,
-          50.911682
+          50.911701
          ],
          "std": [
           0.0,
@@ -1882,7 +1954,31 @@
          1.0,
          2.0,
          4.0
-        ]
+        ],
+        "shared": {
+         "best_error": {
+          "count": [
+           0,
+           0,
+           0
+          ],
+          "mean": [
+           null,
+           null,
+           null
+          ],
+          "std": [
+           null,
+           null,
+           null
+          ]
+         },
+         "budgets_bits_per_value": [
+          1.0,
+          2.0,
+          4.0
+         ]
+        }
        },
        "enabled": true,
        "low_rank": {
@@ -1997,9 +2093,9 @@
           1
          ],
          "mean": [
-          10.394577,
+          10.394578,
           24.633105,
-          49.062177
+          49.062172
          ],
          "std": [
           0.0,
@@ -2339,7 +2435,7 @@
        },
        "rank.stable": {
         "count": 1,
-        "mean": 2.164842,
+        "mean": 2.164841,
         "std": 0.0
        },
        "row_norm_stats.max": {
@@ -2419,7 +2515,31 @@
        1.0,
        2.0,
        4.0
-      ]
+      ],
+      "shared": {
+       "best_error": {
+        "count": [
+         0,
+         0,
+         0
+        ],
+        "mean": [
+         null,
+         null,
+         null
+        ],
+        "std": [
+         null,
+         null,
+         null
+        ]
+       },
+       "budgets_bits_per_value": [
+        1.0,
+        2.0,
+        4.0
+       ]
+      }
      },
      "enabled": true,
      "low_rank": {
@@ -2568,13 +2688,13 @@
       {
        "count": 1,
        "layer": 1,
-       "mean": 8.822264,
+       "mean": 8.822262,
        "std": 0.0
       },
       {
        "count": 1,
        "layer": 2,
-       "mean": 9.227133,
+       "mean": 9.227134,
        "std": 0.0
       }
      ],
@@ -2656,7 +2776,7 @@
       {
        "count": 1,
        "layer": 2,
-       "mean": 3.561093,
+       "mean": 3.561094,
        "std": 0.0
       }
      ]
@@ -2903,12 +3023,12 @@
      },
      "condition_number": {
       "count": 1,
-      "mean": 7638.81078,
+      "mean": 7640.425032,
       "std": 0.0
      },
      "decay.alpha": {
       "count": 1,
-      "mean": 1.91141,
+      "mean": 1.911416,
       "std": 0.0
      },
      "decay.n_points": {
@@ -2918,7 +3038,7 @@
      },
      "decay.r2": {
       "count": 1,
-      "mean": 0.706457,
+      "mean": 0.706455,
       "std": 0.0
      },
      "energy_rank.0.9": {
@@ -2943,7 +3063,7 @@
      },
      "norms.nuclear": {
       "count": 1,
-      "mean": 15.819343,
+      "mean": 15.81934,
       "std": 0.0
      },
      "norms.spectral": {
@@ -2958,12 +3078,12 @@
      },
      "rank.effective_entropy": {
       "count": 1,
-      "mean": 8.699583,
+      "mean": 8.699582,
       "std": 0.0
      },
      "rank.effective_entropy_squared": {
       "count": 1,
-      "mean": 6.480971,
+      "mean": 6.48097,
       "std": 0.0
      },
      "rank.numerical.0.001": {
@@ -3118,7 +3238,31 @@
        1.0,
        2.0,
        4.0
-      ]
+      ],
+      "shared": {
+       "best_error": {
+        "count": [
+         0,
+         0,
+         0
+        ],
+        "mean": [
+         null,
+         null,
+         null
+        ],
+        "std": [
+         null,
+         null,
+         null
+        ]
+       },
+       "budgets_bits_per_value": [
+        1.0,
+        2.0,
+        4.0
+       ]
+      }
      },
      "enabled": true,
      "low_rank": {
@@ -3233,9 +3377,9 @@
         1
        ],
        "mean": [
-        10.718914,
+        10.718915,
         24.44155,
-        49.357041
+        49.357065
        ],
        "std": [
         0.0,
@@ -3315,7 +3459,7 @@
       {
        "count": 1,
        "layer": 1,
-       "mean": 2.182001,
+       "mean": 2.182,
        "std": 0.0
       }
      ]
@@ -3710,7 +3854,31 @@
        1.0,
        2.0,
        4.0
-      ]
+      ],
+      "shared": {
+       "best_error": {
+        "count": [
+         0,
+         0,
+         0
+        ],
+        "mean": [
+         null,
+         null,
+         null
+        ],
+        "std": [
+         null,
+         null,
+         null
+        ]
+       },
+       "budgets_bits_per_value": [
+        1.0,
+        2.0,
+        4.0
+       ]
+      }
      },
      "enabled": true,
      "low_rank": {
@@ -3827,7 +3995,7 @@
        "mean": [
         12.076785,
         25.794125,
-        50.911682
+        50.911701
        ],
        "std": [
         0.0,
@@ -4217,7 +4385,31 @@
        1.0,
        2.0,
        4.0
-      ]
+      ],
+      "shared": {
+       "best_error": {
+        "count": [
+         0,
+         0,
+         0
+        ],
+        "mean": [
+         null,
+         null,
+         null
+        ],
+        "std": [
+         null,
+         null,
+         null
+        ]
+       },
+       "budgets_bits_per_value": [
+        1.0,
+        2.0,
+        4.0
+       ]
+      }
      },
      "enabled": true,
      "low_rank": {
@@ -4332,9 +4524,9 @@
         1
        ],
        "mean": [
-        10.394577,
+        10.394578,
         24.633105,
-        49.062177
+        49.062172
        ],
        "std": [
         0.0,
@@ -4674,7 +4866,7 @@
      },
      "rank.stable": {
       "count": 1,
-      "mean": 2.164842,
+      "mean": 2.164841,
       "std": 0.0
      },
      "row_norm_stats.max": {
@@ -4736,16 +4928,227 @@
         2.0,
         4.0
        ],
-       "chosen_bits": [
-        null,
-        null,
-        null
-       ],
-       "chosen_rank": [
-        null,
-        null,
-        null
-       ]
+       "shared": {
+        "best_error": [
+         null,
+         null,
+         null
+        ],
+        "budget_selection": [
+         {
+          "best_error": null,
+          "budget_bits_per_value": 1.0,
+          "chosen_bits": null,
+          "chosen_rank": null,
+          "total_bits": null,
+          "total_bytes": null
+         },
+         {
+          "best_error": null,
+          "budget_bits_per_value": 2.0,
+          "chosen_bits": null,
+          "chosen_rank": null,
+          "total_bits": null,
+          "total_bytes": null
+         },
+         {
+          "best_error": null,
+          "budget_bits_per_value": 4.0,
+          "chosen_bits": null,
+          "chosen_rank": null,
+          "total_bits": null,
+          "total_bytes": null
+         }
+        ],
+        "budgets_bits_per_value": [
+         1.0,
+         2.0,
+         4.0
+        ],
+        "chosen_bits": [
+         null,
+         null,
+         null
+        ],
+        "chosen_rank": [
+         null,
+         null,
+         null
+        ],
+        "matrix_count": 3,
+        "pareto": [
+         {
+          "bits": 2,
+          "bits_per_value": 4.5,
+          "frobenius_error": 0.842698,
+          "rank": 1,
+          "total_bits": 3456,
+          "total_bytes": 432
+         },
+         {
+          "bits": 4,
+          "bits_per_value": 4.75,
+          "frobenius_error": 0.827817,
+          "rank": 1,
+          "total_bits": 3648,
+          "total_bytes": 456
+         },
+         {
+          "bits": 2,
+          "bits_per_value": 5.0,
+          "frobenius_error": 0.697891,
+          "rank": 2,
+          "total_bits": 3840,
+          "total_bytes": 480
+         },
+         {
+          "bits": 4,
+          "bits_per_value": 5.5,
+          "frobenius_error": 0.676978,
+          "rank": 2,
+          "total_bits": 4224,
+          "total_bytes": 528
+         },
+         {
+          "bits": 2,
+          "bits_per_value": 6.0,
+          "frobenius_error": 0.53503,
+          "rank": 4,
+          "total_bits": 4608,
+          "total_bytes": 576
+         },
+         {
+          "bits": 4,
+          "bits_per_value": 7.0,
+          "frobenius_error": 0.478433,
+          "rank": 4,
+          "total_bits": 5376,
+          "total_bytes": 672
+         },
+         {
+          "bits": 2,
+          "bits_per_value": 8.0,
+          "frobenius_error": 0.412934,
+          "rank": 8,
+          "total_bits": 6144,
+          "total_bytes": 768
+         },
+         {
+          "bits": 4,
+          "bits_per_value": 10.0,
+          "frobenius_error": 0.14114,
+          "rank": 8,
+          "total_bits": 7680,
+          "total_bytes": 960
+         },
+         {
+          "bits": 8,
+          "bits_per_value": 14.0,
+          "frobenius_error": 0.119668,
+          "rank": 8,
+          "total_bits": 10752,
+          "total_bytes": 1344
+         }
+        ],
+        "surface": [
+         {
+          "bits": 2,
+          "bits_per_value": 4.5,
+          "frobenius_error": 0.842698,
+          "rank": 1,
+          "total_bits": 3456,
+          "total_bytes": 432
+         },
+         {
+          "bits": 4,
+          "bits_per_value": 4.75,
+          "frobenius_error": 0.827817,
+          "rank": 1,
+          "total_bits": 3648,
+          "total_bytes": 456
+         },
+         {
+          "bits": 8,
+          "bits_per_value": 5.25,
+          "frobenius_error": 0.827348,
+          "rank": 1,
+          "total_bits": 4032,
+          "total_bytes": 504
+         },
+         {
+          "bits": 2,
+          "bits_per_value": 5.0,
+          "frobenius_error": 0.697891,
+          "rank": 2,
+          "total_bits": 3840,
+          "total_bytes": 480
+         },
+         {
+          "bits": 4,
+          "bits_per_value": 5.5,
+          "frobenius_error": 0.676978,
+          "rank": 2,
+          "total_bits": 4224,
+          "total_bytes": 528
+         },
+         {
+          "bits": 8,
+          "bits_per_value": 6.5,
+          "frobenius_error": 0.676194,
+          "rank": 2,
+          "total_bits": 4992,
+          "total_bytes": 624
+         },
+         {
+          "bits": 2,
+          "bits_per_value": 6.0,
+          "frobenius_error": 0.53503,
+          "rank": 4,
+          "total_bits": 4608,
+          "total_bytes": 576
+         },
+         {
+          "bits": 4,
+          "bits_per_value": 7.0,
+          "frobenius_error": 0.478433,
+          "rank": 4,
+          "total_bits": 5376,
+          "total_bytes": 672
+         },
+         {
+          "bits": 8,
+          "bits_per_value": 9.0,
+          "frobenius_error": 0.476017,
+          "rank": 4,
+          "total_bits": 6912,
+          "total_bytes": 864
+         },
+         {
+          "bits": 2,
+          "bits_per_value": 8.0,
+          "frobenius_error": 0.412934,
+          "rank": 8,
+          "total_bits": 6144,
+          "total_bytes": 768
+         },
+         {
+          "bits": 4,
+          "bits_per_value": 10.0,
+          "frobenius_error": 0.14114,
+          "rank": 8,
+          "total_bits": 7680,
+          "total_bytes": 960
+         },
+         {
+          "bits": 8,
+          "bits_per_value": 14.0,
+          "frobenius_error": 0.119668,
+          "rank": 8,
+          "total_bits": 10752,
+          "total_bytes": 1344
+         }
+        ]
+       }
       },
       "enabled": true,
       "low_rank": {
@@ -5451,9 +5854,9 @@
          ],
          "scheme": "affine",
          "sqnr_db": [
-          11.243642,
-          25.213528,
-          49.471722
+          11.243641,
+          25.213529,
+          49.471728
          ]
         },
         "unit": null
@@ -5782,7 +6185,7 @@
          "sqnr_db": [
           11.831975,
           25.546389,
-          49.858429
+          49.858425
          ]
         },
         "unit": null
@@ -5805,16 +6208,16 @@
        {
         "count": 1,
         "layer": 1,
-        "mean": 8.822264,
+        "mean": 8.822262,
         "non_finite_count": 0,
-        "p99": 8.822264
+        "p99": 8.822262
        },
        {
         "count": 1,
         "layer": 2,
-        "mean": 9.227133,
+        "mean": 9.227134,
         "non_finite_count": 0,
-        "p99": 9.227133
+        "p99": 9.227134
        }
       ],
       "energy_rank": {
@@ -5906,9 +6309,9 @@
        {
         "count": 1,
         "layer": 2,
-        "mean": 3.561093,
+        "mean": 3.561094,
         "non_finite_count": 0,
-        "p99": 3.561093
+        "p99": 3.561094
        }
       ]
      },
@@ -6092,7 +6495,7 @@
            0.010235,
            0.016769,
            0.02609,
-           0.05976,
+           0.059759,
            0.071608,
            0.189981,
            0.229276
@@ -6311,9 +6714,9 @@
         },
         "rank.effective_entropy_squared": {
          "count": 1,
-         "mean": 6.2142,
+         "mean": 6.214199,
          "non_finite_count": 0,
-         "p99": 6.2142
+         "p99": 6.214199
         },
         "rank.numerical.0.001": {
          "count": 1,
@@ -6401,25 +6804,25 @@
            0.049393
           ],
           "excess_kurtosis": [
-           1.818112,
+           1.818111,
            -1.141642,
            -1.203671,
            -0.924024,
            -0.138704,
            -0.973516,
-           1.710218,
+           1.710217,
            -0.934532,
            -1.413714,
            -1.575543,
-           -1.733703,
+           -1.733704,
            1.175922,
-           -1.403151,
-           -1.333038,
+           -1.40315,
+           -1.333039,
            -1.388857,
            -0.730807
           ]
          },
-         "condition_number": 12098438570.234192,
+         "condition_number": 1807491863.503158,
          "decay": {
           "alpha": 0.6903,
           "index_range": [
@@ -6448,7 +6851,7 @@
          "rank": {
           "algebraic": 9,
           "effective_entropy": 8.049352,
-          "effective_entropy_squared": 6.2142,
+          "effective_entropy_squared": 6.214199,
           "numerical": {
            "0.001": 9,
            "0.01": 9,
@@ -6533,15 +6936,15 @@
         },
         "condition_number": {
          "count": 1,
-         "mean": 14280.973313,
+         "mean": 14284.210557,
          "non_finite_count": 0,
-         "p99": 14280.973313
+         "p99": 14284.210557
         },
         "decay.alpha": {
          "count": 1,
-         "mean": 2.714861,
+         "mean": 2.714881,
          "non_finite_count": 0,
-         "p99": 2.714861
+         "p99": 2.714881
         },
         "decay.n_points": {
          "count": 1,
@@ -6551,9 +6954,9 @@
         },
         "decay.r2": {
          "count": 1,
-         "mean": 0.599851,
+         "mean": 0.599844,
          "non_finite_count": 0,
-         "p99": 0.599851
+         "p99": 0.599844
         },
         "energy_rank.0.9": {
          "count": 1,
@@ -6599,15 +7002,15 @@
         },
         "rank.effective_entropy": {
          "count": 1,
-         "mean": 8.822264,
+         "mean": 8.822262,
          "non_finite_count": 0,
-         "p99": 8.822264
+         "p99": 8.822262
         },
         "rank.effective_entropy_squared": {
          "count": 1,
-         "mean": 6.304539,
+         "mean": 6.30454,
          "non_finite_count": 0,
-         "p99": 6.304539
+         "p99": 6.30454
         },
         "rank.numerical.0.001": {
          "count": 1,
@@ -6698,30 +7101,30 @@
            1.699043,
            -1.100126,
            -1.106489,
-           -0.836994,
+           -0.836995,
            -0.094203,
            -0.937382,
-           1.295975,
-           -0.96179,
+           1.295976,
+           -0.961789,
            -1.457679,
            -1.521962,
            -1.713246,
-           1.11475,
+           1.114752,
            -1.369688,
            -1.325371,
            -1.360091,
            -0.579503
           ]
          },
-         "condition_number": 14280.973313,
+         "condition_number": 14284.210557,
          "decay": {
-          "alpha": 2.714861,
+          "alpha": 2.714881,
           "index_range": [
            1,
            null
           ],
           "n_points": 16,
-          "r2": 0.599851,
+          "r2": 0.599844,
           "type": "power_law"
          },
          "energy_rank": {
@@ -6741,8 +7144,8 @@
          },
          "rank": {
           "algebraic": 16,
-          "effective_entropy": 8.822264,
-          "effective_entropy_squared": 6.304539,
+          "effective_entropy": 8.822262,
+          "effective_entropy_squared": 6.30454,
           "numerical": {
            "0.001": 15,
            "0.01": 12,
@@ -6827,9 +7230,9 @@
         },
         "condition_number": {
          "count": 1,
-         "mean": 996.648247,
+         "mean": 996.639506,
          "non_finite_count": 0,
-         "p99": 996.648247
+         "p99": 996.639506
         },
         "decay.alpha": {
          "count": 1,
@@ -6869,15 +7272,15 @@
         },
         "norms.frobenius": {
          "count": 1,
-         "mean": 15.978511,
+         "mean": 15.978512,
          "non_finite_count": 0,
-         "p99": 15.978511
+         "p99": 15.978512
         },
         "norms.nuclear": {
          "count": 1,
-         "mean": 45.686134,
+         "mean": 45.686127,
          "non_finite_count": 0,
-         "p99": 45.686134
+         "p99": 45.686127
         },
         "norms.spectral": {
          "count": 1,
@@ -6893,15 +7296,15 @@
         },
         "rank.effective_entropy": {
          "count": 1,
-         "mean": 9.227133,
+         "mean": 9.227134,
          "non_finite_count": 0,
-         "p99": 9.227133
+         "p99": 9.227134
         },
         "rank.effective_entropy_squared": {
          "count": 1,
-         "mean": 6.924173,
+         "mean": 6.924172,
          "non_finite_count": 0,
-         "p99": 6.924173
+         "p99": 6.924172
         },
         "rank.numerical.0.001": {
          "count": 1,
@@ -6923,9 +7326,9 @@
         },
         "rank.stable": {
          "count": 1,
-         "mean": 3.561093,
+         "mean": 3.561094,
          "non_finite_count": 0,
-         "p99": 3.561093
+         "p99": 3.561094
         },
         "row_norm_stats.max": {
          "count": 1,
@@ -6971,7 +7374,7 @@
          "col_value_stats": null,
          "column_stats": {
           "dynamic_range": [
-           2.199586,
+           2.199587,
            2.051649,
            2.769113,
            3.642435,
@@ -6986,28 +7389,28 @@
            2.777487,
            2.681806,
            3.718409,
-           2.357123
+           2.357122
           ],
           "excess_kurtosis": [
-           2.24169,
+           2.241689,
            -0.774547,
            -1.003892,
            -1.280936,
            0.010394,
            -1.119035,
            0.942625,
-           -1.010284,
+           -1.010285,
            -1.499732,
            -1.107721,
            -1.6068,
-           0.722315,
+           0.722314,
            -1.1614,
-           -1.023281,
+           -1.02328,
            -1.338379,
-           -1.15614
+           -1.156139
           ]
          },
-         "condition_number": 996.648247,
+         "condition_number": 996.639506,
          "decay": {
           "alpha": 2.329067,
           "index_range": [
@@ -7029,20 +7432,20 @@
          },
          "issues": [],
          "norms": {
-          "frobenius": 15.978511,
-          "nuclear": 45.686134,
+          "frobenius": 15.978512,
+          "nuclear": 45.686127,
           "spectral": 8.467294
          },
          "rank": {
           "algebraic": 16,
-          "effective_entropy": 9.227133,
-          "effective_entropy_squared": 6.924173,
+          "effective_entropy": 9.227134,
+          "effective_entropy_squared": 6.924172,
           "numerical": {
            "0.001": 16,
            "0.01": 12,
            "0.1": 9
           },
-          "stable": 3.561093
+          "stable": 3.561094
          },
          "rank_deficient": false,
          "row_norm_stats": {
@@ -7058,13 +7461,13 @@
          ],
          "singular_values": [
           8.467294,
-          7.333254,
-          6.135764,
+          7.333255,
+          6.135762,
           5.44101,
-          4.689885,
+          4.689886,
           3.879024,
-          3.674276,
-          2.700472,
+          3.674275,
+          2.700471,
           2.033165,
           0.689716,
           0.338573,
@@ -7128,15 +7531,15 @@
       },
       "condition_number": {
        "count": 2,
-       "mean": 7638.81078,
+       "mean": 7640.425032,
        "non_finite_count": 1,
-       "p99": 14148.130063
+       "p99": 14151.334847
       },
       "decay.alpha": {
        "count": 3,
-       "mean": 1.91141,
+       "mean": 1.911416,
        "non_finite_count": 0,
-       "p99": 2.707146
+       "p99": 2.707165
       },
       "decay.n_points": {
        "count": 3,
@@ -7146,7 +7549,7 @@
       },
       "decay.r2": {
        "count": 3,
-       "mean": 0.706457,
+       "mean": 0.706455,
        "non_finite_count": 0,
        "p99": 0.866793
       },
@@ -7172,13 +7575,13 @@
        "count": 3,
        "mean": 5.541619,
        "non_finite_count": 0,
-       "p99": 15.665408
+       "p99": 15.665409
       },
       "norms.nuclear": {
        "count": 3,
-       "mean": 15.819343,
+       "mean": 15.81934,
        "non_finite_count": 0,
-       "p99": 44.790354
+       "p99": 44.790346
       },
       "norms.spectral": {
        "count": 3,
@@ -7194,15 +7597,15 @@
       },
       "rank.effective_entropy": {
        "count": 3,
-       "mean": 8.699583,
+       "mean": 8.699582,
        "non_finite_count": 0,
-       "p99": 9.219035
+       "p99": 9.219036
       },
       "rank.effective_entropy_squared": {
        "count": 3,
-       "mean": 6.480971,
+       "mean": 6.48097,
        "non_finite_count": 0,
-       "p99": 6.911781
+       "p99": 6.91178
       },
       "rank.numerical.0.001": {
        "count": 3,
@@ -7445,7 +7848,7 @@
           ],
           "logit_error": [
            0.294916,
-           0.064798,
+           0.064797,
            0.003742
           ]
          },
@@ -7620,16 +8023,187 @@
         2.0,
         4.0
        ],
-       "chosen_bits": [
-        null,
-        null,
-        null
-       ],
-       "chosen_rank": [
-        null,
-        null,
-        null
-       ]
+       "shared": {
+        "best_error": [
+         null,
+         null,
+         null
+        ],
+        "budget_selection": [
+         {
+          "best_error": null,
+          "budget_bits_per_value": 1.0,
+          "chosen_bits": null,
+          "chosen_rank": null,
+          "total_bits": null,
+          "total_bytes": null
+         },
+         {
+          "best_error": null,
+          "budget_bits_per_value": 2.0,
+          "chosen_bits": null,
+          "chosen_rank": null,
+          "total_bits": null,
+          "total_bytes": null
+         },
+         {
+          "best_error": null,
+          "budget_bits_per_value": 4.0,
+          "chosen_bits": null,
+          "chosen_rank": null,
+          "total_bits": null,
+          "total_bytes": null
+         }
+        ],
+        "budgets_bits_per_value": [
+         1.0,
+         2.0,
+         4.0
+        ],
+        "chosen_bits": [
+         null,
+         null,
+         null
+        ],
+        "chosen_rank": [
+         null,
+         null,
+         null
+        ],
+        "matrix_count": 8,
+        "pareto": [
+         {
+          "bits": 2,
+          "bits_per_value": 5.625,
+          "frobenius_error": 0.750654,
+          "rank": 1,
+          "total_bits": 2880,
+          "total_bytes": 360
+         },
+         {
+          "bits": 4,
+          "bits_per_value": 6.25,
+          "frobenius_error": 0.729684,
+          "rank": 1,
+          "total_bits": 3200,
+          "total_bytes": 400
+         },
+         {
+          "bits": 2,
+          "bits_per_value": 7.25,
+          "frobenius_error": 0.557515,
+          "rank": 2,
+          "total_bits": 3712,
+          "total_bytes": 464
+         },
+         {
+          "bits": 4,
+          "bits_per_value": 8.5,
+          "frobenius_error": 0.50414,
+          "rank": 2,
+          "total_bits": 4352,
+          "total_bytes": 544
+         },
+         {
+          "bits": 2,
+          "bits_per_value": 10.5,
+          "frobenius_error": 0.35976,
+          "rank": 4,
+          "total_bits": 5376,
+          "total_bytes": 672
+         },
+         {
+          "bits": 4,
+          "bits_per_value": 13.0,
+          "frobenius_error": 0.067442,
+          "rank": 4,
+          "total_bits": 6656,
+          "total_bytes": 832
+         },
+         {
+          "bits": 8,
+          "bits_per_value": 18.0,
+          "frobenius_error": 0.003915,
+          "rank": 4,
+          "total_bits": 9216,
+          "total_bytes": 1152
+         }
+        ],
+        "surface": [
+         {
+          "bits": 2,
+          "bits_per_value": 5.625,
+          "frobenius_error": 0.750654,
+          "rank": 1,
+          "total_bits": 2880,
+          "total_bytes": 360
+         },
+         {
+          "bits": 4,
+          "bits_per_value": 6.25,
+          "frobenius_error": 0.729684,
+          "rank": 1,
+          "total_bits": 3200,
+          "total_bytes": 400
+         },
+         {
+          "bits": 8,
+          "bits_per_value": 7.5,
+          "frobenius_error": 0.728671,
+          "rank": 1,
+          "total_bits": 3840,
+          "total_bytes": 480
+         },
+         {
+          "bits": 2,
+          "bits_per_value": 7.25,
+          "frobenius_error": 0.557515,
+          "rank": 2,
+          "total_bits": 3712,
+          "total_bytes": 464
+         },
+         {
+          "bits": 4,
+          "bits_per_value": 8.5,
+          "frobenius_error": 0.50414,
+          "rank": 2,
+          "total_bits": 4352,
+          "total_bytes": 544
+         },
+         {
+          "bits": 8,
+          "bits_per_value": 11.0,
+          "frobenius_error": 0.501501,
+          "rank": 2,
+          "total_bits": 5632,
+          "total_bytes": 704
+         },
+         {
+          "bits": 2,
+          "bits_per_value": 10.5,
+          "frobenius_error": 0.35976,
+          "rank": 4,
+          "total_bits": 5376,
+          "total_bytes": 672
+         },
+         {
+          "bits": 4,
+          "bits_per_value": 13.0,
+          "frobenius_error": 0.067442,
+          "rank": 4,
+          "total_bits": 6656,
+          "total_bytes": 832
+         },
+         {
+          "bits": 8,
+          "bits_per_value": 18.0,
+          "frobenius_error": 0.003915,
+          "rank": 4,
+          "total_bits": 9216,
+          "total_bytes": 1152
+         }
+        ]
+       }
       },
       "enabled": true,
       "low_rank": {
@@ -7674,9 +8248,9 @@
        ],
        "scheme": "affine",
        "sqnr_db": [
-        10.718914,
+        10.718915,
         24.44155,
-        49.357041
+        49.357065
        ]
       },
       "records": [
@@ -7949,8 +8523,8 @@
          "scheme": "affine",
          "sqnr_db": [
           11.43265,
-          25.464992,
-          49.175977
+          25.464991,
+          49.175967
          ]
         },
         "unit": 0
@@ -8225,7 +8799,7 @@
          "sqnr_db": [
           11.006312,
           25.7762,
-          50.830897
+          50.830898
          ]
         },
         "unit": 1
@@ -8499,8 +9073,8 @@
          "scheme": "affine",
          "sqnr_db": [
           9.232043,
-          23.250659,
-          48.295186
+          23.250658,
+          48.295203
          ]
         },
         "unit": 2
@@ -8774,8 +9348,8 @@
          "scheme": "affine",
          "sqnr_db": [
           10.638029,
-          24.035445,
-          48.745049
+          24.035448,
+          48.7451
          ]
         },
         "unit": 3
@@ -9048,9 +9622,9 @@
          ],
          "scheme": "affine",
          "sqnr_db": [
-          11.324786,
-          25.059328,
-          50.739937
+          11.324787,
+          25.059329,
+          50.739918
          ]
         },
         "unit": 0
@@ -9173,7 +9747,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.004181,
+           "frobenius_error": 0.003995,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -9265,7 +9839,7 @@
            "bits": 8,
            "bits_per_value": 18.0,
            "factor_bits": 640,
-           "frobenius_error": 0.004181,
+           "frobenius_error": 0.003995,
            "rank": 4,
            "scale_zero_point_bits": 512,
            "total_bits": 1152,
@@ -9324,8 +9898,8 @@
          "scheme": "affine",
          "sqnr_db": [
           10.419305,
-          23.698191,
-          49.253804
+          23.69819,
+          49.253826
          ]
         },
         "unit": 1
@@ -9599,8 +10173,8 @@
          "scheme": "affine",
          "sqnr_db": [
           10.943752,
-          23.665316,
-          49.404632
+          23.665313,
+          49.40469
          ]
         },
         "unit": 2
@@ -9874,8 +10448,8 @@
          "scheme": "affine",
          "sqnr_db": [
           10.754438,
-          24.582272,
-          48.410846
+          24.582273,
+          48.410918
          ]
         },
         "unit": 3
@@ -9893,7 +10467,7 @@
         "layer": 0,
         "mean": 3.771674,
         "non_finite_count": 0,
-        "p99": 3.856
+        "p99": 3.855999
        },
        {
         "count": 4,
@@ -9959,14 +10533,14 @@
         "layer": 0,
         "mean": 2.197325,
         "non_finite_count": 0,
-        "p99": 2.407557
+        "p99": 2.407556
        },
        {
         "count": 4,
         "layer": 1,
-        "mean": 2.182001,
+        "mean": 2.182,
         "non_finite_count": 0,
-        "p99": 2.814024
+        "p99": 2.814023
        }
       ]
      },
@@ -10082,7 +10656,7 @@
            0.054522,
            0.17078,
            0.288604,
-           0.38077,
+           0.380771,
            0.4573,
            0.74029,
            1.078174,
@@ -10145,7 +10719,7 @@
        "layer_summary": {
         "col_norm_stats.max": {
          "count": 4,
-         "mean": 0.36093,
+         "mean": 0.360929,
          "non_finite_count": 0,
          "p99": 0.46249
         },
@@ -10231,7 +10805,7 @@
          "count": 4,
          "mean": 1.115878,
          "non_finite_count": 0,
-         "p99": 1.416964
+         "p99": 1.416963
         },
         "norms.spectral": {
          "count": 4,
@@ -10249,7 +10823,7 @@
          "count": 4,
          "mean": 3.771674,
          "non_finite_count": 0,
-         "p99": 3.856
+         "p99": 3.855999
         },
         "rank.effective_entropy_squared": {
          "count": 4,
@@ -10279,7 +10853,7 @@
          "count": 4,
          "mean": 2.197325,
          "non_finite_count": 0,
-         "p99": 2.407557
+         "p99": 2.407556
         },
         "row_norm_stats.max": {
          "count": 4,
@@ -10366,13 +10940,13 @@
          "rank": {
           "algebraic": 4,
           "effective_entropy": 3.725178,
-          "effective_entropy_squared": 3.155216,
+          "effective_entropy_squared": 3.155215,
           "numerical": {
            "0.001": 4,
            "0.01": 4,
            "0.1": 4
           },
-          "stable": 1.91099
+          "stable": 1.910989
          },
          "rank_deficient": false,
          "row_norm_stats": {
@@ -10422,8 +10996,8 @@
           "excess_kurtosis": [
            -0.256967,
            -0.335413,
-           -0.510499,
-           -0.504288
+           -0.5105,
+           -0.504287
           ]
          },
          "condition_number": 2.975975,
@@ -10509,13 +11083,13 @@
            0.273054
           ],
           "excess_kurtosis": [
-           -0.036418,
+           -0.036419,
            -1.13925,
            0.369087,
-           1.453425
+           1.453423
           ]
          },
-         "condition_number": 1.969853,
+         "condition_number": 1.969854,
          "decay": {
           "alpha": 0.499309,
           "index_range": [
@@ -10543,7 +11117,7 @@
          },
          "rank": {
           "algebraic": 4,
-          "effective_entropy": 3.858084,
+          "effective_entropy": 3.858083,
           "effective_entropy_squared": 3.51154,
           "numerical": {
            "0.001": 4,
@@ -10599,12 +11173,12 @@
           ],
           "excess_kurtosis": [
            -0.712173,
-           -0.049675,
-           -0.744724,
+           -0.049674,
+           -0.744725,
            -0.568942
           ]
          },
-         "condition_number": 2.655148,
+         "condition_number": 2.655147,
          "decay": {
           "alpha": 0.615273,
           "index_range": [
@@ -10639,7 +11213,7 @@
            "0.01": 4,
            "0.1": 4
           },
-          "stable": 2.383512
+          "stable": 2.383513
          },
          "rank_deficient": false,
          "row_norm_stats": {
@@ -10708,7 +11282,7 @@
          "count": 4,
          "mean": 2.475124,
          "non_finite_count": 0,
-         "p99": 3.644373
+         "p99": 3.644372
         },
         "decay.alpha": {
          "count": 4,
@@ -10802,9 +11376,9 @@
         },
         "rank.stable": {
          "count": 4,
-         "mean": 2.182001,
+         "mean": 2.182,
          "non_finite_count": 0,
-         "p99": 2.814024
+         "p99": 2.814023
         },
         "row_norm_stats.max": {
          "count": 4,
@@ -10816,13 +11390,13 @@
          "count": 4,
          "mean": 0.155896,
          "non_finite_count": 0,
-         "p99": 0.172913
+         "p99": 0.172914
         },
         "row_norm_stats.p50": {
          "count": 4,
          "mean": 0.156316,
          "non_finite_count": 0,
-         "p99": 0.169519
+         "p99": 0.16952
         },
         "row_norm_stats.p99": {
          "count": 4,
@@ -10857,8 +11431,8 @@
           ],
           "excess_kurtosis": [
            -0.950008,
-           -1.227453,
-           -0.093029,
+           -1.227454,
+           -0.09303,
            -1.116214
           ]
          },
@@ -10870,7 +11444,7 @@
            null
           ],
           "n_points": 4,
-          "r2": 0.904586,
+          "r2": 0.904587,
           "type": "power_law"
          },
          "energy_rank": {
@@ -10884,7 +11458,7 @@
          },
          "issues": [],
          "norms": {
-          "frobenius": 0.57784,
+          "frobenius": 0.577841,
           "nuclear": 1.057476,
           "spectral": 0.444731
          },
@@ -10959,7 +11533,7 @@
            null
           ],
           "n_points": 4,
-          "r2": 0.988081,
+          "r2": 0.988082,
           "type": "power_law"
          },
          "energy_rank": {
@@ -10986,7 +11560,7 @@
            "0.01": 4,
            "0.1": 4
           },
-          "stable": 2.834251
+          "stable": 2.83425
          },
          "rank_deficient": false,
          "row_norm_stats": {
@@ -11034,13 +11608,13 @@
            0.294219
           ],
           "excess_kurtosis": [
-           1.85145,
+           1.851452,
            -1.308637,
            -1.459281,
            -0.922303
           ]
          },
-         "condition_number": 2.5578,
+         "condition_number": 2.557801,
          "decay": {
           "alpha": 0.656546,
           "index_range": [
@@ -11064,12 +11638,12 @@
          "norms": {
           "frobenius": 0.663246,
           "nuclear": 1.256152,
-          "spectral": 0.463737
+          "spectral": 0.463738
          },
          "rank": {
           "algebraic": 4,
           "effective_entropy": 3.773996,
-          "effective_entropy_squared": 3.268812,
+          "effective_entropy_squared": 3.268811,
           "numerical": {
            "0.001": 4,
            "0.01": 4,
@@ -11090,7 +11664,7 @@
           4
          ],
          "singular_values": [
-          0.463737,
+          0.463738,
           0.356762,
           0.254349,
           0.181303
@@ -11124,12 +11698,12 @@
           ],
           "excess_kurtosis": [
            0.047572,
-           -0.583691,
-           -0.057966,
+           -0.583692,
+           -0.057967,
            -1.37802
           ]
          },
-         "condition_number": 2.240548,
+         "condition_number": 2.240549,
          "decay": {
           "alpha": 0.543135,
           "index_range": [
@@ -11158,13 +11732,13 @@
          "rank": {
           "algebraic": 4,
           "effective_entropy": 3.840846,
-          "effective_entropy_squared": 3.449617,
+          "effective_entropy_squared": 3.449618,
           "numerical": {
            "0.001": 4,
            "0.01": 4,
            "0.1": 4
           },
-          "stable": 2.160035
+          "stable": 2.160034
          },
          "rank_deficient": false,
          "row_norm_stats": {
@@ -11240,7 +11814,7 @@
        "count": 8,
        "mean": 2.567481,
        "non_finite_count": 0,
-       "p99": 3.633206
+       "p99": 3.633205
       },
       "decay.alpha": {
        "count": 8,
@@ -11336,7 +11910,7 @@
        "count": 8,
        "mean": 2.189663,
        "non_finite_count": 0,
-       "p99": 2.804434
+       "p99": 2.804433
       },
       "row_norm_stats.max": {
        "count": 8,
@@ -11348,7 +11922,7 @@
        "count": 8,
        "mean": 0.147735,
        "non_finite_count": 0,
-       "p99": 0.173174
+       "p99": 0.173175
       },
       "row_norm_stats.p50": {
        "count": 8,
@@ -11555,7 +12129,7 @@
           ],
           "logit_error": [
            0.294916,
-           0.064798,
+           0.064797,
            0.003742
           ]
          },
@@ -11730,16 +12304,187 @@
         2.0,
         4.0
        ],
-       "chosen_bits": [
-        null,
-        null,
-        null
-       ],
-       "chosen_rank": [
-        null,
-        null,
-        null
-       ]
+       "shared": {
+        "best_error": [
+         null,
+         null,
+         null
+        ],
+        "budget_selection": [
+         {
+          "best_error": null,
+          "budget_bits_per_value": 1.0,
+          "chosen_bits": null,
+          "chosen_rank": null,
+          "total_bits": null,
+          "total_bytes": null
+         },
+         {
+          "best_error": null,
+          "budget_bits_per_value": 2.0,
+          "chosen_bits": null,
+          "chosen_rank": null,
+          "total_bits": null,
+          "total_bytes": null
+         },
+         {
+          "best_error": null,
+          "budget_bits_per_value": 4.0,
+          "chosen_bits": null,
+          "chosen_rank": null,
+          "total_bits": null,
+          "total_bytes": null
+         }
+        ],
+        "budgets_bits_per_value": [
+         1.0,
+         2.0,
+         4.0
+        ],
+        "chosen_bits": [
+         null,
+         null,
+         null
+        ],
+        "chosen_rank": [
+         null,
+         null,
+         null
+        ],
+        "matrix_count": 8,
+        "pareto": [
+         {
+          "bits": 2,
+          "bits_per_value": 5.625,
+          "frobenius_error": 0.674159,
+          "rank": 1,
+          "total_bits": 2880,
+          "total_bytes": 360
+         },
+         {
+          "bits": 4,
+          "bits_per_value": 6.25,
+          "frobenius_error": 0.651037,
+          "rank": 1,
+          "total_bits": 3200,
+          "total_bytes": 400
+         },
+         {
+          "bits": 2,
+          "bits_per_value": 7.25,
+          "frobenius_error": 0.440535,
+          "rank": 2,
+          "total_bits": 3712,
+          "total_bytes": 464
+         },
+         {
+          "bits": 4,
+          "bits_per_value": 8.5,
+          "frobenius_error": 0.378684,
+          "rank": 2,
+          "total_bits": 4352,
+          "total_bytes": 544
+         },
+         {
+          "bits": 2,
+          "bits_per_value": 10.5,
+          "frobenius_error": 0.305603,
+          "rank": 4,
+          "total_bits": 5376,
+          "total_bytes": 672
+         },
+         {
+          "bits": 4,
+          "bits_per_value": 13.0,
+          "frobenius_error": 0.060675,
+          "rank": 4,
+          "total_bits": 6656,
+          "total_bytes": 832
+         },
+         {
+          "bits": 8,
+          "bits_per_value": 18.0,
+          "frobenius_error": 0.003464,
+          "rank": 4,
+          "total_bits": 9216,
+          "total_bytes": 1152
+         }
+        ],
+        "surface": [
+         {
+          "bits": 2,
+          "bits_per_value": 5.625,
+          "frobenius_error": 0.674159,
+          "rank": 1,
+          "total_bits": 2880,
+          "total_bytes": 360
+         },
+         {
+          "bits": 4,
+          "bits_per_value": 6.25,
+          "frobenius_error": 0.651037,
+          "rank": 1,
+          "total_bits": 3200,
+          "total_bytes": 400
+         },
+         {
+          "bits": 8,
+          "bits_per_value": 7.5,
+          "frobenius_error": 0.649983,
+          "rank": 1,
+          "total_bits": 3840,
+          "total_bytes": 480
+         },
+         {
+          "bits": 2,
+          "bits_per_value": 7.25,
+          "frobenius_error": 0.440535,
+          "rank": 2,
+          "total_bits": 3712,
+          "total_bytes": 464
+         },
+         {
+          "bits": 4,
+          "bits_per_value": 8.5,
+          "frobenius_error": 0.378684,
+          "rank": 2,
+          "total_bits": 4352,
+          "total_bytes": 544
+         },
+         {
+          "bits": 8,
+          "bits_per_value": 11.0,
+          "frobenius_error": 0.375484,
+          "rank": 2,
+          "total_bits": 5632,
+          "total_bytes": 704
+         },
+         {
+          "bits": 2,
+          "bits_per_value": 10.5,
+          "frobenius_error": 0.305603,
+          "rank": 4,
+          "total_bits": 5376,
+          "total_bytes": 672
+         },
+         {
+          "bits": 4,
+          "bits_per_value": 13.0,
+          "frobenius_error": 0.060675,
+          "rank": 4,
+          "total_bits": 6656,
+          "total_bytes": 832
+         },
+         {
+          "bits": 8,
+          "bits_per_value": 18.0,
+          "frobenius_error": 0.003464,
+          "rank": 4,
+          "total_bits": 9216,
+          "total_bytes": 1152
+         }
+        ]
+       }
       },
       "enabled": true,
       "low_rank": {
@@ -11786,7 +12531,7 @@
        "sqnr_db": [
         12.076785,
         25.794125,
-        50.911682
+        50.911701
        ]
       },
       "records": [
@@ -12059,8 +12804,8 @@
          "scheme": "affine",
          "sqnr_db": [
           11.181022,
-          26.328701,
-          50.223494
+          26.328702,
+          50.223484
          ]
         },
         "unit": 0
@@ -12333,9 +13078,9 @@
          ],
          "scheme": "affine",
          "sqnr_db": [
-          12.698807,
-          25.56227,
-          54.060977
+          12.698808,
+          25.562276,
+          54.061084
          ]
         },
         "unit": 1
@@ -12608,9 +13353,9 @@
          ],
          "scheme": "affine",
          "sqnr_db": [
-          12.381189,
-          26.033025,
-          51.421751
+          12.381188,
+          26.033024,
+          51.421759
          ]
         },
         "unit": 2
@@ -12884,8 +13629,8 @@
          "scheme": "affine",
          "sqnr_db": [
           12.953313,
-          25.252711,
-          48.472401
+          25.252708,
+          48.472325
          ]
         },
         "unit": 3
@@ -13160,7 +13905,7 @@
          "sqnr_db": [
           11.116405,
           25.85424,
-          50.721904
+          50.721905
          ]
         },
         "unit": 0
@@ -13434,8 +14179,8 @@
          "scheme": "affine",
          "sqnr_db": [
           11.517965,
-          25.493253,
-          49.844047
+          25.493254,
+          49.844056
          ]
         },
         "unit": 1
@@ -13708,9 +14453,9 @@
          ],
          "scheme": "affine",
          "sqnr_db": [
-          10.973095,
-          24.021484,
-          50.285843
+          10.973094,
+          24.021483,
+          50.285948
          ]
         },
         "unit": 2
@@ -13983,9 +14728,9 @@
          ],
          "scheme": "affine",
          "sqnr_db": [
-          13.792482,
-          27.807316,
-          52.263038
+          13.792481,
+          27.807313,
+          52.263045
          ]
         },
         "unit": 3
@@ -14293,7 +15038,7 @@
          "count": 4,
          "mean": 6.27695,
          "non_finite_count": 0,
-         "p99": 9.351946
+         "p99": 9.351944
         },
         "decay.alpha": {
          "count": 4,
@@ -14447,7 +15192,7 @@
            0.210088
           ]
          },
-         "condition_number": 2.621163,
+         "condition_number": 2.621162,
          "decay": {
           "alpha": 0.682959,
           "index_range": [
@@ -14532,11 +15277,11 @@
           "excess_kurtosis": [
            3.177904,
            -1.347091,
-           -0.880432,
+           -0.880431,
            -1.458423
           ]
          },
-         "condition_number": 9.370784,
+         "condition_number": 9.370782,
          "decay": {
           "alpha": 1.473272,
           "index_range": [
@@ -14620,7 +15365,7 @@
           ],
           "excess_kurtosis": [
            -1.406273,
-           1.062837,
+           1.062838,
            -1.346958,
            -0.576829
           ]
@@ -14708,9 +15453,9 @@
            0.126699
           ],
           "excess_kurtosis": [
-           -1.464575,
+           -1.464576,
            -1.279586,
-           0.515211,
+           0.515209,
            -1.548145
           ]
          },
@@ -14816,7 +15561,7 @@
         },
         "condition_number": {
          "count": 4,
-         "mean": 3.185762,
+         "mean": 3.185763,
          "non_finite_count": 0,
          "p99": 4.066603
         },
@@ -15055,10 +15800,10 @@
            0.338282
           ],
           "excess_kurtosis": [
-           -1.114326,
+           -1.114325,
            -1.468323,
            -1.252709,
-           0.44919
+           0.449189
           ]
          },
          "condition_number": 3.209058,
@@ -15113,7 +15858,7 @@
          "singular_values": [
           0.478274,
           0.339227,
-          0.19843,
+          0.198431,
           0.149039
          ],
          "spectrum": "full",
@@ -15140,13 +15885,13 @@
           "dynamic_range": [
            0.265488,
            0.228394,
-           0.299923,
+           0.299922,
            0.438281
           ],
           "excess_kurtosis": [
            -0.599573,
-           1.660081,
-           -0.548399,
+           1.660082,
+           -0.5484,
            -0.541209
           ]
          },
@@ -15173,7 +15918,7 @@
          "issues": [],
          "norms": {
           "frobenius": 0.788486,
-          "nuclear": 1.430995,
+          "nuclear": 1.430994,
           "spectral": 0.609726
          },
          "rank": {
@@ -15236,10 +15981,10 @@
            -1.487965,
            -1.209549,
            -1.097633,
-           -1.310089
+           -1.310088
           ]
          },
-         "condition_number": 2.862425,
+         "condition_number": 2.862426,
          "decay": {
           "alpha": 0.792715,
           "index_range": [
@@ -15267,7 +16012,7 @@
          },
          "rank": {
           "algebraic": 4,
-          "effective_entropy": 3.648967,
+          "effective_entropy": 3.648966,
           "effective_entropy_squared": 3.017567,
           "numerical": {
            "0.001": 4,
@@ -15350,7 +16095,7 @@
        "count": 8,
        "mean": 4.731356,
        "non_finite_count": 0,
-       "p99": 9.326829
+       "p99": 9.326828
       },
       "decay.alpha": {
        "count": 8,
@@ -15446,7 +16191,7 @@
        "count": 8,
        "mean": 1.789765,
        "non_finite_count": 0,
-       "p99": 2.223931
+       "p99": 2.223932
       },
       "row_norm_stats.max": {
        "count": 8,
@@ -15492,16 +16237,187 @@
         2.0,
         4.0
        ],
-       "chosen_bits": [
-        null,
-        null,
-        null
-       ],
-       "chosen_rank": [
-        null,
-        null,
-        null
-       ]
+       "shared": {
+        "best_error": [
+         null,
+         null,
+         null
+        ],
+        "budget_selection": [
+         {
+          "best_error": null,
+          "budget_bits_per_value": 1.0,
+          "chosen_bits": null,
+          "chosen_rank": null,
+          "total_bits": null,
+          "total_bytes": null
+         },
+         {
+          "best_error": null,
+          "budget_bits_per_value": 2.0,
+          "chosen_bits": null,
+          "chosen_rank": null,
+          "total_bits": null,
+          "total_bytes": null
+         },
+         {
+          "best_error": null,
+          "budget_bits_per_value": 4.0,
+          "chosen_bits": null,
+          "chosen_rank": null,
+          "total_bits": null,
+          "total_bytes": null
+         }
+        ],
+        "budgets_bits_per_value": [
+         1.0,
+         2.0,
+         4.0
+        ],
+        "chosen_bits": [
+         null,
+         null,
+         null
+        ],
+        "chosen_rank": [
+         null,
+         null,
+         null
+        ],
+        "matrix_count": 8,
+        "pareto": [
+         {
+          "bits": 2,
+          "bits_per_value": 5.625,
+          "frobenius_error": 0.744295,
+          "rank": 1,
+          "total_bits": 2880,
+          "total_bytes": 360
+         },
+         {
+          "bits": 4,
+          "bits_per_value": 6.25,
+          "frobenius_error": 0.717893,
+          "rank": 1,
+          "total_bits": 3200,
+          "total_bytes": 400
+         },
+         {
+          "bits": 2,
+          "bits_per_value": 7.25,
+          "frobenius_error": 0.549797,
+          "rank": 2,
+          "total_bits": 3712,
+          "total_bytes": 464
+         },
+         {
+          "bits": 4,
+          "bits_per_value": 8.5,
+          "frobenius_error": 0.488644,
+          "rank": 2,
+          "total_bits": 4352,
+          "total_bytes": 544
+         },
+         {
+          "bits": 2,
+          "bits_per_value": 10.5,
+          "frobenius_error": 0.33698,
+          "rank": 4,
+          "total_bits": 5376,
+          "total_bytes": 672
+         },
+         {
+          "bits": 4,
+          "bits_per_value": 13.0,
+          "frobenius_error": 0.065186,
+          "rank": 4,
+          "total_bits": 6656,
+          "total_bytes": 832
+         },
+         {
+          "bits": 8,
+          "bits_per_value": 18.0,
+          "frobenius_error": 0.004107,
+          "rank": 4,
+          "total_bits": 9216,
+          "total_bytes": 1152
+         }
+        ],
+        "surface": [
+         {
+          "bits": 2,
+          "bits_per_value": 5.625,
+          "frobenius_error": 0.744295,
+          "rank": 1,
+          "total_bits": 2880,
+          "total_bytes": 360
+         },
+         {
+          "bits": 4,
+          "bits_per_value": 6.25,
+          "frobenius_error": 0.717893,
+          "rank": 1,
+          "total_bits": 3200,
+          "total_bytes": 400
+         },
+         {
+          "bits": 8,
+          "bits_per_value": 7.5,
+          "frobenius_error": 0.716894,
+          "rank": 1,
+          "total_bits": 3840,
+          "total_bytes": 480
+         },
+         {
+          "bits": 2,
+          "bits_per_value": 7.25,
+          "frobenius_error": 0.549797,
+          "rank": 2,
+          "total_bits": 3712,
+          "total_bytes": 464
+         },
+         {
+          "bits": 4,
+          "bits_per_value": 8.5,
+          "frobenius_error": 0.488644,
+          "rank": 2,
+          "total_bits": 4352,
+          "total_bytes": 544
+         },
+         {
+          "bits": 8,
+          "bits_per_value": 11.0,
+          "frobenius_error": 0.486016,
+          "rank": 2,
+          "total_bits": 5632,
+          "total_bytes": 704
+         },
+         {
+          "bits": 2,
+          "bits_per_value": 10.5,
+          "frobenius_error": 0.33698,
+          "rank": 4,
+          "total_bits": 5376,
+          "total_bytes": 672
+         },
+         {
+          "bits": 4,
+          "bits_per_value": 13.0,
+          "frobenius_error": 0.065186,
+          "rank": 4,
+          "total_bits": 6656,
+          "total_bytes": 832
+         },
+         {
+          "bits": 8,
+          "bits_per_value": 18.0,
+          "frobenius_error": 0.004107,
+          "rank": 4,
+          "total_bits": 9216,
+          "total_bytes": 1152
+         }
+        ]
+       }
       },
       "enabled": true,
       "low_rank": {
@@ -15546,9 +16462,9 @@
        ],
        "scheme": "affine",
        "sqnr_db": [
-        10.394577,
+        10.394578,
         24.633105,
-        49.062177
+        49.062172
        ]
       },
       "records": [
@@ -15820,9 +16736,9 @@
          ],
          "scheme": "affine",
          "sqnr_db": [
-          10.617016,
-          24.67166,
-          49.226875
+          10.617017,
+          24.671657,
+          49.226916
          ]
         },
         "unit": 0
@@ -16096,8 +17012,8 @@
          "scheme": "affine",
          "sqnr_db": [
           11.89757,
-          24.799146,
-          49.555253
+          24.799148,
+          49.55522
          ]
         },
         "unit": 1
@@ -16371,8 +17287,8 @@
          "scheme": "affine",
          "sqnr_db": [
           9.76592,
-          24.286163,
-          49.103354
+          24.286162,
+          49.103357
          ]
         },
         "unit": 2
@@ -16465,7 +17381,7 @@
            "bits": 4,
            "bits_per_value": 8.5,
            "factor_bits": 160,
-           "frobenius_error": 0.554161,
+           "frobenius_error": 0.55416,
            "rank": 2,
            "scale_zero_point_bits": 384,
            "total_bits": 544,
@@ -16547,7 +17463,7 @@
            "bits": 4,
            "bits_per_value": 8.5,
            "factor_bits": 160,
-           "frobenius_error": 0.554161,
+           "frobenius_error": 0.55416,
            "rank": 2,
            "scale_zero_point_bits": 384,
            "total_bits": 544,
@@ -16646,8 +17562,8 @@
          "scheme": "affine",
          "sqnr_db": [
           10.268466,
-          25.131374,
-          49.780016
+          25.131375,
+          49.779997
          ]
         },
         "unit": 3
@@ -16922,7 +17838,7 @@
          "sqnr_db": [
           10.491949,
           23.802001,
-          48.706223
+          48.706195
          ]
         },
         "unit": 0
@@ -17196,8 +18112,8 @@
          "scheme": "affine",
          "sqnr_db": [
           9.071637,
-          24.405976,
-          47.662142
+          24.405975,
+          47.662111
          ]
         },
         "unit": 1
@@ -17471,8 +18387,8 @@
          "scheme": "affine",
          "sqnr_db": [
           9.614353,
-          23.819284,
-          49.358372
+          23.819283,
+          49.358386
          ]
         },
         "unit": 2
@@ -17746,8 +18662,8 @@
          "scheme": "affine",
          "sqnr_db": [
           11.429709,
-          26.149239,
-          49.105182
+          26.149237,
+          49.105194
          ]
         },
         "unit": 3
@@ -18055,7 +18971,7 @@
          "count": 4,
          "mean": 2.630703,
          "non_finite_count": 0,
-         "p99": 3.189434
+         "p99": 3.189435
         },
         "decay.alpha": {
          "count": 4,
@@ -18204,9 +19120,9 @@
           ],
           "excess_kurtosis": [
            -1.00604,
-           -0.565644,
-           -0.231576,
-           -1.180704
+           -0.565645,
+           -0.231575,
+           -1.180703
           ]
          },
          "condition_number": 3.171996,
@@ -18281,7 +19197,7 @@
           "outlier_count": 0,
           "outlier_threshold": 0.591037,
           "p50": 0.249836,
-          "p99": 0.480263
+          "p99": 0.480264
          },
          "col_value_stats": null,
          "column_stats": {
@@ -18292,13 +19208,13 @@
            0.272187
           ],
           "excess_kurtosis": [
-           1.343024,
+           1.343027,
            -0.533127,
-           -0.805525,
+           -0.805524,
            -0.993186
           ]
          },
-         "condition_number": 3.189973,
+         "condition_number": 3.189974,
          "decay": {
           "alpha": 0.864623,
           "index_range": [
@@ -18326,8 +19242,8 @@
          },
          "rank": {
           "algebraic": 4,
-          "effective_entropy": 3.609208,
-          "effective_entropy_squared": 2.819808,
+          "effective_entropy": 3.609207,
+          "effective_entropy_squared": 2.819807,
           "numerical": {
            "0.001": 4,
            "0.01": 4,
@@ -18383,8 +19299,8 @@
           "excess_kurtosis": [
            -0.975537,
            -1.205196,
-           -0.162941,
-           1.282149
+           -0.16294,
+           1.282148
           ]
          },
          "condition_number": 2.345516,
@@ -18471,12 +19387,12 @@
           ],
           "excess_kurtosis": [
            -0.5495,
-           1.896238,
+           1.896237,
            -1.179857,
            -1.223795
           ]
          },
-         "condition_number": 1.815325,
+         "condition_number": 1.815326,
          "decay": {
           "alpha": 0.409967,
           "index_range": [
@@ -18652,7 +19568,7 @@
          "count": 4,
          "mean": 3.355451,
          "non_finite_count": 0,
-         "p99": 3.624185
+         "p99": 3.624186
         },
         "rank.numerical.0.001": {
          "count": 4,
@@ -18729,7 +19645,7 @@
           ],
           "excess_kurtosis": [
            -1.260998,
-           -0.408751,
+           -0.40875,
            -0.705725,
            -1.02671
           ]
@@ -18762,14 +19678,14 @@
          },
          "rank": {
           "algebraic": 4,
-          "effective_entropy": 3.720913,
+          "effective_entropy": 3.720912,
           "effective_entropy_squared": 3.222119,
           "numerical": {
            "0.001": 4,
            "0.01": 4,
            "0.1": 4
           },
-          "stable": 2.078803
+          "stable": 2.078802
          },
          "rank_deficient": false,
          "row_norm_stats": {
@@ -18787,7 +19703,7 @@
           0.466712,
           0.354399,
           0.296772,
-          0.145988
+          0.145989
          ],
          "spectrum": "full",
          "unit": 0,
@@ -18804,9 +19720,9 @@
           "max": 0.31628,
           "mean": 0.296702,
           "outlier_count": 0,
-          "outlier_threshold": 0.349018,
+          "outlier_threshold": 0.349019,
           "p50": 0.29809,
-          "p99": 0.31604
+          "p99": 0.316041
          },
          "col_value_stats": null,
          "column_stats": {
@@ -18817,9 +19733,9 @@
            0.274869
           ],
           "excess_kurtosis": [
-           0.333151,
+           0.333149,
            0.56612,
-           -0.215129,
+           -0.215128,
            -0.036189
           ]
          },
@@ -18858,7 +19774,7 @@
            "0.01": 4,
            "0.1": 4
           },
-          "stable": 2.638567
+          "stable": 2.638568
          },
          "rank_deficient": false,
          "row_norm_stats": {
@@ -18906,15 +19822,15 @@
            0.205266
           ],
           "excess_kurtosis": [
-           0.190929,
+           0.190928,
            -1.233243,
-           0.557086,
+           0.557085,
            -0.585163
           ]
          },
-         "condition_number": 2.701817,
+         "condition_number": 2.701818,
          "decay": {
-          "alpha": 0.687223,
+          "alpha": 0.687224,
           "index_range": [
            1,
            null
@@ -18947,7 +19863,7 @@
            "0.01": 4,
            "0.1": 4
           },
-          "stable": 1.688424
+          "stable": 1.688423
          },
          "rank_deficient": false,
          "row_norm_stats": {
@@ -18996,7 +19912,7 @@
           ],
           "excess_kurtosis": [
            -1.322582,
-           -1.557007,
+           -1.557006,
            -1.002901,
            -0.504361
           ]
@@ -19030,7 +19946,7 @@
          "rank": {
           "algebraic": 4,
           "effective_entropy": 3.894203,
-          "effective_entropy_squared": 3.626188,
+          "effective_entropy_squared": 3.626189,
           "numerical": {
            "0.001": 4,
            "0.01": 4,
@@ -19206,7 +20122,7 @@
       },
       "rank.stable": {
        "count": 8,
-       "mean": 2.164842,
+       "mean": 2.164841,
        "non_finite_count": 0,
        "p99": 2.724058
       },

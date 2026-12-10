@@ -13,6 +13,7 @@ from tensor_spectra.approx import (
     combined_pareto,
     low_rank_curve,
     quantization_curve,
+    shared_operating_points,
     truncated_svd,
 )
 from tensor_spectra.config import load_config
@@ -122,6 +123,80 @@ def test_combined_memory_accounting_and_budget_monotonicity() -> None:
         assert point["total_bytes"] == math.ceil(point["total_bits"] / 8)
     errors = [value for value in result["best_error"] if value is not None]
     assert errors == sorted(errors, reverse=True)
+
+
+def test_shared_operating_points_choose_one_configuration_on_the_mean_surface() -> None:
+    generator = torch.Generator().manual_seed(41)
+    matrices = [torch.randn((24, 12), generator=generator) for _ in range(3)]
+    matrices[0][:, 0] *= 30  # a column outlier makes this matrix prefer other choices
+    budgets = [1.0, 2.0, 4.0, 8.0]
+    results = [combined_pareto(matrix, [1, 2, 4, 8], [2, 4, 8], budgets) for matrix in matrices]
+    shared = shared_operating_points(results, budgets)
+
+    assert shared["matrix_count"] == 3
+    assert len(shared["surface"]) == len(results[0]["surface"])
+    for point in shared["surface"]:
+        members = [
+            next(
+                item
+                for item in result["surface"]
+                if (item["rank"], item["bits"]) == (point["rank"], point["bits"])
+            )
+            for result in results
+        ]
+        assert point["frobenius_error"] == pytest.approx(
+            sum(item["frobenius_error"] for item in members) / 3
+        )
+        assert point["total_bits"] == sum(item["total_bits"] for item in members)
+        assert point["bits_per_value"] == pytest.approx(point["total_bits"] / (3 * 24 * 12))
+    for index, selection in enumerate(shared["budget_selection"]):
+        feasible = [
+            point
+            for point in shared["surface"]
+            if point["bits_per_value"] <= selection["budget_bits_per_value"]
+        ]
+        if not feasible:
+            assert selection["best_error"] is None
+            continue
+        best = min(feasible, key=lambda point: point["frobenius_error"])
+        # The chosen configuration is the one whose mean error is reported.
+        assert (selection["chosen_rank"], selection["chosen_bits"]) == (best["rank"], best["bits"])
+        assert selection["best_error"] == best["frobenius_error"]
+        # One shared configuration cannot beat each matrix at its own best point.
+        per_matrix = [result["best_error"][index] for result in results]
+        assert selection["best_error"] >= sum(per_matrix) / 3 - 1e-12
+    errors = [value for value in shared["best_error"] if value is not None]
+    assert errors == sorted(errors, reverse=True)
+
+
+def test_shared_operating_points_keep_unpaired_widths_and_common_configurations() -> None:
+    from tensor_spectra.approx.combined import FactorQuantization
+
+    generator = torch.Generator().manual_seed(43)
+    left = FactorQuantization((4, 8))
+    right = FactorQuantization((2, 4))
+    unpaired = [
+        combined_pareto(
+            torch.randn((16, 8), generator=generator), [1, 2], [4], [64.0], left=left, right=right
+        )
+        for _ in range(2)
+    ]
+    shared = shared_operating_points(unpaired, [64.0])
+    assert len(shared["surface"]) == 2 * 2 * 2
+    assert {"left_bits", "right_bits"} <= shared["surface"][0].keys()
+    assert shared["chosen_left_bits"][0] is not None
+
+    # Fractional ranks resolve differently per shape: only shared configurations remain.
+    mixed = [
+        combined_pareto(torch.randn(shape, generator=generator), [0.5], [4], [64.0])
+        for shape in ((16, 8), (16, 4))
+    ]
+    assert {point["rank"] for point in mixed[0]["surface"]} != {
+        point["rank"] for point in mixed[1]["surface"]
+    }
+    empty = shared_operating_points(mixed, [64.0])
+    assert empty["surface"] == []
+    assert empty["best_error"] == [None]
 
 
 def test_combined_errors_do_not_depend_on_lapack_singular_vector_signs() -> None:
@@ -369,6 +444,15 @@ def test_orchestrated_centering_and_factor_options_reach_the_result() -> None:
     aggregated = aggregate_target([result["targets"]["kv_cache.K"]], config)["approximation"]
     assert aggregated["low_rank"]["centered"] is True
     assert aggregated["combined"]["factors"] == factors
+    # The target aggregate no longer presents the first record's choices as its own.
+    assert "chosen_rank" not in approximation["combined"]
+    shared = approximation["combined"]["shared"]
+    assert shared["matrix_count"] == len(approximation["records"])
+    assert len(shared["chosen_left_bits"]) == len(shared["budgets_bits_per_value"])
+    assert any(bits is not None for bits in shared["chosen_right_bits"])
+    assert len(aggregated["combined"]["shared"]["best_error"]) == len(
+        shared["budgets_bits_per_value"]
+    )
     record = approximation["records"][0]
     assert {"left_bits", "right_bits", "mean_bits", "occupied_levels"} <= record["combined"][
         "surface"

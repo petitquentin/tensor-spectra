@@ -116,6 +116,11 @@ where token-anchored CKA is explicitly disabled. Results include symmetric simil
 adjacent-layer trajectories, deterministic clustering labels/linkage, silhouette scores, and
 cross-target adjusted Rand agreement.
 
+Clustering is target-class aware: activation targets are clustered on
+`cross_layer.clustering.metric` (default `cka`) and static weight targets on
+`cross_layer.clustering.static_metric` (default `principal_angles`; `cka` is not accepted there).
+The measure is computed for clustering even when it is not listed in `cross_layer.measures`.
+
 `cross_layer.granularity: per_unit` enables identity or Hungarian unit matching. Set
 `cross_layer.enabled: false` to skip this heavier analysis.
 
@@ -245,18 +250,23 @@ rotated. `key_space: pre_rope` requires `targets.kv_cache.rope: pre`, and the de
 `post_rope` requires post-RoPE queries and keys: logits mixing pre- and post-RoPE operands are
 refused. The reconstruction curves of `kv_cache.K` are then those of the pre-RoPE keys.
 
-Pre- and post-RoPE keys can be captured through architecture-checked hooks and compared directly:
+Pre- and post-RoPE spectra are compared in one run: the pre-RoPE capture is also rotated by
+the model's own RoPE (the rotation recorded by the hooks, no second forward), and both are
+composed and analyzed the same way under each target's `rope_comparison` block:
 
-```python
-from tensor_spectra.approx import compare_rope_spectra
-
-config.targets.kv_cache.source = "hooks"
-config.targets.kv_cache.rope = "pre"
-pre = capture_targets(model, input_ids, config)["kv_cache.K"]
-config.targets.kv_cache.rope = "post"
-post = capture_targets(model, input_ids, config)["kv_cache.K"]
-comparison = compare_rope_spectra(pre, post)
+```yaml
+targets:
+  selected: [kv_cache.K, queries.Q]
+  kv_cache: {source: hooks, rope: pre}
+  queries: {rope: pre}
+analysis:
+  rope_comparison: true
 ```
+
+It applies to `kv_cache.K` and `queries.Q` captured with `rope: pre` (at least one is
+required). RoPE rotates each token row, so Frobenius norms match; the spectrum, stable and
+effective ranks are what changes. Two separate captures can still be compared with
+`tensor_spectra.approx.compare_rope_spectra(pre, post)`.
 
 ## JSON and NPZ result logging
 

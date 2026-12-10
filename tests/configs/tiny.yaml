@@ -32,7 +32,6 @@ targets:
     svd: randomized
     top_k: 16
   weights:
-    matrices: [q_proj, k_proj, v_proj, o_proj, up_proj, down_proj]
     per_head_split: true
 
 data:
@@ -70,6 +69,7 @@ cross_layer:
   clustering:
     method: agglomerative
     metric: cka
+    static_metric: principal_angles
     linkage: average
     select_k: silhouette
     fixed_k: null
