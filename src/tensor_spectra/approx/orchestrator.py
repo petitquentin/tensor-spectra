@@ -7,7 +7,11 @@ from typing import Any
 import numpy as np
 
 from tensor_spectra.approx.calibration import CalibrationProvider
-from tensor_spectra.approx.combined import FactorQuantization, combined_pareto
+from tensor_spectra.approx.combined import (
+    FactorQuantization,
+    combined_pareto,
+    shared_operating_points,
+)
 from tensor_spectra.approx.low_rank import (
     center_columns,
     centered_low_rank_curve,
@@ -230,15 +234,17 @@ def analyze_bundle_approximation(
     if center:
         quantization_aggregate["centered"] = True
     if combined_config.enabled:
+        # best_error: each matrix at its own best point; shared: one (rank, bits) for all,
+        # chosen on the aggregate surface (per-matrix choices stay in records[].combined).
         combined_aggregate: dict[str, Any] = {
             "budgets_bits_per_value": first["combined"]["budgets_bits_per_value"],
             "best_error": _mean_curve(records, "combined", "best_error"),
-            "chosen_rank": first["combined"]["chosen_rank"],
-            "chosen_bits": first["combined"]["chosen_bits"],
+            "shared": shared_operating_points(
+                [item["combined"] for item in records], combined_config.budgets_bits_per_value
+            ),
         }
-        for key in ("chosen_left_bits", "chosen_right_bits", "factors"):
-            if key in first["combined"]:
-                combined_aggregate[key] = first["combined"][key]
+        if "factors" in first["combined"]:
+            combined_aggregate["factors"] = first["combined"]["factors"]
     else:
         combined_aggregate = {"enabled": False}
     return {

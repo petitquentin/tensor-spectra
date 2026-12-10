@@ -275,6 +275,15 @@ def _approximation(targets: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         for key in ("scheme", "granularity", "centered", "factors"):
             if key in sections[0]:
                 aggregated[key] = sections[0][key]
+        if section == "combined":
+            # Errors at each sample's shared operating point (one rank and width per target).
+            shared = [
+                {x_key: item["shared"].get(x_key), "best_error": item["shared"].get("best_error")}
+                for item in sections
+                if isinstance(item.get("shared"), Mapping)
+            ]
+            if shared:
+                aggregated["shared"] = curve_stats(shared, x_key, ("best_error",))
         if section == "low_rank":
             aggregated["k_0.95_mean"] = scalar_stats(item.get("k_0.95_mean") for item in sections)
             # A whitening block shares the ranks of its low-rank block and does not repeat them.

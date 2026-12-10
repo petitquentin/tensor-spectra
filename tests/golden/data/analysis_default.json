@@ -135,16 +135,227 @@
       2.0,
       4.0
      ],
-     "chosen_bits": [
-      null,
-      null,
-      2
-     ],
-     "chosen_rank": [
-      null,
-      null,
-      4
-     ]
+     "shared": {
+      "best_error": [
+       null,
+       null,
+       0.5428900193061091
+      ],
+      "budget_selection": [
+       {
+        "best_error": null,
+        "budget_bits_per_value": 1.0,
+        "chosen_bits": null,
+        "chosen_rank": null,
+        "total_bits": null,
+        "total_bytes": null
+       },
+       {
+        "best_error": null,
+        "budget_bits_per_value": 2.0,
+        "chosen_bits": null,
+        "chosen_rank": null,
+        "total_bits": null,
+        "total_bytes": null
+       },
+       {
+        "best_error": 0.5428900193061091,
+        "budget_bits_per_value": 4.0,
+        "chosen_bits": 2,
+        "chosen_rank": 4,
+        "total_bits": 52224,
+        "total_bytes": 6528
+       }
+      ],
+      "budgets_bits_per_value": [
+       1.0,
+       2.0,
+       4.0
+      ],
+      "chosen_bits": [
+       null,
+       null,
+       2
+      ],
+      "chosen_rank": [
+       null,
+       null,
+       4
+      ],
+      "matrix_count": 24,
+      "pareto": [
+       {
+        "bits": 2,
+        "bits_per_value": 2.9444444444444446,
+        "frobenius_error": 0.7614783469030773,
+        "rank": 1,
+        "total_bits": 40704,
+        "total_bytes": 5088
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 3.111111111111111,
+        "frobenius_error": 0.7489726474011983,
+        "rank": 1,
+        "total_bits": 43008,
+        "total_bytes": 5376
+       },
+       {
+        "bits": 2,
+        "bits_per_value": 3.2222222222222223,
+        "frobenius_error": 0.6484017725350442,
+        "rank": 2,
+        "total_bits": 44544,
+        "total_bytes": 5568
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 3.5555555555555554,
+        "frobenius_error": 0.610792251601577,
+        "rank": 2,
+        "total_bits": 49152,
+        "total_bytes": 6144
+       },
+       {
+        "bits": 2,
+        "bits_per_value": 3.7777777777777777,
+        "frobenius_error": 0.5428900193061091,
+        "rank": 4,
+        "total_bits": 52224,
+        "total_bytes": 6528
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 4.444444444444445,
+        "frobenius_error": 0.4452244380780595,
+        "rank": 4,
+        "total_bits": 61440,
+        "total_bytes": 7680
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 5.777777777777778,
+        "frobenius_error": 0.44049885149041607,
+        "rank": 4,
+        "total_bits": 79872,
+        "total_bytes": 9984
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 6.222222222222222,
+        "frobenius_error": 0.25876006081121194,
+        "rank": 8,
+        "total_bits": 86016,
+        "total_bytes": 10752
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 8.88888888888889,
+        "frobenius_error": 0.24573336524088316,
+        "rank": 8,
+        "total_bits": 122880,
+        "total_bytes": 15360
+       }
+      ],
+      "surface": [
+       {
+        "bits": 2,
+        "bits_per_value": 2.9444444444444446,
+        "frobenius_error": 0.7614783469030773,
+        "rank": 1,
+        "total_bits": 40704,
+        "total_bytes": 5088
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 3.111111111111111,
+        "frobenius_error": 0.7489726474011983,
+        "rank": 1,
+        "total_bits": 43008,
+        "total_bytes": 5376
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 3.4444444444444446,
+        "frobenius_error": 0.7484692775627856,
+        "rank": 1,
+        "total_bits": 47616,
+        "total_bytes": 5952
+       },
+       {
+        "bits": 2,
+        "bits_per_value": 3.2222222222222223,
+        "frobenius_error": 0.6484017725350442,
+        "rank": 2,
+        "total_bits": 44544,
+        "total_bytes": 5568
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 3.5555555555555554,
+        "frobenius_error": 0.610792251601577,
+        "rank": 2,
+        "total_bits": 49152,
+        "total_bytes": 6144
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 4.222222222222222,
+        "frobenius_error": 0.6091494155793975,
+        "rank": 2,
+        "total_bits": 58368,
+        "total_bytes": 7296
+       },
+       {
+        "bits": 2,
+        "bits_per_value": 3.7777777777777777,
+        "frobenius_error": 0.5428900193061091,
+        "rank": 4,
+        "total_bits": 52224,
+        "total_bytes": 6528
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 4.444444444444445,
+        "frobenius_error": 0.4452244380780595,
+        "rank": 4,
+        "total_bits": 61440,
+        "total_bytes": 7680
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 5.777777777777778,
+        "frobenius_error": 0.44049885149041607,
+        "rank": 4,
+        "total_bits": 79872,
+        "total_bytes": 9984
+       },
+       {
+        "bits": 2,
+        "bits_per_value": 4.888888888888889,
+        "frobenius_error": 0.48493472796611164,
+        "rank": 8,
+        "total_bits": 67584,
+        "total_bytes": 8448
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 6.222222222222222,
+        "frobenius_error": 0.25876006081121194,
+        "rank": 8,
+        "total_bits": 86016,
+        "total_bytes": 10752
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 8.88888888888889,
+        "frobenius_error": 0.24573336524088316,
+        "rank": 8,
+        "total_bits": 122880,
+        "total_bytes": 15360
+       }
+      ]
+     }
     },
     "enabled": true,
     "low_rank": {
@@ -15423,16 +15634,227 @@
       2.0,
       4.0
      ],
-     "chosen_bits": [
-      null,
-      null,
-      2
-     ],
-     "chosen_rank": [
-      null,
-      null,
-      4
-     ]
+     "shared": {
+      "best_error": [
+       null,
+       null,
+       0.57773656015339
+      ],
+      "budget_selection": [
+       {
+        "best_error": null,
+        "budget_bits_per_value": 1.0,
+        "chosen_bits": null,
+        "chosen_rank": null,
+        "total_bits": null,
+        "total_bytes": null
+       },
+       {
+        "best_error": null,
+        "budget_bits_per_value": 2.0,
+        "chosen_bits": null,
+        "chosen_rank": null,
+        "total_bits": null,
+        "total_bytes": null
+       },
+       {
+        "best_error": 0.57773656015339,
+        "budget_bits_per_value": 4.0,
+        "chosen_bits": 2,
+        "chosen_rank": 4,
+        "total_bits": 19264,
+        "total_bytes": 2408
+       }
+      ],
+      "budgets_bits_per_value": [
+       1.0,
+       2.0,
+       4.0
+      ],
+      "chosen_bits": [
+       null,
+       null,
+       2
+      ],
+      "chosen_rank": [
+       null,
+       null,
+       4
+      ],
+      "matrix_count": 7,
+      "pareto": [
+       {
+        "bits": 2,
+        "bits_per_value": 2.8958333333333335,
+        "frobenius_error": 0.7830291670923852,
+        "rank": 1,
+        "total_bits": 15568,
+        "total_bytes": 1946
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 3.0416666666666665,
+        "frobenius_error": 0.7467639317677961,
+        "rank": 1,
+        "total_bits": 16352,
+        "total_bytes": 2044
+       },
+       {
+        "bits": 2,
+        "bits_per_value": 3.125,
+        "frobenius_error": 0.6727408240528285,
+        "rank": 2,
+        "total_bits": 16800,
+        "total_bytes": 2100
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 3.4166666666666665,
+        "frobenius_error": 0.6118759709797018,
+        "rank": 2,
+        "total_bits": 18368,
+        "total_bytes": 2296
+       },
+       {
+        "bits": 2,
+        "bits_per_value": 3.5833333333333335,
+        "frobenius_error": 0.57773656015339,
+        "rank": 4,
+        "total_bits": 19264,
+        "total_bytes": 2408
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 4.166666666666667,
+        "frobenius_error": 0.46494665658747036,
+        "rank": 4,
+        "total_bits": 22400,
+        "total_bytes": 2800
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 5.333333333333333,
+        "frobenius_error": 0.45992008156607384,
+        "rank": 4,
+        "total_bits": 28672,
+        "total_bytes": 3584
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 5.666666666666667,
+        "frobenius_error": 0.3111016206268284,
+        "rank": 8,
+        "total_bits": 30464,
+        "total_bytes": 3808
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 8.0,
+        "frobenius_error": 0.3001360303865317,
+        "rank": 8,
+        "total_bits": 43008,
+        "total_bytes": 5376
+       }
+      ],
+      "surface": [
+       {
+        "bits": 2,
+        "bits_per_value": 2.8958333333333335,
+        "frobenius_error": 0.7830291670923852,
+        "rank": 1,
+        "total_bits": 15568,
+        "total_bytes": 1946
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 3.0416666666666665,
+        "frobenius_error": 0.7467639317677961,
+        "rank": 1,
+        "total_bits": 16352,
+        "total_bytes": 2044
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 3.3333333333333335,
+        "frobenius_error": 0.7453517805689737,
+        "rank": 1,
+        "total_bits": 17920,
+        "total_bytes": 2240
+       },
+       {
+        "bits": 2,
+        "bits_per_value": 3.125,
+        "frobenius_error": 0.6727408240528285,
+        "rank": 2,
+        "total_bits": 16800,
+        "total_bytes": 2100
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 3.4166666666666665,
+        "frobenius_error": 0.6118759709797018,
+        "rank": 2,
+        "total_bits": 18368,
+        "total_bytes": 2296
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 4.0,
+        "frobenius_error": 0.6093959440031449,
+        "rank": 2,
+        "total_bits": 21504,
+        "total_bytes": 2688
+       },
+       {
+        "bits": 2,
+        "bits_per_value": 3.5833333333333335,
+        "frobenius_error": 0.57773656015339,
+        "rank": 4,
+        "total_bits": 19264,
+        "total_bytes": 2408
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 4.166666666666667,
+        "frobenius_error": 0.46494665658747036,
+        "rank": 4,
+        "total_bits": 22400,
+        "total_bytes": 2800
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 5.333333333333333,
+        "frobenius_error": 0.45992008156607384,
+        "rank": 4,
+        "total_bits": 28672,
+        "total_bytes": 3584
+       },
+       {
+        "bits": 2,
+        "bits_per_value": 4.5,
+        "frobenius_error": 0.5180050441924536,
+        "rank": 8,
+        "total_bits": 24192,
+        "total_bytes": 3024
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 5.666666666666667,
+        "frobenius_error": 0.3111016206268284,
+        "rank": 8,
+        "total_bits": 30464,
+        "total_bytes": 3808
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 8.0,
+        "frobenius_error": 0.3001360303865317,
+        "rank": 8,
+        "total_bits": 43008,
+        "total_bytes": 5376
+       }
+      ]
+     }
     },
     "enabled": true,
     "low_rank": {
@@ -23467,16 +23889,227 @@
       2.0,
       4.0
      ],
-     "chosen_bits": [
-      null,
-      null,
-      2
-     ],
-     "chosen_rank": [
-      null,
-      null,
-      2
-     ]
+     "shared": {
+      "best_error": [
+       null,
+       null,
+       0.6311417961780551
+      ],
+      "budget_selection": [
+       {
+        "best_error": null,
+        "budget_bits_per_value": 1.0,
+        "chosen_bits": null,
+        "chosen_rank": null,
+        "total_bits": null,
+        "total_bytes": null
+       },
+       {
+        "best_error": null,
+        "budget_bits_per_value": 2.0,
+        "chosen_bits": null,
+        "chosen_rank": null,
+        "total_bits": null,
+        "total_bytes": null
+       },
+       {
+        "best_error": 0.6311417961780551,
+        "budget_bits_per_value": 4.0,
+        "chosen_bits": 2,
+        "chosen_rank": 2,
+        "total_bits": 9216,
+        "total_bytes": 1152
+       }
+      ],
+      "budgets_bits_per_value": [
+       1.0,
+       2.0,
+       4.0
+      ],
+      "chosen_bits": [
+       null,
+       null,
+       2
+      ],
+      "chosen_rank": [
+       null,
+       null,
+       2
+      ],
+      "matrix_count": 12,
+      "pareto": [
+       {
+        "bits": 2,
+        "bits_per_value": 3.3333333333333335,
+        "frobenius_error": 0.752696515617867,
+        "rank": 1,
+        "total_bits": 7680,
+        "total_bytes": 960
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 3.6666666666666665,
+        "frobenius_error": 0.7076242427710904,
+        "rank": 1,
+        "total_bits": 8448,
+        "total_bytes": 1056
+       },
+       {
+        "bits": 2,
+        "bits_per_value": 4.0,
+        "frobenius_error": 0.6311417961780551,
+        "rank": 2,
+        "total_bits": 9216,
+        "total_bytes": 1152
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 4.666666666666667,
+        "frobenius_error": 0.5507607880776707,
+        "rank": 2,
+        "total_bits": 10752,
+        "total_bytes": 1344
+       },
+       {
+        "bits": 2,
+        "bits_per_value": 5.333333333333333,
+        "frobenius_error": 0.5089283794616172,
+        "rank": 4,
+        "total_bits": 12288,
+        "total_bytes": 1536
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 6.666666666666667,
+        "frobenius_error": 0.3428280914470625,
+        "rank": 4,
+        "total_bits": 15360,
+        "total_bytes": 1920
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 9.333333333333334,
+        "frobenius_error": 0.33449127298339226,
+        "rank": 4,
+        "total_bits": 21504,
+        "total_bytes": 2688
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 10.666666666666666,
+        "frobenius_error": 0.08912563675858624,
+        "rank": 8,
+        "total_bits": 24576,
+        "total_bytes": 3072
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 16.0,
+        "frobenius_error": 0.005276133623150061,
+        "rank": 8,
+        "total_bits": 36864,
+        "total_bytes": 4608
+       }
+      ],
+      "surface": [
+       {
+        "bits": 2,
+        "bits_per_value": 3.3333333333333335,
+        "frobenius_error": 0.752696515617867,
+        "rank": 1,
+        "total_bits": 7680,
+        "total_bytes": 960
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 3.6666666666666665,
+        "frobenius_error": 0.7076242427710904,
+        "rank": 1,
+        "total_bits": 8448,
+        "total_bytes": 1056
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 4.333333333333333,
+        "frobenius_error": 0.7057558435303893,
+        "rank": 1,
+        "total_bits": 9984,
+        "total_bytes": 1248
+       },
+       {
+        "bits": 2,
+        "bits_per_value": 4.0,
+        "frobenius_error": 0.6311417961780551,
+        "rank": 2,
+        "total_bits": 9216,
+        "total_bytes": 1152
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 4.666666666666667,
+        "frobenius_error": 0.5507607880776707,
+        "rank": 2,
+        "total_bits": 10752,
+        "total_bytes": 1344
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 6.0,
+        "frobenius_error": 0.5473288401749574,
+        "rank": 2,
+        "total_bits": 13824,
+        "total_bytes": 1728
+       },
+       {
+        "bits": 2,
+        "bits_per_value": 5.333333333333333,
+        "frobenius_error": 0.5089283794616172,
+        "rank": 4,
+        "total_bits": 12288,
+        "total_bytes": 1536
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 6.666666666666667,
+        "frobenius_error": 0.3428280914470625,
+        "rank": 4,
+        "total_bits": 15360,
+        "total_bytes": 1920
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 9.333333333333334,
+        "frobenius_error": 0.33449127298339226,
+        "rank": 4,
+        "total_bits": 21504,
+        "total_bytes": 2688
+       },
+       {
+        "bits": 2,
+        "bits_per_value": 8.0,
+        "frobenius_error": 0.468967701615044,
+        "rank": 8,
+        "total_bits": 18432,
+        "total_bytes": 2304
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 10.666666666666666,
+        "frobenius_error": 0.08912563675858624,
+        "rank": 8,
+        "total_bits": 24576,
+        "total_bytes": 3072
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 16.0,
+        "frobenius_error": 0.005276133623150061,
+        "rank": 8,
+        "total_bits": 36864,
+        "total_bytes": 4608
+       }
+      ]
+     }
     },
     "enabled": true,
     "low_rank": {
@@ -32692,16 +33325,227 @@
       2.0,
       4.0
      ],
-     "chosen_bits": [
-      null,
-      null,
-      2
-     ],
-     "chosen_rank": [
-      null,
-      null,
-      2
-     ]
+     "shared": {
+      "best_error": [
+       null,
+       null,
+       0.6223354983791171
+      ],
+      "budget_selection": [
+       {
+        "best_error": null,
+        "budget_bits_per_value": 1.0,
+        "chosen_bits": null,
+        "chosen_rank": null,
+        "total_bits": null,
+        "total_bytes": null
+       },
+       {
+        "best_error": null,
+        "budget_bits_per_value": 2.0,
+        "chosen_bits": null,
+        "chosen_rank": null,
+        "total_bits": null,
+        "total_bytes": null
+       },
+       {
+        "best_error": 0.6223354983791171,
+        "budget_bits_per_value": 4.0,
+        "chosen_bits": 2,
+        "chosen_rank": 2,
+        "total_bits": 9216,
+        "total_bytes": 1152
+       }
+      ],
+      "budgets_bits_per_value": [
+       1.0,
+       2.0,
+       4.0
+      ],
+      "chosen_bits": [
+       null,
+       null,
+       2
+      ],
+      "chosen_rank": [
+       null,
+       null,
+       2
+      ],
+      "matrix_count": 12,
+      "pareto": [
+       {
+        "bits": 2,
+        "bits_per_value": 3.3333333333333335,
+        "frobenius_error": 0.7662993839337183,
+        "rank": 1,
+        "total_bits": 7680,
+        "total_bytes": 960
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 3.6666666666666665,
+        "frobenius_error": 0.7216061404994613,
+        "rank": 1,
+        "total_bits": 8448,
+        "total_bytes": 1056
+       },
+       {
+        "bits": 2,
+        "bits_per_value": 4.0,
+        "frobenius_error": 0.6223354983791171,
+        "rank": 2,
+        "total_bits": 9216,
+        "total_bytes": 1152
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 4.666666666666667,
+        "frobenius_error": 0.5347036174235603,
+        "rank": 2,
+        "total_bits": 10752,
+        "total_bytes": 1344
+       },
+       {
+        "bits": 2,
+        "bits_per_value": 5.333333333333333,
+        "frobenius_error": 0.5232819041203423,
+        "rank": 4,
+        "total_bits": 12288,
+        "total_bytes": 1536
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 6.666666666666667,
+        "frobenius_error": 0.34212654085887967,
+        "rank": 4,
+        "total_bits": 15360,
+        "total_bytes": 1920
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 9.333333333333334,
+        "frobenius_error": 0.3332130660236276,
+        "rank": 4,
+        "total_bits": 21504,
+        "total_bytes": 2688
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 10.666666666666666,
+        "frobenius_error": 0.09268278229977707,
+        "rank": 8,
+        "total_bits": 24576,
+        "total_bytes": 3072
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 16.0,
+        "frobenius_error": 0.005373263506189591,
+        "rank": 8,
+        "total_bits": 36864,
+        "total_bytes": 4608
+       }
+      ],
+      "surface": [
+       {
+        "bits": 2,
+        "bits_per_value": 3.3333333333333335,
+        "frobenius_error": 0.7662993839337183,
+        "rank": 1,
+        "total_bits": 7680,
+        "total_bytes": 960
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 3.6666666666666665,
+        "frobenius_error": 0.7216061404994613,
+        "rank": 1,
+        "total_bits": 8448,
+        "total_bytes": 1056
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 4.333333333333333,
+        "frobenius_error": 0.7197178332112554,
+        "rank": 1,
+        "total_bits": 9984,
+        "total_bytes": 1248
+       },
+       {
+        "bits": 2,
+        "bits_per_value": 4.0,
+        "frobenius_error": 0.6223354983791171,
+        "rank": 2,
+        "total_bits": 9216,
+        "total_bytes": 1152
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 4.666666666666667,
+        "frobenius_error": 0.5347036174235603,
+        "rank": 2,
+        "total_bits": 10752,
+        "total_bytes": 1344
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 6.0,
+        "frobenius_error": 0.5306670823776094,
+        "rank": 2,
+        "total_bits": 13824,
+        "total_bytes": 1728
+       },
+       {
+        "bits": 2,
+        "bits_per_value": 5.333333333333333,
+        "frobenius_error": 0.5232819041203423,
+        "rank": 4,
+        "total_bits": 12288,
+        "total_bytes": 1536
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 6.666666666666667,
+        "frobenius_error": 0.34212654085887967,
+        "rank": 4,
+        "total_bits": 15360,
+        "total_bytes": 1920
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 9.333333333333334,
+        "frobenius_error": 0.3332130660236276,
+        "rank": 4,
+        "total_bits": 21504,
+        "total_bytes": 2688
+       },
+       {
+        "bits": 2,
+        "bits_per_value": 8.0,
+        "frobenius_error": 0.4695819505852603,
+        "rank": 8,
+        "total_bits": 18432,
+        "total_bytes": 2304
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 10.666666666666666,
+        "frobenius_error": 0.09268278229977707,
+        "rank": 8,
+        "total_bits": 24576,
+        "total_bytes": 3072
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 16.0,
+        "frobenius_error": 0.005373263506189591,
+        "rank": 8,
+        "total_bits": 36864,
+        "total_bytes": 4608
+       }
+      ]
+     }
     },
     "enabled": true,
     "low_rank": {
@@ -40870,16 +41714,227 @@
       2.0,
       4.0
      ],
-     "chosen_bits": [
-      null,
-      null,
-      2
-     ],
-     "chosen_rank": [
-      null,
-      null,
-      2
-     ]
+     "shared": {
+      "best_error": [
+       null,
+       null,
+       0.6176582948484529
+      ],
+      "budget_selection": [
+       {
+        "best_error": null,
+        "budget_bits_per_value": 1.0,
+        "chosen_bits": null,
+        "chosen_rank": null,
+        "total_bits": null,
+        "total_bytes": null
+       },
+       {
+        "best_error": null,
+        "budget_bits_per_value": 2.0,
+        "chosen_bits": null,
+        "chosen_rank": null,
+        "total_bits": null,
+        "total_bytes": null
+       },
+       {
+        "best_error": 0.6176582948484529,
+        "budget_bits_per_value": 4.0,
+        "chosen_bits": 2,
+        "chosen_rank": 2,
+        "total_bits": 18432,
+        "total_bytes": 2304
+       }
+      ],
+      "budgets_bits_per_value": [
+       1.0,
+       2.0,
+       4.0
+      ],
+      "chosen_bits": [
+       null,
+       null,
+       2
+      ],
+      "chosen_rank": [
+       null,
+       null,
+       2
+      ],
+      "matrix_count": 24,
+      "pareto": [
+       {
+        "bits": 2,
+        "bits_per_value": 3.3333333333333335,
+        "frobenius_error": 0.7493633553828675,
+        "rank": 1,
+        "total_bits": 15360,
+        "total_bytes": 1920
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 3.6666666666666665,
+        "frobenius_error": 0.7068389633667983,
+        "rank": 1,
+        "total_bits": 16896,
+        "total_bytes": 2112
+       },
+       {
+        "bits": 2,
+        "bits_per_value": 4.0,
+        "frobenius_error": 0.6176582948484529,
+        "rank": 2,
+        "total_bits": 18432,
+        "total_bytes": 2304
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 4.666666666666667,
+        "frobenius_error": 0.5415816153223793,
+        "rank": 2,
+        "total_bits": 21504,
+        "total_bytes": 2688
+       },
+       {
+        "bits": 2,
+        "bits_per_value": 5.333333333333333,
+        "frobenius_error": 0.5010793855656724,
+        "rank": 4,
+        "total_bits": 24576,
+        "total_bytes": 3072
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 6.666666666666667,
+        "frobenius_error": 0.3395377001834432,
+        "rank": 4,
+        "total_bits": 30720,
+        "total_bytes": 3840
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 9.333333333333334,
+        "frobenius_error": 0.33165121747171433,
+        "rank": 4,
+        "total_bits": 43008,
+        "total_bytes": 5376
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 10.666666666666666,
+        "frobenius_error": 0.08639709660837558,
+        "rank": 8,
+        "total_bits": 49152,
+        "total_bytes": 6144
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 16.0,
+        "frobenius_error": 0.005140191881902315,
+        "rank": 8,
+        "total_bits": 73728,
+        "total_bytes": 9216
+       }
+      ],
+      "surface": [
+       {
+        "bits": 2,
+        "bits_per_value": 3.3333333333333335,
+        "frobenius_error": 0.7493633553828675,
+        "rank": 1,
+        "total_bits": 15360,
+        "total_bytes": 1920
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 3.6666666666666665,
+        "frobenius_error": 0.7068389633667983,
+        "rank": 1,
+        "total_bits": 16896,
+        "total_bytes": 2112
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 4.333333333333333,
+        "frobenius_error": 0.7051377348750162,
+        "rank": 1,
+        "total_bits": 19968,
+        "total_bytes": 2496
+       },
+       {
+        "bits": 2,
+        "bits_per_value": 4.0,
+        "frobenius_error": 0.6176582948484529,
+        "rank": 2,
+        "total_bits": 18432,
+        "total_bytes": 2304
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 4.666666666666667,
+        "frobenius_error": 0.5415816153223793,
+        "rank": 2,
+        "total_bits": 21504,
+        "total_bytes": 2688
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 6.0,
+        "frobenius_error": 0.5382960443500958,
+        "rank": 2,
+        "total_bits": 27648,
+        "total_bytes": 3456
+       },
+       {
+        "bits": 2,
+        "bits_per_value": 5.333333333333333,
+        "frobenius_error": 0.5010793855656724,
+        "rank": 4,
+        "total_bits": 24576,
+        "total_bytes": 3072
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 6.666666666666667,
+        "frobenius_error": 0.3395377001834432,
+        "rank": 4,
+        "total_bits": 30720,
+        "total_bytes": 3840
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 9.333333333333334,
+        "frobenius_error": 0.33165121747171433,
+        "rank": 4,
+        "total_bits": 43008,
+        "total_bytes": 5376
+       },
+       {
+        "bits": 2,
+        "bits_per_value": 8.0,
+        "frobenius_error": 0.446752773397447,
+        "rank": 8,
+        "total_bits": 36864,
+        "total_bytes": 4608
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 10.666666666666666,
+        "frobenius_error": 0.08639709660837558,
+        "rank": 8,
+        "total_bits": 49152,
+        "total_bytes": 6144
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 16.0,
+        "frobenius_error": 0.005140191881902315,
+        "rank": 8,
+        "total_bits": 73728,
+        "total_bytes": 9216
+       }
+      ]
+     }
     },
     "enabled": true,
     "low_rank": {
@@ -54704,16 +55759,227 @@
       2.0,
       4.0
      ],
-     "chosen_bits": [
-      null,
-      4,
-      4
-     ],
-     "chosen_rank": [
-      null,
-      4,
-      8
-     ]
+     "shared": {
+      "best_error": [
+       null,
+       0.7013529917461403,
+       0.5811974286006073
+      ],
+      "budget_selection": [
+       {
+        "best_error": null,
+        "budget_bits_per_value": 1.0,
+        "chosen_bits": null,
+        "chosen_rank": null,
+        "total_bits": null,
+        "total_bytes": null
+       },
+       {
+        "best_error": 0.7013529917461403,
+        "budget_bits_per_value": 2.0,
+        "chosen_bits": 4,
+        "chosen_rank": 4,
+        "total_bits": 23040,
+        "total_bytes": 2880
+       },
+       {
+        "best_error": 0.5811974286006073,
+        "budget_bits_per_value": 4.0,
+        "chosen_bits": 4,
+        "chosen_rank": 8,
+        "total_bits": 33792,
+        "total_bytes": 4224
+       }
+      ],
+      "budgets_bits_per_value": [
+       1.0,
+       2.0,
+       4.0
+      ],
+      "chosen_bits": [
+       null,
+       4,
+       4
+      ],
+      "chosen_rank": [
+       null,
+       4,
+       8
+      ],
+      "matrix_count": 6,
+      "pareto": [
+       {
+        "bits": 2,
+        "bits_per_value": 1.125,
+        "frobenius_error": 0.8947915713006657,
+        "rank": 1,
+        "total_bits": 13824,
+        "total_bytes": 1728
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 1.21875,
+        "frobenius_error": 0.8693627478773563,
+        "rank": 1,
+        "total_bits": 14976,
+        "total_bytes": 1872
+       },
+       {
+        "bits": 2,
+        "bits_per_value": 1.25,
+        "frobenius_error": 0.8387811656365366,
+        "rank": 2,
+        "total_bits": 15360,
+        "total_bytes": 1920
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 1.4375,
+        "frobenius_error": 0.7963923624842598,
+        "rank": 2,
+        "total_bits": 17664,
+        "total_bytes": 2208
+       },
+       {
+        "bits": 2,
+        "bits_per_value": 1.5,
+        "frobenius_error": 0.7807678944800219,
+        "rank": 4,
+        "total_bits": 18432,
+        "total_bytes": 2304
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 1.875,
+        "frobenius_error": 0.7013529917461403,
+        "rank": 4,
+        "total_bits": 23040,
+        "total_bytes": 2880
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 2.625,
+        "frobenius_error": 0.6981788820346235,
+        "rank": 4,
+        "total_bits": 32256,
+        "total_bytes": 4032
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 2.75,
+        "frobenius_error": 0.5811974286006073,
+        "rank": 8,
+        "total_bits": 33792,
+        "total_bytes": 4224
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 4.25,
+        "frobenius_error": 0.5752307039715309,
+        "rank": 8,
+        "total_bits": 52224,
+        "total_bytes": 6528
+       }
+      ],
+      "surface": [
+       {
+        "bits": 2,
+        "bits_per_value": 1.125,
+        "frobenius_error": 0.8947915713006657,
+        "rank": 1,
+        "total_bits": 13824,
+        "total_bytes": 1728
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 1.21875,
+        "frobenius_error": 0.8693627478773563,
+        "rank": 1,
+        "total_bits": 14976,
+        "total_bytes": 1872
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 1.40625,
+        "frobenius_error": 0.8683678725376258,
+        "rank": 1,
+        "total_bits": 17280,
+        "total_bytes": 2160
+       },
+       {
+        "bits": 2,
+        "bits_per_value": 1.25,
+        "frobenius_error": 0.8387811656365366,
+        "rank": 2,
+        "total_bits": 15360,
+        "total_bytes": 1920
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 1.4375,
+        "frobenius_error": 0.7963923624842598,
+        "rank": 2,
+        "total_bits": 17664,
+        "total_bytes": 2208
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 1.8125,
+        "frobenius_error": 0.7946840097790039,
+        "rank": 2,
+        "total_bits": 22272,
+        "total_bytes": 2784
+       },
+       {
+        "bits": 2,
+        "bits_per_value": 1.5,
+        "frobenius_error": 0.7807678944800219,
+        "rank": 4,
+        "total_bits": 18432,
+        "total_bytes": 2304
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 1.875,
+        "frobenius_error": 0.7013529917461403,
+        "rank": 4,
+        "total_bits": 23040,
+        "total_bytes": 2880
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 2.625,
+        "frobenius_error": 0.6981788820346235,
+        "rank": 4,
+        "total_bits": 32256,
+        "total_bytes": 4032
+       },
+       {
+        "bits": 2,
+        "bits_per_value": 2.0,
+        "frobenius_error": 0.724583466595055,
+        "rank": 8,
+        "total_bits": 24576,
+        "total_bytes": 3072
+       },
+       {
+        "bits": 4,
+        "bits_per_value": 2.75,
+        "frobenius_error": 0.5811974286006073,
+        "rank": 8,
+        "total_bits": 33792,
+        "total_bytes": 4224
+       },
+       {
+        "bits": 8,
+        "bits_per_value": 4.25,
+        "frobenius_error": 0.5752307039715309,
+        "rank": 8,
+        "total_bits": 52224,
+        "total_bytes": 6528
+       }
+      ]
+     }
     },
     "enabled": true,
     "low_rank": {

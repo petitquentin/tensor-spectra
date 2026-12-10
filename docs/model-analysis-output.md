@@ -366,10 +366,18 @@ Target-level combined approximation output records:
 
 - `enabled: false` when combined approximation is disabled.
 - `budgets_bits_per_value`: configured memory budgets.
-- `best_error`: mean best relative Frobenius error under each budget.
-- `chosen_rank`: selected rank under each budget, copied from the first record.
-- `chosen_bits`: selected bit width under each budget, copied from the first
-  record.
+- `best_error`: under each budget, the mean over matrices of each matrix's own best
+  relative Frobenius error (every matrix at its own operating point; the per-matrix
+  choices are in `records[].combined.chosen_rank` / `chosen_bits`).
+- `shared`: one operating point for every matrix of the target. Each configuration
+  (`rank`, `bits`, or `left_bits`/`right_bits`) evaluated for all matrices becomes an
+  aggregate `surface` point with the mean relative `frobenius_error`, the summed
+  `total_bits`/`total_bytes`, and `bits_per_value` over all their values; `pareto`,
+  `best_error`, `chosen_rank`, `chosen_bits` (and `chosen_left_bits` /
+  `chosen_right_bits`), and `budget_selection` are then taken on that surface, so the
+  chosen configuration gives the reported error. `matrix_count` is the number of
+  matrices. When all matrices share a shape, `shared.best_error` is never below
+  `best_error`.
 
 Per-record combined approximation output records:
 
@@ -487,7 +495,7 @@ Each target aggregate holds:
   clustering measure (`source: "mean similarity matrix"`).
 - `approximation`: `low_rank` (by `ranks`, with `k_0.95_mean` and `whitening`
   when applied), `quantization` (by `bits`), `combined` (by
-  `budgets_bits_per_value`), and `attention_aware` curves, each point as
+  `budgets_bits_per_value`, with `shared.best_error`), and `attention_aware` curves, each point as
   `{mean, std, count}` lists aligned on the x-axis values.
 
 Statistics leave out missing and non-finite values (`count` says how many were

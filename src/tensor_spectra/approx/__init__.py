@@ -1,6 +1,6 @@
 """Target-agnostic reconstruction approximation analysis."""
 
-from tensor_spectra.approx.combined import combined_pareto
+from tensor_spectra.approx.combined import combined_pareto, shared_operating_points
 from tensor_spectra.approx.functional import (
     analyze_attention_aware,
     causal_attention,
@@ -27,6 +27,7 @@ __all__ = [
     "quantization_curve",
     "quantize_dequantize",
     "resolve_ranks",
+    "shared_operating_points",
     "truncated_svd",
     "whitened_low_rank_curve",
 ]
