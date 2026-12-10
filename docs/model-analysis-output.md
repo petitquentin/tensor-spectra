@@ -275,7 +275,9 @@ Each layer entry records:
 - `pair_count`: number of compared unit pairs.
 - `pairs`: retained only at `per_unit` granularity.
 
-Each pair records `unit_a`, `unit_b`, `angles`, and `mean`.
+Each pair records `unit_a`, `unit_b`, `angles`, and `mean`. Angles are in radians, ascending,
+computed in float64 from the leading left singular vectors; angles below π/4 come from the
+sines rather than `acos` of the cosines, which is inaccurate near zero.
 
 ## Inter-Layer Similarity
 

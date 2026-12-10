@@ -144,6 +144,22 @@ def test_principal_angle_limits() -> None:
     )
 
 
+def test_principal_angles_resolve_small_angles() -> None:
+    # cos(1e-4) rounds to 1.0 in float32: an acos of float32 cosines would report 0.
+    expected = torch.tensor([1e-4, 3e-2, 1.2], dtype=torch.float64)
+    left = torch.zeros(6, 3, dtype=torch.float64)
+    right = torch.zeros(6, 3, dtype=torch.float64)
+    for index, angle in enumerate(expected):
+        left[index, index] = 1.0
+        right[index, index] = torch.cos(angle)
+        right[index + 3, index] = torch.sin(angle)
+
+    angles = principal_angles(left.float(), right.float())
+
+    assert angles.dtype == torch.float32
+    torch.testing.assert_close(angles.double(), expected, rtol=1e-6, atol=0)
+
+
 def test_orchestrator_computes_cross_unit_angles_when_vectors_enabled() -> None:
     config = load_config(CONFIG_PATH)
     config.analysis.compute_singular_vectors = True
