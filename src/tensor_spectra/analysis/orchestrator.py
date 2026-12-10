@@ -21,8 +21,8 @@ from tensor_spectra.results import AnalysisResult, TargetResult
 from tensor_spectra.spectral import (
     SpectralOptions,
     analyze_matrices,
-    analyze_spectrum,
-    randomized_singular_values,
+    analyze_truncated,
+    randomized_svd,
 )
 from tensor_spectra.spectral.decomposition import (
     GRAM_MIN_SIDE,
@@ -55,11 +55,17 @@ def _normalize_bundles(
     return normalized
 
 
+# Per-matrix blocks that describe how a metric was computed, not a metric to summarize.
+_NOT_METRICS = frozenset({"svd"})
+
+
 def _flatten_scalars(value: Any, prefix: str = "") -> dict[str, float]:
     flattened: dict[str, float] = {}
     if isinstance(value, Mapping):
         for key, child in value.items():
             path = f"{prefix}.{key}" if prefix else str(key)
+            if key in _NOT_METRICS:
+                continue
             if key == "condition_number" and value.get("rank_deficient") is True:
                 # Beyond the float32 resolution: summarized as non-finite, not averaged.
                 child = math.inf
@@ -208,6 +214,27 @@ def _shared_spectral_decompositions(
     return shared if any(item is not None for item in shared) else None
 
 
+def _randomized_metrics(
+    record: MatrixRecord, config: TensorSpectraConfig, options: SpectralOptions
+) -> dict[str, Any]:
+    """Top-k randomized spectrum, exact row/column statistics and the SVD provenance."""
+    settings = config.targets.attention_probs
+    svd = randomized_svd(
+        record.matrix,
+        settings.top_k,
+        seed=config.seed + 1_000_003 * record.layer + (record.unit or 0),
+        oversampling=settings.oversampling,
+        power_iterations=settings.power_iterations,
+        compute_vectors=options.compute_singular_vectors,
+    )
+    metrics = cast(
+        dict[str, Any],
+        analyze_truncated(record.matrix, svd.values, options, left=svd.left, right_h=svd.right_h),
+    )
+    metrics["svd"] = svd.provenance
+    return metrics
+
+
 def _analyze_target(
     bundle: TargetBundle,
     config: TensorSpectraConfig,
@@ -228,19 +255,7 @@ def _analyze_target(
         key=lambda item: (item.layer, -1 if item.unit is None else item.unit),
     )
     if bundle.target == "attention_probs" and config.targets.attention_probs.svd == "randomized":
-        spectra = [
-            analyze_spectrum(
-                randomized_singular_values(
-                    record.matrix,
-                    config.targets.attention_probs.top_k,
-                    seed=config.seed + 1_000_003 * record.layer + (record.unit or 0),
-                ),
-                tuple(record.matrix.shape),
-                options,
-                truncated=True,
-            )
-            for record in ordered
-        ]
+        spectra = [_randomized_metrics(record, config, options) for record in ordered]
     else:
         # One batched engine call per target: same-shape matrices share SVD/stat kernels.
         spectra = analyze_matrices(

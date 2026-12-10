@@ -214,6 +214,13 @@ statistic, aligned with the row or column index of the analyzed matrix:
 For truncated spectra, `metric_status` marks metrics as exact, partial lower
 bounds, lower bounds, partial top-k normalizations, or partial top-k fits.
 
+Randomized `attention_probs` spectra (`targets.attention_probs.svd: randomized`) keep the
+row/column statistics, computed exactly from the matrix; `coherence` and `singular_vectors`
+come from the randomized leading vectors. Each matrix also records `svd`, its provenance:
+`method` (`randomized`, or `exact` when the sketch would span the smaller side), `top_k`,
+`oversampling`, `power_iterations`, `sketch_size`, and `seed`
+(`seed + 1000003 * layer + head`). `svd` is not summarized into layer and model summaries.
+
 ## Layer And Model Summaries
 
 TensorSpectra aggregates every scalar metric path with:

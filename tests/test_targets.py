@@ -178,9 +178,19 @@ def test_attention_probabilities_guard_causality_and_truncated_svd() -> None:
     exact = torch.linalg.svdvals(bundle.records[0].matrix)[:2]
     torch.testing.assert_close(approximate, exact, rtol=1e-5, atol=1e-6)
     analysis = analyze_targets({"attention_probs": bundle}, config)
-    assert (
-        analysis["targets"]["attention_probs"]["layers"][0]["units"][0]["spectrum"] == "truncated@2"
-    )
+    target = analysis["targets"]["attention_probs"]
+    unit = target["layers"][0]["units"][0]
+    assert unit["spectrum"] == "truncated@2"
+    # Row/column statistics are exact even though the spectrum is randomized.
+    assert unit["row_norm_stats"] is not None
+    assert unit["col_norm_stats"] is not None
+    layer, head = target["layers"][0]["layer"], unit["unit"]
+    assert unit["svd"]["seed"] == config.seed + 1_000_003 * layer + (head or 0)
+    assert unit["svd"]["top_k"] == 2
+    assert unit["svd"]["oversampling"] == config.targets.attention_probs.oversampling
+    assert unit["svd"]["power_iterations"] == config.targets.attention_probs.power_iterations
+    # Provenance is recorded per matrix, not averaged into the summaries.
+    assert not any(path.startswith("svd.") for path in target["model_summary"])
 
     config.data.sequence_lengths = [7]
     with pytest.raises(UnsupportedTargetError, match="exceeds max_sequence_length"):

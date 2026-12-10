@@ -58,7 +58,9 @@ The same registry and normalized `TargetBundle` interface provide:
 - `mlp_activations` captures `pre_activation`, `post_activation`, or `down_proj_in` matrices and
   records the selected hook point.
 - `attention_probs` forces eager attention, enforces `max_sequence_length`, and supports
-  deterministic randomized top-k spectra marked as `truncated@k`.
+  deterministic randomized top-k spectra marked as `truncated@k` (`svd`, `top_k`,
+  `oversampling`, `power_iterations`); row/column statistics stay exact and each matrix
+  records its randomized-SVD parameters and seed under `svd`.
 - `weights.q_proj`, `weights.k_proj`, `weights.v_proj`, `weights.o_proj`, `weights.up_proj`,
   `weights.gate_proj`, and `weights.down_proj` read static checkpoint weights. Attention
   projections can be split per head without losing exact reconstruction of the original matrix.

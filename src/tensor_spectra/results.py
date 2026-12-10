@@ -72,6 +72,19 @@ class SingularVectors(TypedDict):
     right: torch.Tensor
 
 
+class SVDProvenance(TypedDict):
+    """How a top-k spectrum was computed (``spectral.randomized.randomized_svd``)."""
+
+    method: str
+    """``"randomized"``, or ``"exact"`` when the sketch would span the smaller side."""
+    top_k: int
+    oversampling: int
+    power_iterations: int
+    sketch_size: int
+    seed: int
+    """Seed of this matrix's Gaussian test matrix (derived from the run seed)."""
+
+
 class _SpectralMetricsRequired(TypedDict):
     shape: list[int]
     analysis_dtype: str
@@ -143,6 +156,8 @@ class SpectralMetrics(_SpectralMetricsRequired, total=False):
     """Always produced by the engine; dropped from unit results at ``summary`` verbosity."""
     metric_status: dict[str, str]
     """Only for truncated spectra: exactness of each metric (e.g. ``partial_lower_bound``)."""
+    svd: SVDProvenance
+    """Randomized ``attention_probs`` spectra (``targets.attention_probs.svd: randomized``)."""
     sigma_ratios: dict[str, float | None]
     """``sigma_1 / sigma_k`` keyed by ``k`` when ``analysis.sigma_ratios`` is set."""
     offset: OffsetDiagnostics
@@ -198,6 +213,7 @@ class UnitResult(_UnitResultRequired, total=False):
     matrix: torch.Tensor
     """The analyzed matrix, at ``full`` verbosity only."""
     metric_status: dict[str, str]
+    svd: SVDProvenance
     sigma_ratios: dict[str, float | None]
     offset: OffsetDiagnostics
     centered: CenteredSpectrum

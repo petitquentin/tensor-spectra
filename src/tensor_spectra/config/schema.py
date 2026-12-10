@@ -89,6 +89,9 @@ class AttentionProbsTargetConfig(ConfigModel):
     max_sequence_length: PositiveInt = 4096
     svd: Literal["randomized", "full"] = "randomized"
     top_k: PositiveInt = 64
+    # Randomized SVD: extra sketch columns and power iterations (spectral/randomized.py).
+    oversampling: Annotated[int, Field(ge=0)] = 8
+    power_iterations: Annotated[int, Field(ge=0)] = 2
 
 
 class WeightsTargetConfig(ConfigModel):

@@ -4,7 +4,14 @@ import numpy as np
 import pytest
 import torch
 
-from tensor_spectra.spectral import SpectralOptions, analyze_matrix, analyze_spectrum
+from tensor_spectra.spectral import (
+    SpectralOptions,
+    analyze_matrix,
+    analyze_spectrum,
+    analyze_truncated,
+    randomized_singular_values,
+    randomized_svd,
+)
 
 
 def matrix_with_spectrum(spectrum: list[float], rows: int, cols: int) -> torch.Tensor:
@@ -118,6 +125,77 @@ def test_truncated_spectrum_marks_partial_metrics_and_matches_partial_sums() -> 
     assert result["condition_number"] == pytest.approx(2)
     assert result["metric_status"]["norms.nuclear"] == "partial_lower_bound"
     assert result["metric_status"]["condition_number"] == "lower_bound"
+
+
+def test_randomized_svd_recovers_leading_triplets_and_records_provenance() -> None:
+    generator = torch.Generator().manual_seed(3)
+    matrix = matrix_with_spectrum([9.0, 5.0, 3.0] + [1e-3] * 27, rows=40, cols=30)
+    matrix = matrix + 1e-6 * torch.randn(matrix.shape, generator=generator)
+    svd = randomized_svd(matrix, 3, seed=11, oversampling=4, compute_vectors=True)
+
+    exact_left, exact_values, exact_right_h = torch.linalg.svd(matrix, full_matrices=False)
+    torch.testing.assert_close(svd.values, exact_values[:3], rtol=1e-5, atol=1e-5)
+    assert svd.left is not None and svd.right_h is not None
+    assert svd.left.shape == (40, 3) and svd.right_h.shape == (3, 30)
+    # Leading vectors match up to sign.
+    for index in range(3):
+        assert abs(float(svd.left[:, index] @ exact_left[:, index])) == pytest.approx(1, abs=1e-4)
+        assert abs(float(svd.right_h[index] @ exact_right_h[index])) == pytest.approx(1, abs=1e-4)
+    assert svd.provenance == {
+        "method": "randomized",
+        "top_k": 3,
+        "oversampling": 4,
+        "power_iterations": 2,
+        "sketch_size": 7,
+        "seed": 11,
+    }
+    # Values alone are unchanged by the vector computation.
+    torch.testing.assert_close(
+        randomized_singular_values(matrix, 3, seed=11, oversampling=4),
+        svd.values,
+        rtol=1e-5,
+        atol=1e-6,
+    )
+    # A sketch spanning the smaller side falls back to the exact SVD.
+    exact = randomized_svd(matrix, 3, seed=11, oversampling=40)
+    assert exact.provenance["method"] == "exact"
+    assert exact.provenance["sketch_size"] == 30
+    torch.testing.assert_close(exact.values, exact_values[:3])
+
+
+def test_analyze_truncated_adds_exact_structural_statistics_and_vectors() -> None:
+    matrix = torch.randn((24, 10), generator=torch.Generator().manual_seed(5))
+    options = SpectralOptions(
+        compute_singular_vectors=True,
+        top_k_vectors=2,
+        per_row_value_stats=True,
+        per_col_value_stats=True,
+    )
+    svd = randomized_svd(matrix, 4, seed=0, oversampling=2, compute_vectors=True)
+    truncated = analyze_truncated(matrix, svd.values, options, left=svd.left, right_h=svd.right_h)
+    full = analyze_matrix(matrix, options)
+
+    assert truncated["spectrum"] == "truncated@4"
+    assert "metric_status" in truncated
+    assert truncated["row_norm_stats"] == pytest.approx(full["row_norm_stats"])
+    assert truncated["col_norm_stats"] == pytest.approx(full["col_norm_stats"])
+    for key in ("column_stats", "row_value_stats", "col_value_stats"):
+        for name, value in full[key].items():
+            torch.testing.assert_close(truncated[key][name], value)
+    assert truncated["coherence"]["k"] == 2
+    assert truncated["singular_vectors"]["left"].shape == (24, 2)
+    assert truncated["singular_vectors"]["right"].shape == (10, 2)
+
+    without_vectors = analyze_truncated(matrix, svd.values, options)
+    assert without_vectors["coherence"] is None
+    assert without_vectors["singular_vectors"] is None
+    assert without_vectors["row_norm_stats"] == pytest.approx(full["row_norm_stats"])
+
+    broken = matrix.clone()
+    broken[0, 0] = math.nan
+    invalid = analyze_truncated(broken, svd.values, options)
+    assert invalid["valid"] is False
+    assert invalid["issues"] == ["non_finite_input"]
 
 
 def test_zero_and_non_finite_inputs_are_flagged_without_crashing() -> None:
