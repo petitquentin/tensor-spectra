@@ -194,6 +194,9 @@ class AnalysisConfig(ConfigModel):
     per_col_value_stats: bool = False
     cross_unit_principal_angles: bool = True
     cross_layer_summary: bool = True
+    # Pre-RoPE keys/queries (rope: pre) are also rotated by the model's RoPE and both spectra
+    # are compared under rope_comparison (analysis/rope.py).
+    rope_comparison: bool = False
 
 
 class ClusteringConfig(ConfigModel):
@@ -385,6 +388,22 @@ class TensorSpectraConfig(ConfigModel):
             if not selected.intersection({"kv_cache.K", "kv_cache.V"}):
                 raise ValueError(
                     "approximation.attention_aware requires a KV-cache target in targets.selected"
+                )
+
+        if self.analysis.rope_comparison:
+            pre_rope = [
+                target
+                for target, rope in (
+                    ("kv_cache.K", self.targets.kv_cache.rope),
+                    ("queries.Q", self.targets.queries.rope),
+                )
+                if target in selected and rope == "pre"
+            ]
+            if not pre_rope:
+                raise ValueError(
+                    "analysis.rope_comparison rotates pre-RoPE captures: select kv_cache.K "
+                    "with targets.kv_cache.rope='pre' (source 'hooks') or queries.Q with "
+                    "targets.queries.rope='pre'"
                 )
 
         combined = self.approximation.combined

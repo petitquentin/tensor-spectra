@@ -87,6 +87,15 @@ Every target result contains:
   analysis is enabled.
 - `layers`: per-layer output when `analysis.granularity` is `per_unit` or
   `per_layer`.
+- `rope_comparison` (`kv_cache.K` and `queries.Q` with `analysis.rope_comparison`): the
+  pre-RoPE capture against the same matrices rotated by the model's RoPE, composed like the
+  target and analyzed by the same fp32 engine. `records` hold, per `layer`/`unit`, `pre` and
+  `post` (`spectral_norm`, `frobenius_norm`, `stable_rank`, `effective_rank`,
+  `energy_rank`, `condition_number`, and `sigma_ratios` when configured) and
+  `spectrum_relative_change` (`||s_post - s_pre|| / ||s_pre||`); `summary` holds the mean of
+  each `pre` / `post` metric over the records and the mean and max spectrum change;
+  `composition` repeats the target's. A target captured after RoPE reports
+  `enabled: false` and a `reason`.
 
 The `meta` block records:
 
@@ -497,6 +506,9 @@ Each target aggregate holds:
   when applied), `quantization` (by `bits`), `combined` (by
   `budgets_bits_per_value`, with `shared.best_error`), and `attention_aware` curves, each point as
   `{mean, std, count}` lists aligned on the x-axis values.
+- `rope_comparison` (when computed): `pre.<metric>` and `post.<metric>` as `{mean, std,
+  count}` of the per-sample summary means, `spectrum_relative_change` over the per-sample
+  means, and `sample_count`.
 
 Statistics leave out missing and non-finite values (`count` says how many were
 used). Curves are aligned on their x-axis because resolved ranks can differ

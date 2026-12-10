@@ -321,11 +321,38 @@ def _approximation(targets: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     return result
 
 
+def _rope_comparison(targets: Sequence[Mapping[str, Any]]) -> dict[str, Any] | None:
+    """Per-sample RoPE-comparison means folded into ``{mean, std, count}`` per metric."""
+    summaries = [
+        block["summary"]
+        for target in targets
+        if isinstance(block := target.get("rope_comparison"), Mapping) and block.get("enabled")
+    ]
+    if not summaries:
+        return None
+    sides = {
+        side: {
+            path: scalar_stats(summary[side].get(path) for summary in summaries)
+            for path in sorted({path for summary in summaries for path in summary[side]})
+        }
+        for side in ("pre", "post")
+    }
+    return {
+        "enabled": True,
+        "sample_count": len(summaries),
+        **sides,
+        "spectrum_relative_change": scalar_stats(
+            summary["spectrum_relative_change"]["mean"] for summary in summaries
+        ),
+    }
+
+
 def aggregate_target(
     targets: Sequence[Mapping[str, Any]], config: TensorSpectraConfig
 ) -> dict[str, Any]:
     """Aggregate one target's per-sample results (see the module docstring for the policy)."""
     composition = targets[0].get("composition") if targets else None
+    rope_comparison = _rope_comparison(targets)
     return {
         "sample_count": len(targets),
         **({"composition": composition} if composition is not None else {}),
@@ -333,6 +360,7 @@ def aggregate_target(
         "cross_layer_trends": _cross_layer_trends(targets),
         "inter_layer_similarity": _inter_layer(targets, config),
         "approximation": _approximation(targets),
+        **({"rope_comparison": rope_comparison} if rope_comparison is not None else {}),
     }
 
 

@@ -246,6 +246,8 @@ class TargetResult(_TargetResultRequired, total=False):
     """Absent at ``per_model`` granularity."""
     composition: dict[str, Any]
     """Present when ``analysis.compose`` is not ``head`` (see ``analysis.compose``)."""
+    rope_comparison: dict[str, Any]
+    """``kv_cache.K`` / ``queries.Q`` with ``analysis.rope_comparison`` (``analysis.rope``)."""
 
 
 class AnalysisSummary(TypedDict):

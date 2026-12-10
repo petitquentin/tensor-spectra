@@ -33,6 +33,7 @@ from tensor_spectra.spectral.decomposition import (
 from .compose import compose_bundle
 from .crosslayer import analyze_cross_layer, cross_target_agreement
 from .offset import attach_offset_diagnostics
+from .rope import rope_comparison_for
 from .subspaces import principal_angles
 
 
@@ -242,7 +243,9 @@ def _analyze_target(
     calibration: CalibrationProvider | None = None,
 ) -> dict[str, Any]:
     # Spectra, cross-layer analysis and approximation read the composed matrices; the joint
-    # attention-aware analysis (attach_attention_aware) keeps reading the per-head bundles.
+    # attention-aware analysis (attach_attention_aware) and the RoPE comparison keep reading
+    # the per-head bundles.
+    rope_comparison = rope_comparison_for(bundle, config, options)
     bundle, composition = compose_bundle(
         bundle, config.analysis.compose, config.analysis.layer_group_size
     )
@@ -288,6 +291,8 @@ def _analyze_target(
         "inter_layer_similarity": analyze_cross_layer(bundle, config, decompositions),
         "approximation": analyze_bundle_approximation(bundle, config, calibration, decompositions),
     }
+    if rope_comparison is not None:
+        target_result["rope_comparison"] = rope_comparison
 
     if config.analysis.granularity != "per_model":
         layers: list[dict[str, Any]] = []
