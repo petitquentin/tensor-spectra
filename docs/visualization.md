@@ -22,6 +22,8 @@ For generation commands, panel-by-panel definitions, interpretation guidance, an
 - CKA, principal-angle, and spectral-divergence matrices with adjacent-layer curves, a dendrogram,
   and depth-cluster labels;
 - reconstruction, quantization, memory-Pareto, and attention-aware functional-error panels;
+- occupied quantization levels and code entropy per direction of the combined low-rank factors
+  (`occupied_levels`), also as a pgfplots data table;
 - one cross-target `target_comparison` figure for Q/K/V rank scaling and cluster agreement.
 
 Plots that require a single matrix population select the longest requested model/length condition
@@ -77,7 +79,8 @@ uv run python -m tensor_spectra figures \
   --depth relative
 ```
 
-`--format dat` writes the data of `metric_depth` and `layer_spectra` instead of drawing it:
+`--format dat` writes the data of `metric_depth`, `layer_spectra` and `occupied_levels` (see
+below) instead of drawing it:
 whitespace-separated tables with a header row, one file per target and model/length condition,
 for `\addplot table` in pgfplots (`%` lines are comments; missing values are `nan`):
 
@@ -86,6 +89,9 @@ for `\addplot table` in pgfplots (`%` lines are comments; missing values are `na
   with every non-alphanumeric run of the path replaced by `_` (`sigma_ratios_10_mean`);
 - `<target>__layer_spectra__<model>__s<length>.dat` (and `layer_spectra_centered`): column
   `index`, then `l<layer>_{mean,median,min,max}` per layer.
+- `<target>__occupied_levels__<model>__s<length>.dat`: column `direction`, then
+  `<side>_b<bits>_{levels,entropy}_{mean,min,max}` and `<side>_b<bits>_count` per factor side
+  (`left`, `right`) and bit width; the `%` header names the rank.
 
 ```latex
 % \usepgfplotslibrary{fillbetween}
@@ -94,6 +100,35 @@ for `\addplot table` in pgfplots (`%` lines are comments; missing values are `na
 \addplot[name path=lo, draw=none, forget plot] table[x=depth, y=sigma_ratios_10_min] {\qwen};
 \addplot[fill opacity=0.2, forget plot] fill between[of=hi and lo];
 \addplot table[x=depth, y=sigma_ratios_10_mean] {\qwen};
+```
+
+### Occupied quantization levels per direction
+
+`occupied_levels` reads the combined approximation with
+`approximation.combined.occupied_levels: true`, which counts, for each direction of the
+quantized factors (column `i` of `A`, row `i` of `B`), how many of the `2^b` integer codes its
+values actually use and the Shannon entropy of those codes. The figure draws, for one
+model/length condition and at the largest rank of the combined surface (every direction), the
+mean over matrices (layers, units, samples) with a min-max band: occupied levels on top, entropy
+below, the left factor `A` on the left and the right factor `B` on the right, one line per bit
+width and a dashed line at `2^b` levels (`b` bits). `--layers` and `--units` restrict the
+matrices. A direction that uses few levels at a given width wastes bits: its scale is set by a
+few outliers, or its values are nearly constant.
+
+```yaml
+approximation:
+  enabled: true
+  quantization: {bits: [2, 4, 8]}
+  combined:
+    enabled: true
+    left:  {granularity: per_col}   # one scale per direction of A
+    right: {granularity: per_row}   # one scale per direction of B
+    occupied_levels: true
+```
+
+```bash
+uv run python -m tensor_spectra figures --input runs/e8/result.json --out figures/e8 \
+  --only occupied_levels --targets kv_cache.K
 ```
 
 ### Largest and smallest singular values per layer

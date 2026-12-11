@@ -104,6 +104,12 @@ def compose_bundle(
         "dropped_layers": layers[group_count * size :],
     }
     composed = dataclasses.replace(
-        bundle, records=records, meta=meta, calibration=None, offsets=offsets, rotations=None
+        bundle,
+        records=records,
+        meta=meta,
+        calibration=None,
+        offsets=offsets,
+        rotations=None,
+        attention=None,
     )
     return composed, description

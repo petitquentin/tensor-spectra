@@ -7,6 +7,11 @@ rank-one mean component ``1 mu^T`` has norm ``sqrt(L) ||mu||`` and ``sigma_1 >= 
 direction is the offset. When the model adds a bias ``b`` to every row (pre-RoPE keys, values),
 ``mu = b + W h_bar``: ``bias.residual_mean_norm = ||mu - b||`` measures the part of the offset
 that comes from the mean input ``h_bar`` (anisotropy) rather than from the bias.
+
+Weight matrices ``W`` (``[out_dim, in_dim]``, output ``W x + b``) get the size of their output
+bias ``b`` instead: ``||b||`` against ``sigma_1(W)`` and ``||W||_F``, and its alignment with the
+leading output direction ``u_1``. The bias of a key head is the ``b`` behind the key offset
+above (``sigma_1(K) >= sqrt(L) ||mu||`` with ``mu = b + W h_bar``).
 """
 
 from __future__ import annotations
@@ -100,6 +105,33 @@ def offset_diagnostics(
     return result
 
 
+def weight_bias_diagnostics(
+    record: MatrixRecord, decomposition: Decomposition, bias: torch.Tensor | None
+) -> dict[str, Any]:
+    """Output-bias diagnostics of one weight record ``[out_dim, in_dim]``."""
+    if bias is None:
+        return {
+            "bias": None,
+            "bias_reason": (
+                "the projection has no output bias, or its bias belongs to no single head "
+                "(per-head o_proj blocks share one output bias)"
+            ),
+        }
+    value = as_float64(record.matrix)
+    offset = bias.detach().to(device="cpu", dtype=torch.float64)
+    left, singular_values, _ = decomposition
+    sigma1 = float(singular_values[0]) if len(singular_values) else 0.0
+    norm = float(torch.linalg.vector_norm(offset))
+    return {
+        "bias": {
+            "norm": norm,
+            "to_sigma1": _ratio(norm, sigma1),
+            "to_frobenius": _ratio(norm, float(torch.linalg.matrix_norm(value))),
+            "cos_u1": _cosine(left[:, 0], offset) if left.shape[1] > 0 and sigma1 > 0 else None,
+        }
+    }
+
+
 def _centered_spectra(
     records: list[MatrixRecord], options: SpectralOptions, verbosity: str
 ) -> list[dict[str, Any]]:
@@ -135,9 +167,21 @@ def attach_offset_diagnostics(
 ) -> None:
     """Add ``offset`` (and ``centered``) blocks to the spectral metrics of each record.
 
-    Only targets whose rows are tokens get them (not attention probabilities or weights).
+    Targets whose rows are tokens get the column-mean diagnostics; weight targets (rows are
+    output dimensions) get their output-bias diagnostics; attention probabilities get none.
     """
-    if not config.analysis.offset.enabled or composition_skip_reason(bundle) is not None:
+    if not config.analysis.offset.enabled:
+        return
+    if bundle.records[0].axes["rows"] == "out_dim":
+        biases = bundle.output_biases or {}
+        for record, metrics in zip(records, spectra, strict=True):
+            metrics["offset"] = weight_bias_diagnostics(
+                record,
+                decompositions.get(record.matrix, 1),
+                biases.get((record.layer, record.unit)),
+            )
+        return
+    if composition_skip_reason(bundle) is not None:
         return
     offsets = bundle.offsets or {}
     for record, metrics in zip(records, spectra, strict=True):

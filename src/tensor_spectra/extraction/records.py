@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal, TypedDict
@@ -87,6 +88,65 @@ class MatrixRecord:
 
 
 @dataclass(frozen=True, slots=True)
+class AttentionSpec:
+    """How one layer turns queries and keys into attention probabilities.
+
+    Logits are ``scaling * q k^T`` (``None``: ``1 / sqrt(d_head)``), soft-capped to
+    ``softcap * tanh(logits / softcap)`` when ``softcap`` is set, then causally masked; with
+    ``sliding_window = W``, query ``i`` only sees keys ``j`` with ``i - W < j <= i`` (the Hugging
+    Face convention). ``unsupported`` names an attention feature that this model does not
+    capture (attention sinks, bidirectional or chunked attention): analyses that recompute
+    attention refuse such a layer instead of reporting a different attention.
+    """
+
+    scaling: float | None = None
+    sliding_window: int | None = None
+    softcap: float | None = None
+    unsupported: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.scaling is not None and not (
+            isinstance(self.scaling, (int, float))
+            and math.isfinite(self.scaling)
+            and self.scaling > 0
+        ):
+            raise RecordValidationError("AttentionSpec.scaling must be a positive finite number")
+        if self.sliding_window is not None and (
+            isinstance(self.sliding_window, bool)
+            or not isinstance(self.sliding_window, int)
+            or self.sliding_window <= 0
+        ):
+            raise RecordValidationError("AttentionSpec.sliding_window must be a positive integer")
+        if self.softcap is not None and not (
+            isinstance(self.softcap, (int, float))
+            and math.isfinite(self.softcap)
+            and self.softcap > 0
+        ):
+            raise RecordValidationError("AttentionSpec.softcap must be a positive finite number")
+
+    def scale(self, d_head: int) -> float:
+        """The factor applied to ``q k^T``."""
+        return float(self.scaling) if self.scaling is not None else 1 / math.sqrt(d_head)
+
+    def is_default(self, d_head: int) -> bool:
+        """Plain causal softmax attention with ``1 / sqrt(d_head)`` scaling."""
+        return (
+            self.sliding_window is None
+            and self.softcap is None
+            and self.unsupported is None
+            and (self.scaling is None or math.isclose(self.scaling, d_head**-0.5, rel_tol=1e-9))
+        )
+
+    def describe(self, d_head: int) -> dict[str, float | int | None]:
+        """JSON-ready description: the scaling actually used, window and soft-cap."""
+        return {
+            "scaling": self.scale(d_head),
+            "sliding_window": self.sliding_window,
+            "softcap": None if self.softcap is None else float(self.softcap),
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class TargetBundle:
     target: str
     static: bool
@@ -101,6 +161,13 @@ class TargetBundle:
     # Optional per-layer RoPE of pre-RoPE records: maps a [tokens, channels] matrix of that
     # layer to the matrix the model attends with (any dtype and device).
     rotations: dict[int, Callable[[torch.Tensor], torch.Tensor]] | None = None
+    # Optional per-layer attention of query/key/value records (scaling, sliding window,
+    # soft-capping): how analyses that recompute attention must do it. None: plain causal
+    # softmax attention scaled by 1 / sqrt(d_head).
+    attention: dict[int, AttentionSpec] | None = None
+    # Optional per-record output biases of weight records ``[out_dim, in_dim]``: one value per
+    # matrix row, added to the projection output ``W x`` (e.g. the k_proj bias of a key head).
+    output_biases: dict[tuple[int, int | None], torch.Tensor] | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.records, (list, tuple)):
@@ -155,6 +222,27 @@ class TargetBundle:
                 raise RecordValidationError(
                     "TargetBundle.rotations must hold one callable per record layer"
                 )
+        if self.attention is not None:
+            layers = {record.layer for record in records}
+            if set(self.attention) != layers or not all(
+                isinstance(spec, AttentionSpec) for spec in self.attention.values()
+            ):
+                raise RecordValidationError(
+                    "TargetBundle.attention must hold one AttentionSpec per record layer"
+                )
+        if self.output_biases is not None:
+            shapes = {(record.layer, record.unit): record.matrix.shape for record in records}
+            for coordinate, bias in self.output_biases.items():
+                if coordinate not in shapes:
+                    raise RecordValidationError(f"output bias {coordinate} has no matching record")
+                if (
+                    not isinstance(bias, torch.Tensor)
+                    or bias.ndim != 1
+                    or bias.shape[0] != shapes[coordinate][0]
+                ):
+                    raise RecordValidationError(
+                        f"output bias {coordinate} must be a vector with one value per matrix row"
+                    )
         if not self.static:
             expected_shape = (self.meta["R"], self.meta["C"])
             if any(tuple(record.matrix.shape) != expected_shape for record in records):

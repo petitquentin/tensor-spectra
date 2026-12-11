@@ -868,3 +868,106 @@ def test_cli_renders_metric_depth_and_layer_spectra(tmp_path: Path) -> None:
     )
     assert code == 0
     assert len(list((output / "dat").glob("*.dat"))) == 2
+
+
+def _occupied_levels_result(tmp_path: Path) -> Path:
+    from tensor_spectra.logging.io import LoggedSample, write_many
+
+    config = load_config(CONFIG_PATH)
+    config.model.hf_id = "test/levels"
+    config.targets.selected = ["kv_cache.K"]
+    config.output.save_sidecar_npz = False
+    config.cross_layer.enabled = False
+    config.approximation.enabled = True
+    config.approximation.low_rank.ranks = [1, 2, 3]
+    config.approximation.quantization.bits = [2, 4, 8]
+    config.approximation.combined.enabled = True
+    config.approximation.combined.left.granularity = "per_col"
+    config.approximation.combined.right.granularity = "per_row"
+    config.approximation.combined.right.bits = [2, 4]
+    config.approximation.combined.occupied_levels = True
+    samples = [
+        LoggedSample(
+            sample_id,
+            run([_offset_bundle(2, seed=40 + sample_id)], config),
+            {
+                "sample_id": sample_id,
+                "task": "viz",
+                "target_length": 12,
+                "actual_length": 12,
+                "source_index": sample_id,
+                "metadata": {},
+            },
+        )
+        for sample_id in range(2)
+    ]
+    return write_many(
+        samples,
+        config,
+        output_path=tmp_path / "levels" / "result.json",
+        environment=STABLE_ENVIRONMENT,
+        written_at="fixed",
+    )
+
+
+def test_occupied_level_profiles_summarize_each_direction(tmp_path: Path) -> None:
+    from tensor_spectra.viz.data import occupied_level_profiles
+
+    runs = load_results([_occupied_levels_result(tmp_path)])
+    occurrences = select_targets(runs)["kv_cache.K"]
+    rows = occupied_level_profiles(occurrences)
+    assert [(row["side"], row["bits"]) for row in rows] == [
+        ("left", 2),
+        ("left", 4),
+        ("left", 8),
+        ("right", 2),
+        ("right", 4),
+    ]
+    # 2 samples x 2 layers x 2 heads, each counted once per side and width.
+    assert all(row["count"] == 8 and row["rank"] == 3 for row in rows)
+    assert all(list(row["direction"]) == [1, 2, 3] for row in rows)
+
+    expected = []
+    for occurrence in occurrences:
+        for record in occurrence.result["approximation"]["records"]:
+            point = next(
+                point
+                for point in record["combined"]["surface"]
+                if point["rank"] == 3 and point["left_bits"] == 4
+            )
+            expected.append(point["occupied_levels"]["left"])
+    left4 = rows[1]
+    np.testing.assert_allclose(left4["levels"]["mean"], np.mean(expected, axis=0))
+    np.testing.assert_allclose(left4["levels"]["max"], np.max(expected, axis=0))
+    assert np.all(left4["levels"]["max"] <= 16)
+    assert np.all(left4["entropy"]["max"] <= 4 + 1e-12)
+
+    first_layer = occupied_level_profiles(occurrences, ViewFilters(layers=frozenset({0})))
+    assert all(row["count"] == 4 for row in first_layer)
+    assert occupied_level_profiles(occurrences, rank=1)[0]["direction"].tolist() == [1]
+    assert (
+        occupied_level_profiles(
+            select_targets(load_results([_result_fixture(tmp_path)]))["kv_cache.K"]
+        )
+        == []
+    )
+
+
+def test_occupied_levels_figure_and_table(tmp_path: Path) -> None:
+    from tensor_spectra.viz.data import occupied_level_profiles
+
+    runs = load_results([_occupied_levels_result(tmp_path)])
+    written = render_figures(runs, tmp_path / "png", only=["occupied_levels"])
+    assert [path.name for path in written] == ["kv_cache.K__occupied_levels__test_levels__s12.png"]
+    figure = build_figure("occupied_levels", "kv_cache.K", select_targets(runs)["kv_cache.K"])
+    assert figure is not None and len(figure.axes) == 4
+
+    tables = render_figures(runs, tmp_path / "dat", format="dat", only=["occupied_levels"])
+    assert [path.name for path in tables] == ["kv_cache.K__occupied_levels__test_levels__s12.dat"]
+    assert "% rank: 3" in tables[0].read_text()
+    table = _read_table(tables[0])
+    rows = occupied_level_profiles(select_targets(runs)["kv_cache.K"])
+    assert list(table["direction"]) == [1, 2, 3]
+    np.testing.assert_allclose(table["right_b2_entropy_mean"], rows[3]["entropy"]["mean"])
+    np.testing.assert_allclose(table["left_b8_levels_min"], rows[2]["levels"]["min"])
+    assert list(table["left_b4_count"]) == [8, 8, 8]

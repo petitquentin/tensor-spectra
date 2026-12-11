@@ -4,10 +4,10 @@ Shared by the static figures (``viz.figures``) and the web explorer (``web``).
 ``results`` loads/selects runs and target occurrences; ``common`` holds condition grouping
 and summary helpers; the remaining modules mirror the figure families (``spectra``,
 ``depth``, ``ranks``, ``heatmap``, ``norms``, ``inter_layer``, ``approximation``), and
-``tables`` formats depth profiles and layer spectra as pgfplots data tables.
+``tables`` formats depth profiles, layer spectra and occupied levels as pgfplots data tables.
 """
 
-from tensor_spectra.viz.data.approximation import approximation_data
+from tensor_spectra.viz.data.approximation import approximation_data, occupied_level_profiles
 from tensor_spectra.viz.data.common import condition_label, representative_occurrences
 from tensor_spectra.viz.data.depth import (
     BANDS,
@@ -48,6 +48,7 @@ from tensor_spectra.viz.data.tables import (
     format_table,
     layer_spectra_table,
     metric_depth_table,
+    occupied_levels_table,
 )
 
 __all__ = [
@@ -76,6 +77,8 @@ __all__ = [
     "metric_value",
     "norm_depth_profiles",
     "norm_series",
+    "occupied_level_profiles",
+    "occupied_levels_table",
     "rank_depth_profiles",
     "rank_depth_series",
     "rank_length_profiles",

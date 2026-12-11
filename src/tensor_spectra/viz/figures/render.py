@@ -22,10 +22,13 @@ from tensor_spectra.viz.data import (
     layer_spectrum_profiles,
     metric_depth_profiles,
     metric_depth_table,
+    occupied_level_profiles,
+    occupied_levels_table,
+    representative_occurrences,
     select_targets,
 )
 from tensor_spectra.viz.data.depth import BANDS, DEPTH_AXES
-from tensor_spectra.viz.figures.approximation import approximation_figure
+from tensor_spectra.viz.figures.approximation import approximation_figure, occupied_levels_figure
 from tensor_spectra.viz.figures.comparison import target_comparison_figure
 from tensor_spectra.viz.figures.depth import (
     DEFAULT_DEPTH_METRICS,
@@ -50,6 +53,7 @@ _PER_CONDITION_FIGURE_NAMES = {
     "singular_values_depth",
     "singular_value_ratio_depth",
     "layer_spectra",
+    "occupied_levels",
 }
 
 
@@ -65,6 +69,7 @@ _BUILDERS = {
     "norms": norms_figure,
     "inter_layer": inter_layer_figure,
     "approximation": approximation_figure,
+    "occupied_levels": occupied_levels_figure,
 }
 
 
@@ -109,6 +114,7 @@ def build_figure(
         "rank_depth",
         "heatmap",
         "norms",
+        "occupied_levels",
     }:
         figure = builder(target, occurrences, active, size)
     else:
@@ -283,6 +289,11 @@ def _write_tables(
             if profiles:
                 header.append(f"metrics: {' '.join(profiles)}")
                 files.append((name, metric_depth_table(profiles, header)))
+        elif name == "occupied_levels":
+            rows = occupied_level_profiles(representative_occurrences(condition), filters)
+            if rows:
+                header.append(f"rank: {rows[0]['rank']}")
+                files.append((name, occupied_levels_table(rows, header)))
         else:
             for kind, centered in (("layer_spectra", False), ("layer_spectra_centered", True)):
                 rows = layer_spectrum_profiles(condition, filters, centered=centered)
@@ -321,8 +332,9 @@ def render_figures(
     see :func:`tensor_spectra.viz.data.metric_value`) against ``depth`` (``layer`` index, or
     ``relative`` depth in [0, 1] to overlay models of different depths), as the mean over
     units and samples with a ``minmax`` or ``quantile`` (10-90%) band. ``format="dat"``
-    writes the data of the table figures (``metric_depth``, ``layer_spectra``) as
-    whitespace-separated tables for pgfplots instead of drawing them, one per condition.
+    writes the data of the table figures (``metric_depth``, ``layer_spectra``,
+    ``occupied_levels``) as whitespace-separated tables for pgfplots instead of drawing them,
+    one per condition.
     """
     if format not in {"png", "pgf", "dat"}:
         raise ValueError("figure format must be png, pgf or dat")

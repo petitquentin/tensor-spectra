@@ -23,6 +23,7 @@ from tensor_spectra.models import describe
 from .common import (
     apply_rotary,
     attention_module,
+    attention_specs,
     decoder_layers,
     hook_point_name,
     project_heads,
@@ -250,6 +251,23 @@ class KVCachePlugin(TargetPlugin):
                 f"cache returned {len(layers)} layers; model metadata declares "
                 f"{metadata['n_layers']}"
             )
+        attention = attention_specs(model)
+        if attention is not None and len(attention) != metadata["n_layers"]:
+            attention = None
+        if config.targets.kv_cache.source == "past_key_values" and attention is not None:
+            for layer_index, (keys, _) in enumerate(layers):
+                window = attention[layer_index].sliding_window
+                if (
+                    window is not None
+                    and isinstance(keys, torch.Tensor)
+                    and keys.ndim >= 2
+                    and sequence_length not in keys.shape[-2:]
+                ):
+                    raise CaptureError(
+                        f"layer {layer_index} uses sliding-window attention (window {window}): "
+                        f"its cache keeps only the last tokens, not all {sequence_length}; "
+                        "capture keys and values with targets.kv_cache.source: hooks"
+                    )
 
         normalized: list[tuple[torch.Tensor, torch.Tensor]] = []
         for layer_index, (keys, values) in enumerate(layers):
@@ -330,5 +348,6 @@ class KVCachePlugin(TargetPlugin):
                 },
                 offsets=offsets,
                 rotations=rotations if is_key else None,
+                attention=attention,
             )
         return bundles

@@ -643,3 +643,60 @@ def test_rope_comparison_rotates_the_pre_rope_capture_in_one_run(compose: str) -
 def test_rope_comparison_needs_a_pre_rope_capture() -> None:
     with pytest.raises(ConfigError, match="rope_comparison rotates pre-RoPE captures"):
         load_config(CONFIG_PATH, overrides=["--analysis.rope_comparison", "true"])
+
+
+@pytest.mark.parametrize("per_head", [True, False])
+def test_weight_bias_diagnostics_follow_the_projection_bias(per_head: bool) -> None:
+    from transformers import Qwen2Config, Qwen2ForCausalLM
+
+    from tensor_spectra.analysis import run
+
+    torch.manual_seed(3)
+    model = Qwen2ForCausalLM(
+        Qwen2Config(
+            vocab_size=64,
+            hidden_size=16,
+            intermediate_size=32,
+            num_hidden_layers=2,
+            num_attention_heads=4,
+            num_key_value_heads=2,
+            head_dim=4,
+            eos_token_id=0,
+        )
+    ).eval()
+    with torch.no_grad():
+        for layer in model.model.layers:
+            layer.self_attn.k_proj.bias.normal_(std=2.0)
+    config = load_config(CONFIG_PATH)
+    config.targets.selected = ["weights.k_proj", "weights.o_proj"]
+    config.targets.weights.per_head_split = per_head
+    config.analysis.offset.enabled = True
+    config.cross_layer.enabled = False
+    bundles = capture_targets(model, torch.tensor([[1, 2, 3, 4]]), config)
+    biases = bundles["weights.k_proj"].output_biases
+    assert biases is not None and len(biases) == len(bundles["weights.k_proj"].records)
+    assert bundles["weights.o_proj"].output_biases is None  # Qwen2 o_proj has no bias
+
+    targets = run(bundles, config)["targets"]
+    for layer in targets["weights.k_proj"]["layers"]:
+        attention = model.model.layers[layer["layer"]].self_attn
+        for unit in layer["units"]:
+            index = unit["unit"]
+            weight = attention.k_proj.weight.detach().double()
+            bias = attention.k_proj.bias.detach().double()
+            if index is not None:
+                weight, bias = weight[4 * index : 4 * index + 4], bias[4 * index : 4 * index + 4]
+            left, singular_values, _ = torch.linalg.svd(weight, full_matrices=False)
+            block = unit["offset"]["bias"]
+            assert block["norm"] == pytest.approx(float(bias.norm()), rel=1e-6)
+            assert block["to_sigma1"] == pytest.approx(
+                float(bias.norm() / singular_values[0]), rel=1e-6
+            )
+            assert block["to_frobenius"] == pytest.approx(
+                float(bias.norm() / weight.norm()), rel=1e-6
+            )
+            cosine = abs(float(left[:, 0] @ bias)) / float(bias.norm())
+            assert block["cos_u1"] == pytest.approx(cosine, rel=1e-5, abs=1e-6)
+    o_unit = targets["weights.o_proj"]["layers"][0]["units"][0]
+    assert o_unit["offset"]["bias"] is None and "bias_reason" in o_unit["offset"]
+    assert "offset.bias.norm" in targets["weights.k_proj"]["model_summary"]

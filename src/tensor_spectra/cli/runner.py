@@ -81,7 +81,7 @@ def _parser() -> argparse.ArgumentParser:
         "--format",
         choices=("png", "pgf", "dat"),
         default="png",
-        help="dat writes pgfplots data tables of metric_depth and layer_spectra",
+        help="dat writes pgfplots data tables of metric_depth, layer_spectra and occupied_levels",
     )
     figures_parser.add_argument("--out", required=True, help="output directory")
     figures_parser.add_argument(

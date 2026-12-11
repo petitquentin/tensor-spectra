@@ -1,4 +1,5 @@
-"""Whitespace-separated data tables of depth profiles and layer spectra, readable by pgfplots."""
+"""Whitespace-separated data tables of depth profiles, layer spectra and occupied quantization
+levels, readable by pgfplots."""
 
 from __future__ import annotations
 
@@ -79,4 +80,20 @@ def layer_spectra_table(rows: Sequence[dict[str, Any]], comments: Sequence[str] 
         for statistic in ("mean", "median", "min", "max"):
             values = [float(value) for value in row[statistic]]
             columns[f"l{row['layer']}_{statistic}"] = values + [None] * (size - len(values))
+    return format_table(columns, comments)
+
+
+def occupied_levels_table(rows: Sequence[dict[str, Any]], comments: Sequence[str] = ()) -> str:
+    """Occupied levels per direction: a row per direction, ``<side>_b<bits>_<quantity>_<stat>``
+    columns (``quantity`` is ``levels`` or ``entropy``, ``stat`` is ``mean``, ``min``, ``max``)
+    and ``<side>_b<bits>_count`` (matrices summarized)."""
+    size = max((len(row["direction"]) for row in rows), default=0)
+    columns: dict[str, list[Any]] = {"direction": list(range(1, size + 1))}
+    for row in rows:
+        prefix = f"{row['side']}_b{row['bits']}"
+        for quantity in ("levels", "entropy"):
+            for statistic in ("mean", "min", "max"):
+                values = [float(value) for value in row[quantity][statistic]]
+                columns[f"{prefix}_{quantity}_{statistic}"] = values + [None] * (size - len(values))
+        columns[f"{prefix}_count"] = [row["count"]] * size
     return format_table(columns, comments)

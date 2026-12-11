@@ -9,6 +9,13 @@ from typing import Any
 import numpy as np
 import torch
 
+from tensor_spectra.approx.attention import (
+    attention_logits,
+    attention_probabilities,
+    check_supported,
+    first_visible_key,
+    mask_outside_window_,
+)
 from tensor_spectra.approx.low_rank import (
     _matrix,
     center_columns,
@@ -18,7 +25,7 @@ from tensor_spectra.approx.low_rank import (
 )
 from tensor_spectra.approx.quant import _quantize_dequantize_many
 from tensor_spectra.config import TensorSpectraConfig
-from tensor_spectra.extraction import MatrixRecord, TargetBundle
+from tensor_spectra.extraction import AttentionSpec, MatrixRecord, TargetBundle
 
 
 class FunctionalApproximationError(ValueError):
@@ -26,9 +33,13 @@ class FunctionalApproximationError(ValueError):
 
 
 def causal_attention(
-    queries: torch.Tensor, keys: torch.Tensor, values: torch.Tensor
+    queries: torch.Tensor,
+    keys: torch.Tensor,
+    values: torch.Tensor,
+    spec: AttentionSpec | None = None,
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    """Return causally masked logits and attention output for one head."""
+    """Return the logits (scaled and soft-capped, before masking) and attention output of one
+    head, attending as ``spec`` says (default: causal, ``1 / sqrt(d_head)``)."""
     q = queries.detach().to(device="cpu").to(dtype=torch.float64)
     k = keys.detach().to(device="cpu").to(dtype=torch.float64)
     v = values.detach().to(device="cpu").to(dtype=torch.float64)
@@ -36,10 +47,7 @@ def causal_attention(
         raise FunctionalApproximationError(
             "Q, K, and V must have the same [tokens, channels] shape"
         )
-    logits = q @ k.transpose(0, 1) / math.sqrt(q.shape[1])
-    causal_mask = torch.triu(torch.ones_like(logits, dtype=torch.bool), diagonal=1)
-    masked_logits = logits.masked_fill(causal_mask, -torch.inf)
-    probabilities = torch.softmax(masked_logits, dim=-1)
+    logits, probabilities = attention_probabilities(q, k, spec)
     return logits, probabilities @ v
 
 
@@ -142,23 +150,27 @@ def _causal_outputs(
     keys: torch.Tensor,
     values: torch.Tensor,
     mask: torch.Tensor,
+    spec: AttentionSpec | None = None,
 ) -> torch.Tensor:
     """Causal attention outputs for a batch ``[n, T, d]`` of keys/values (float64).
 
     Query rows are processed in blocks of ``mask.shape[0]``: a block ending at row ``e`` only
-    forms logits against the first ``e`` keys and masks its own diagonal square with
+    forms logits against the keys before ``e`` that it can see (with a sliding window, from
+    the first key in the window of its first row) and masks its own diagonal square with
     ``mask``, the strict upper triangle of a ``[block, block]`` square. Masked entries
     contribute exactly zero to the softmax, so the result equals the full masked softmax.
+    ``spec`` sets the scaling, soft-capping and sliding window (see :class:`AttentionSpec`).
     """
     tokens = queries.shape[0]
     block = mask.shape[0]
-    scale = math.sqrt(queries.shape[-1])
     outputs = values.new_empty((values.shape[0], tokens, values.shape[-1]))
     for start in range(0, tokens, block):
         end = min(start + block, tokens)
-        logits = queries[start:end] @ keys[:, :end].transpose(-1, -2) / scale
-        logits[..., start:].masked_fill_(mask[: end - start, : end - start], -torch.inf)
-        outputs[:, start:end] = torch.softmax(logits, dim=-1) @ values[:, :end]
+        low = first_visible_key(start, spec)
+        logits = attention_logits(queries[start:end], keys[:, low:end], spec)
+        logits[..., start - low :].masked_fill_(mask[: end - start, : end - start], -torch.inf)
+        mask_outside_window_(logits, start, low, spec)
+        outputs[:, start:end] = torch.softmax(logits, dim=-1) @ values[:, low:end]
     return outputs
 
 
@@ -168,6 +180,7 @@ def _output_errors(
     approximated_keys: torch.Tensor,
     approximated_values: torch.Tensor,
     mask: torch.Tensor,
+    spec: AttentionSpec | None = None,
 ) -> list[float | None]:
     """Relative attention-output errors for stacked ``[n, T, d]`` approximations.
 
@@ -183,6 +196,7 @@ def _output_errors(
             approximated_keys[start : start + chunk],
             approximated_values[start : start + chunk],
             mask,
+            spec,
         )
         differences = torch.linalg.matrix_norm(outputs - baseline_output).cpu()
         for difference in differences:
@@ -199,6 +213,7 @@ def _attention_output_errors(
     value: dict[str, Any],
     device: torch.device,
     masks: dict[tuple[int, str], torch.Tensor],
+    spec: AttentionSpec | None = None,
 ) -> tuple[list[float | None], list[float | None]]:
     """Low-rank and quantized output errors, on ``device`` with a CPU fallback on OOM."""
     block = min(query.shape[0], _QUERY_BLOCK)
@@ -210,12 +225,18 @@ def _attention_output_errors(
     mask = masks[mask_key]
     q = query.to(device)
     baseline = _causal_outputs(
-        q, key["exact"].to(device).unsqueeze(0), value["exact"].to(device).unsqueeze(0), mask
+        q,
+        key["exact"].to(device).unsqueeze(0),
+        value["exact"].to(device).unsqueeze(0),
+        mask,
+        spec,
     )[0]
     return (
-        _output_errors(q, baseline, key["low_rank_on"](device), value["low_rank_on"](device), mask),
         _output_errors(
-            q, baseline, key["quantized_on"](device), value["quantized_on"](device), mask
+            q, baseline, key["low_rank_on"](device), value["low_rank_on"](device), mask, spec
+        ),
+        _output_errors(
+            q, baseline, key["quantized_on"](device), value["quantized_on"](device), mask, spec
         ),
     )
 
@@ -260,6 +281,13 @@ def analyze_attention_aware(
     values = _by_layer(value_bundle) if value_bundle is not None else None
     if set(queries) != set(keys) or (values is not None and set(values) != set(keys)):
         raise FunctionalApproximationError("Q/K/V bundles must contain the same layers")
+    # Logit errors compare raw scores Q K^T and do not depend on how the model turns them into
+    # probabilities; attention outputs do (scaling, soft-capping, sliding window).
+    specs = key_bundle.attention or query_bundle.attention or {}
+    if values is not None:
+        for layer in sorted(queries):
+            check_supported(specs.get(layer), layer)
+    d_head = query_bundle.records[0].matrix.shape[1]
     rank_ceiling = min(record.matrix.shape[1] for record in key_bundle.records)
     ranks = resolve_ranks(config.approximation.low_rank.ranks, (rank_ceiling, rank_ceiling))
     bits = sorted(set(config.approximation.quantization.bits))
@@ -332,13 +360,14 @@ def analyze_attention_aware(
                 device = query_record.matrix.device
                 if device.type == "mps":
                     device = torch.device("cpu")
+                spec = specs.get(layer)
                 try:
                     low_rank_outputs, quantized_outputs = _attention_output_errors(
-                        q, key, value, device, masks
+                        q, key, value, device, masks, spec
                     )
                 except torch.OutOfMemoryError:
                     low_rank_outputs, quantized_outputs = _attention_output_errors(
-                        q, key, value, torch.device("cpu"), masks
+                        q, key, value, torch.device("cpu"), masks, spec
                     )
             else:
                 low_rank_outputs = [None] * len(ranks)
@@ -370,10 +399,18 @@ def analyze_attention_aware(
             for index in range(len(curves[0]))
         ]
 
+    # Recorded only when some layer departs from plain causal 1/sqrt(d_head) attention, so the
+    # results of other models are unchanged.
+    attention_model = (
+        [{"layer": layer, **specs[layer].describe(d_head)} for layer in sorted(specs)]
+        if any(not spec.is_default(d_head) for spec in specs.values())
+        else None
+    )
     return {
         "enabled": True,
         **({"centered": True} if center else {}),
         **({"key_space": "pre_rope"} if pre_rope else {}),
+        **({"attention_model": attention_model} if attention_model is not None else {}),
         "has_values": value_bundle is not None,
         "low_rank": {
             "ranks": ranks,

@@ -103,8 +103,9 @@ def build_config(args: argparse.Namespace, revision: str) -> TensorSpectraConfig
     sequence_lengths = args.sequence_lengths
     targets = _csv(args.targets)
     figures = _csv(args.figures)
-    if args.approximation and "approximation" not in figures:
-        figures.append("approximation")
+    if args.approximation:
+        # occupied_levels is drawn when --combined-approximation stores the levels.
+        figures.extend(name for name in ("approximation", "occupied_levels") if name not in figures)
     run_name = args.run_name
     figure_dir = args.figure_dir
     if not args.flat_output:
@@ -206,6 +207,7 @@ def build_config(args: argparse.Namespace, revision: str) -> TensorSpectraConfig
                 "combined": {
                     "enabled": args.combined_approximation,
                     "budgets_bits_per_value": [1.0, 2.0, 4.0],
+                    "occupied_levels": args.combined_approximation,
                 },
                 "attention_aware": {"enabled": args.attention_aware},
             },

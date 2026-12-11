@@ -134,6 +134,24 @@ class OffsetDiagnostics(_OffsetDiagnosticsRequired, total=False):
     """Why ``bias`` is ``None``."""
 
 
+class WeightBias(TypedDict):
+    norm: float
+    to_sigma1: float | None
+    to_frobenius: float | None
+    cos_u1: float | None
+
+
+class _WeightOffsetDiagnosticsRequired(TypedDict):
+    bias: WeightBias | None
+
+
+class WeightOffsetDiagnostics(_WeightOffsetDiagnosticsRequired, total=False):
+    """``analysis.offset`` block of one weight matrix: its output bias."""
+
+    bias_reason: str
+    """Why ``bias`` is ``None``."""
+
+
 class CenteredSpectrum(TypedDict, total=False):
     """Spectrum-derived metrics of the column-centered matrix ``A - 1 mu^T``."""
 
@@ -160,8 +178,9 @@ class SpectralMetrics(_SpectralMetricsRequired, total=False):
     """Randomized ``attention_probs`` spectra (``targets.attention_probs.svd: randomized``)."""
     sigma_ratios: dict[str, float | None]
     """``sigma_1 / sigma_k`` keyed by ``k`` when ``analysis.sigma_ratios`` is set."""
-    offset: OffsetDiagnostics
-    """Token-row targets with ``analysis.offset.enabled``."""
+    offset: OffsetDiagnostics | WeightOffsetDiagnostics
+    """Token-row targets (column mean and bias) and weight targets (output bias) with
+    ``analysis.offset.enabled``."""
     centered: CenteredSpectrum
     """Also with ``analysis.offset.centered_spectrum``."""
 
@@ -215,7 +234,7 @@ class UnitResult(_UnitResultRequired, total=False):
     metric_status: dict[str, str]
     svd: SVDProvenance
     sigma_ratios: dict[str, float | None]
-    offset: OffsetDiagnostics
+    offset: OffsetDiagnostics | WeightOffsetDiagnostics
     centered: CenteredSpectrum
 
 
