@@ -1,0 +1,73 @@
+name: Docs
+
+# Builds the documentation site with MkDocs (strict: broken links fail) on every push and pull
+# request to dev and main, and publishes it to the gh-pages branch with mike:
+#   - push to dev  -> version "dev" (documentation of the unreleased code);
+#   - push to main -> version "X.Y" from project.version, aliased "latest" and set as default.
+# GitHub Pages serves gh-pages (Settings > Pages > Deploy from a branch > gh-pages, / (root)).
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+    branches: [dev, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (strict)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+      - name: Install the documentation tools
+        run: uv sync --locked --only-group docs
+      - name: Build the site
+        env:
+          DOCS_SOURCE_REF: ${{ github.base_ref || github.ref_name }}
+          NO_MKDOCS_2_WARNING: "1"
+        run: uv run --no-sync mkdocs build --strict
+
+  deploy:
+    name: Publish to GitHub Pages
+    needs: build
+    if: github.event_name != 'pull_request' && (github.ref_name == 'dev' || github.ref_name == 'main')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # mike commits to the gh-pages branch
+    concurrency:
+      group: docs-deploy # one gh-pages writer at a time
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+      - name: Install the documentation tools
+        run: uv sync --locked --only-group docs
+      - name: Deploy with mike
+        env:
+          DOCS_SOURCE_REF: ${{ github.ref_name }}
+          NO_MKDOCS_2_WARNING: "1"
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin gh-pages:gh-pages || true  # absent before the first deploy
+          if [ "$GITHUB_REF_NAME" = main ]; then
+            version="$(sed -n 's/^version = "\([0-9]*\.[0-9]*\).*/\1/p' pyproject.toml | head -1)"
+            uv run --no-sync mike deploy --push --update-aliases "$version" latest
+            uv run --no-sync mike set-default --push latest
+          else
+            uv run --no-sync mike deploy --push dev
+            # Until a release is documented, the site root redirects to the dev version.
+            if ! uv run --no-sync mike list latest >/dev/null 2>&1; then
+              uv run --no-sync mike set-default --push dev
+            fi
+          fi
