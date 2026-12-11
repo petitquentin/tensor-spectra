@@ -14,6 +14,7 @@ from matplotlib.backends.backend_agg import RendererAgg
 from matplotlib.figure import Figure
 
 from tensor_spectra.viz.data import (
+    ROPE_TARGETS,
     ResultRun,
     TargetOccurrence,
     ViewFilters,
@@ -25,6 +26,7 @@ from tensor_spectra.viz.data import (
     occupied_level_profiles,
     occupied_levels_table,
     representative_occurrences,
+    rope_comparison_profiles,
     select_targets,
 )
 from tensor_spectra.viz.data.depth import BANDS, DEPTH_AXES
@@ -39,6 +41,7 @@ from tensor_spectra.viz.figures.heatmap import heatmap_figure
 from tensor_spectra.viz.figures.inter_layer import inter_layer_figure
 from tensor_spectra.viz.figures.norms import norms_figure
 from tensor_spectra.viz.figures.ranks import rank_depth_figure, rank_length_figure
+from tensor_spectra.viz.figures.rope import rope_comparison_figure
 from tensor_spectra.viz.figures.spectra import (
     singular_value_ratio_depth_figure,
     singular_values_depth_figure,
@@ -54,6 +57,7 @@ _PER_CONDITION_FIGURE_NAMES = {
     "singular_value_ratio_depth",
     "layer_spectra",
     "occupied_levels",
+    "rope_comparison",
 }
 
 
@@ -70,6 +74,7 @@ _BUILDERS = {
     "inter_layer": inter_layer_figure,
     "approximation": approximation_figure,
     "occupied_levels": occupied_levels_figure,
+    "rope_comparison": rope_comparison_figure,
 }
 
 
@@ -115,6 +120,7 @@ def build_figure(
         "heatmap",
         "norms",
         "occupied_levels",
+        "rope_comparison",
     }:
         figure = builder(target, occurrences, active, size)
     else:
@@ -294,6 +300,11 @@ def _write_tables(
             if rows:
                 header.append(f"rank: {rows[0]['rank']}")
                 files.append((name, occupied_levels_table(rows, header)))
+        elif name == "rope_comparison":
+            profiles = rope_comparison_profiles(condition, filters)
+            if profiles:
+                header.append(f"metrics: {' '.join(profiles)}")
+                files.append((name, metric_depth_table(profiles, header)))
         else:
             for kind, centered in (("layer_spectra", False), ("layer_spectra_centered", True)):
                 rows = layer_spectrum_profiles(condition, filters, centered=centered)
@@ -333,8 +344,8 @@ def render_figures(
     ``relative`` depth in [0, 1] to overlay models of different depths), as the mean over
     units and samples with a ``minmax`` or ``quantile`` (10-90%) band. ``format="dat"``
     writes the data of the table figures (``metric_depth``, ``layer_spectra``,
-    ``occupied_levels``) as whitespace-separated tables for pgfplots instead of drawing them,
-    one per condition.
+    ``occupied_levels``, ``rope_comparison``) as whitespace-separated tables for pgfplots
+    instead of drawing them, one per condition.
     """
     if format not in {"png", "pgf", "dat"}:
         raise ValueError("figure format must be png, pgf or dat")
@@ -359,7 +370,13 @@ def render_figures(
     destination.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []
     for target, occurrences in grouped.items():
-        names = [name for name in selected if name in _PER_TARGET_FIGURE_NAMES]
+        # Only keys and queries carry a RoPE comparison: other targets are not warned about.
+        names = [
+            name
+            for name in selected
+            if name in _PER_TARGET_FIGURE_NAMES
+            and (name != "rope_comparison" or target in ROPE_TARGETS)
+        ]
         if format == "dat":
             for name in names:
                 written.extend(

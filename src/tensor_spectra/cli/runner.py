@@ -150,7 +150,8 @@ def _parser() -> argparse.ArgumentParser:
         "--format",
         choices=("png", "pgf", "dat"),
         default="png",
-        help="dat writes pgfplots data tables of metric_depth, layer_spectra and occupied_levels",
+        help="dat writes pgfplots data tables of metric_depth, layer_spectra, occupied_levels "
+        "and rope_comparison",
     )
     figures_parser.add_argument("--out", required=True, help="output directory")
     figures_parser.add_argument(
