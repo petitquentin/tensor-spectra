@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     )
     from tensor_spectra.viz.figures import render_figures
     from tensor_spectra.viz.names import FIGURE_NAMES
+    from tensor_spectra.viz.report import ReportOutcome, render_report, write_index
 
 _EXPORTS = {
     "FIGURE_NAMES": "tensor_spectra.viz.names",
@@ -34,18 +35,24 @@ _EXPORTS = {
     "discover_result_paths": "tensor_spectra.viz.data",
     "load_results": "tensor_spectra.viz.data",
     "render_figures": "tensor_spectra.viz.figures",
+    "ReportOutcome": "tensor_spectra.viz.report",
+    "render_report": "tensor_spectra.viz.report",
+    "write_index": "tensor_spectra.viz.report",
     "select_targets": "tensor_spectra.viz.data",
 }
 
 __all__ = [
     "FIGURE_NAMES",
+    "ReportOutcome",
     "ResultRun",
     "TargetOccurrence",
     "ViewFilters",
     "discover_result_paths",
     "load_results",
     "render_figures",
+    "render_report",
     "select_targets",
+    "write_index",
 ]
 
 

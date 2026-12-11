@@ -159,6 +159,59 @@ LaTeX specials in labels are escaped outside `$...$` math. Include a figure with
 the `import` package). Output is byte-deterministic. Missing spectra or sidecars emit a warning and
 skip only the affected figure; summary and aggregate figures continue rendering.
 
+## Full analysis
+
+`python -m tensor_spectra full` analyzes one model with every analysis TensorSpectra offers and
+renders the whole catalogue into one folder. Some analyses cannot share a run, so it performs up
+to four ordinary runs (each a `result.json` you can reuse with `figures` or `explore`):
+
+| Run | Targets | What it adds |
+|---|---|---|
+| `main` | every supported target, per head, post-RoPE | spectra, σ₁/σ_k (k = 2, 10, 32, 128), offset diagnostics and centered spectra, five cross-layer measures, low-rank / quantization / combined curves with occupied levels, whitened low rank, attention-aware errors |
+| `pre_rope` | `kv_cache.K`, `kv_cache.V`, `queries.Q` captured before RoPE | pre- vs post-RoPE spectra (`rope_comparison`), attention-aware errors of keys approximated before rotation |
+| `layer` | K, V, Q, heads of a layer side by side | the same per-layer (`analysis.compose: layer`) |
+| `layer_group` | K, V, Q, groups of 4 layers | the same per group of layers (skipped below 8 layers) |
+
+Target support is checked on a weightless skeleton of the model (only its `config.json` is
+fetched): unsupported targets are dropped from a run, with the reason, and a run left without
+the targets it needs is skipped. `attention_probs` is dropped when a sequence length exceeds
+`targets.attention_probs.max_sequence_length` (4096). The defaults are two synthetic prompts
+of 256 and 1024 tokens; outputs keep singular values (`spectra` verbosity) with NPZ sidecars.
+
+```bash
+python -m tensor_spectra full --model Qwen/Qwen2.5-3B-Instruct --out full/qwen25-3b \
+  --sequence-lengths 512 2048 --n-samples 3 --model.dtype float32 --model.device_map cuda
+python -m tensor_spectra full --model Qwen/Qwen2.5-3B-Instruct --out full/qwen25-3b --dry-run
+```
+
+Output layout:
+
+```text
+<out>/index.html            gallery of every figure, by run and figure family; run table
+<out>/summary.json          runs, targets kept/dropped, figure and table paths, skipped figures
+<out>/configs/<run>.yaml    full configuration of each run
+<out>/runs/<run>/result.json (+ result.npz)
+<out>/figures/<run>/<figure>/<target>__<figure>[__<model>__s<length>].png
+<out>/figures/<run>/metric_depth/<family>/...   one figure per metric family and target
+<out>/tables/<run>/*.dat    pgfplots tables (metric_depth with every metric, layer_spectra,
+                            occupied_levels)
+```
+
+`metric_depth` is drawn once per metric family (`viz.report.METRIC_FAMILIES`): `singular_values`
+(σ₁, σ₂, σ₁₀, σ₃₂), `conditioning` (κ, σ₁/σ_k), `rank` (stable, entropy, energy and numerical
+ranks), `norms` (spectral, Frobenius, nuclear, coherence), `decay` (power-law α, R²), `offset`
+(mean and bias diagnostics) and `centered` (column-centered spectrum). Paths a target does not
+store are left out of its panels; figures with no data are listed under "skipped" in the index.
+
+Options: `--runs main,layer` selects runs, `--targets kv_cache.K queries.Q` restricts every
+run, `--pgf` also writes PGF figures, `--dpi` sets PNG resolution (150). Any `--dotted.path
+VALUE` override is applied to every run after the full-analysis settings (e.g.
+`--data.benchmark ruler --data.task niah_single_1`); restrict targets with `--targets`, not
+`--targets.selected`. `--resume` and `--skip-existing` behave as for `run`, per run;
+`--figures-only --out <out>` re-renders the figures and index from the results already there,
+without the model. A run that fails is reported in the index and the others still run; the
+command then exits with status 2.
+
 ## Interactive web explorer
 
 `python -m tensor_spectra explore` starts a local Plotly Dash explorer backed by the same pure selectors as the static

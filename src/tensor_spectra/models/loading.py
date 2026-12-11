@@ -6,6 +6,7 @@ from typing import Any
 
 import torch
 from transformers import (
+    AutoConfig,
     AutoModelForCausalLM,
     AutoTokenizer,
     PreTrainedModel,
@@ -134,3 +135,30 @@ def load_model_and_tokenizer(
         raise ModelLoadError(f"no tokenizer was returned for '{model_config.hf_id}'")
     reject_offloaded(model)
     return model, tokenizer
+
+
+def load_model_skeleton(config: TensorSpectraConfig | ModelConfig) -> PreTrainedModel:
+    """Build the pinned model's module structure on the meta device, without its weights.
+
+    Only the configuration file is fetched. The skeleton answers structural questions
+    (architecture description, target support) before committing to a full load.
+    """
+    from accelerate import init_empty_weights
+
+    model_config, _ = _split_config(config)
+    try:
+        architecture = AutoConfig.from_pretrained(
+            model_config.hf_id,
+            revision=model_config.revision,
+            trust_remote_code=model_config.trust_remote_code,
+        )
+        with init_empty_weights():
+            model = AutoModelForCausalLM.from_config(
+                architecture, trust_remote_code=model_config.trust_remote_code
+            )
+    except Exception as exc:
+        raise ModelLoadError(
+            f"failed to build the structure of '{model_config.hf_id}' at revision "
+            f"'{model_config.revision}': {exc}"
+        ) from exc
+    return model.eval()

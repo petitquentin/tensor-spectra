@@ -58,6 +58,13 @@ python -m tensor_spectra figures --input runs/<run_name>/result.json --out figur
 python -m tensor_spectra explore --input runs/<run_name>/result.json --port 8050
 ```
 
+Or run every analysis on one model and render every figure into one folder, with an HTML
+gallery (`full_analysis/index.html`; see [docs/visualization.md](docs/visualization.md#full-analysis)):
+
+```bash
+python -m tensor_spectra full --model HuggingFaceTB/SmolLM2-135M --out full_analysis
+```
+
 The same pipeline is available from Python:
 
 ```python

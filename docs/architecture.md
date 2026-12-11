@@ -26,9 +26,9 @@ cli: argument parsing only → pipeline / viz / web
 | `analysis/crosslayer` | `common` → `features` (cached per-layer SVD/Gram) → `measures` → `similarity` (+ `matching`) → `clustering` → `analyze` | `analyze_cross_layer`, `similarity_matrix` |
 | `approx` | Low-rank / quantization / combined curves (`orchestrator.py`), attention-aware Q/K/V errors (`functional.py`), attention recomputed as each layer attends (`attention.py`) | `analyze_bundle_approximation`, `analyze_attention_aware` |
 | `logging` | Result document, JSON Schema validation, NPZ sidecars | `write_many`, `read`, `resolve_array` |
-| `pipeline` | End-to-end run with per-sample and per-target failure isolation; per-sample checkpoints and `--resume` (`checkpoint.py`) | `run_pipeline`, `dry_run_plan`, `CheckpointStore` |
-| `cli` | `python -m tensor_spectra {run,figures,explore}` parsing and dispatch | `main` |
-| `viz` | Model-free result loading (`data/results.py`), series per figure family (`data/*`), Matplotlib builders per family (`figures/*`), registry/writing (`figures/render.py`) | `load_results`, `render_figures` |
+| `pipeline` | End-to-end run with per-sample and per-target failure isolation; per-sample checkpoints and `--resume` (`checkpoint.py`); full analysis of one model as several complementary runs plus a figure report (`full.py`) | `run_pipeline`, `dry_run_plan`, `CheckpointStore`, `run_full_analysis`, `plan_full_analysis` |
+| `cli` | `python -m tensor_spectra {run,full,figures,explore}` parsing and dispatch | `main` |
+| `viz` | Model-free result loading (`data/results.py`), series per figure family (`data/*`), Matplotlib builders per family (`figures/*`), registry/writing (`figures/render.py`); every figure of several runs in folders with an HTML index (`report.py`) | `load_results`, `render_figures`, `render_report` |
 | `web` | Dash explorer reusing `viz.data` series; overlays of several (run, target) pairs, server-side result library, view presets, PDF export via the optional Kaleido | `run_server`, `build_figure` |
 | `results` | `TypedDict`s of in-memory analysis results | `SpectralMetrics`, `TargetResult`, `AnalysisResult` |
 | `testing` | Deterministic, model-shaped synthetic bundles for tests and benchmarks | `synthetic_bundles`, `PRESETS` |
