@@ -10,6 +10,7 @@
 ![PyPI](https://img.shields.io/pypi/v/tensor-spectra)
 ![Python versions](https://img.shields.io/pypi/pyversions/tensor-spectra)
 ![Wheel](https://img.shields.io/pypi/wheel/tensor-spectra)
+![License](https://img.shields.io/pypi/l/tensor-spectra)
 
 TensorSpectra is a reproducible Python framework for extracting user-selected tensor
 populations from Hugging Face Transformer models and computing numerical and spectral
@@ -125,3 +126,7 @@ Contributor and AI-agent orientation (commands, layout, conventions) is in [AGEN
   above the latest version on PyPI. The `Release gate` checks reject pull requests into `main`
   that do not come from `dev` or that reuse a published version; branch rules on `main` require
   these checks and the CI to pass.
+
+## License
+
+TensorSpectra is released under the [MIT License](LICENSE).
