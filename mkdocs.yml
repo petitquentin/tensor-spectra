@@ -1,0 +1,84 @@
+site_name: TensorSpectra
+site_description: Reproducible spectral analysis of tensors from Transformer models
+site_url: https://petitquentin.github.io/tensor-spectra/
+site_author: Quentin Petit
+repo_url: https://github.com/petitquentin/tensor-spectra
+repo_name: petitquentin/tensor-spectra
+edit_uri: edit/dev/docs/
+copyright: Copyright &copy; 2026 Quentin Petit &middot; MIT License
+
+docs_dir: docs
+# Archived design documents and local-only notes are not part of the published manual;
+# links to tracked files outside the site point to GitHub (see mkdocs_hooks.py).
+exclude_docs: |
+  history/
+  figures-and-analysis.md
+  image.png
+
+hooks:
+  - mkdocs_hooks.py
+
+nav:
+  - Home: index.md
+  - User guide:
+      - Configuration and CLI: configuration.md
+      - Extraction targets: targets.md
+      - Analyses: analysis.md
+      - Figures and explorer: visualization.md
+      - Examples: examples.md
+  - Reference:
+      - Result document: model-analysis-output.md
+  - Development:
+      - Architecture: architecture.md
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - navigation.indexes
+    - toc.follow
+    - search.highlight
+    - search.suggest
+    - content.code.copy
+    - content.action.edit
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+
+plugins:
+  - search
+
+extra:
+  version:
+    provider: mike  # version selector; versions are deployed by .github/workflows/docs.yml
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.superfences
+
+validation:
+  omitted_files: warn
+  absolute_links: info
+  unrecognized_links: warn
+  anchors: warn

@@ -8,6 +8,8 @@ version = "0.8.0"
 description = "Reproducible spectral analysis of tensors from Transformer models"
 readme = "README.md"
 requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "Quentin Petit" }]
 keywords = ["transformers", "spectral-analysis", "kv-cache", "pytorch"]
 classifiers = [
@@ -47,6 +49,11 @@ dev = [
     "pytest-cov>=5.0",
     "ruff>=0.9",
 ]
+docs = [
+    "mike>=2.1",
+    "mkdocs>=1.6",
+    "mkdocs-material>=9.5",
+]
 
 # Development environments on Linux use PyTorch's CUDA 12.6 build: it runs on CUDA 12.x
 # drivers (>= 525) through minor-version compatibility, whereas the default PyPI wheel
@@ -69,6 +76,7 @@ include = [
     "/tests",
     "/examples",
     "/README.md",
+    "/LICENSE",
     "/docs",
     "/AGENTS.md",
     "/pyproject.toml",

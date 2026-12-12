@@ -10,6 +10,7 @@
 ![PyPI](https://img.shields.io/pypi/v/tensor-spectra)
 ![Python versions](https://img.shields.io/pypi/pyversions/tensor-spectra)
 ![Wheel](https://img.shields.io/pypi/wheel/tensor-spectra)
+![License](https://img.shields.io/pypi/l/tensor-spectra)
 
 TensorSpectra is a reproducible Python framework for extracting user-selected tensor
 populations from Hugging Face Transformer models and computing numerical and spectral
@@ -77,6 +78,10 @@ print(outcome.output_path)
 
 ## Documentation
 
+The user manual is published at <https://petitquentin.github.io/tensor-spectra/>, with one
+version per release and a `dev` version for the unreleased code. Its sources are the Markdown
+files below:
+
 | Document | Contents |
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | Pipeline, module map, data model, invariants, how to add targets/metrics/figures |
@@ -109,6 +114,13 @@ uv run ruff format --check .
 
 After changing dependencies, run `uv lock` and commit the updated `uv.lock`.
 
+Preview the documentation site locally (MkDocs with the Material theme, configured in
+`mkdocs.yml`):
+
+```bash
+uv run --group docs mkdocs serve
+```
+
 Numerical regressions are guarded by golden-output tests (`tests/test_golden.py`, see
 [`tests/golden/README.md`](tests/golden/README.md)); analysis performance is measured with
 [`benchmarks/bench_analysis.py`](benchmarks/README.md) on synthetic, model-shaped inputs.
@@ -125,3 +137,7 @@ Contributor and AI-agent orientation (commands, layout, conventions) is in [AGEN
   above the latest version on PyPI. The `Release gate` checks reject pull requests into `main`
   that do not come from `dev` or that reuse a published version; branch rules on `main` require
   these checks and the CI to pass.
+
+## License
+
+TensorSpectra is released under the [MIT License](LICENSE).
