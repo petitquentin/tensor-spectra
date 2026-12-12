@@ -59,6 +59,7 @@ print(outcome.output_path)
 
 | Page | Contents |
 |---|---|
+| [Gallery](gallery.md) | Example figures from a full analysis of Qwen2.5-0.5B-Instruct |
 | [Configuration and CLI](configuration.md) | Reproducibility, YAML configuration and overrides, model loading, `run` CLI options |
 | [Extraction targets](targets.md) | KV cache, queries, hidden states, MLP, attention, weights, and benchmark data |
 | [Analyses](analysis.md) | Spectral engine, cross-layer similarity, approximation, result logging |

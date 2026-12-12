@@ -84,6 +84,8 @@ include = [
     "/pyproject.toml",
     "/uv.lock",
 ]
+# The gallery images are only needed by the documentation site.
+exclude = ["/docs/assets"]
 
 [tool.pytest.ini_options]
 addopts = "--strict-markers --strict-config -m 'not slow'"
