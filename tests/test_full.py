@@ -139,8 +139,9 @@ def test_full_analysis_writes_runs_figures_tables_and_index(full_run) -> None:
     assert summary["revision"] == REVISION
     assert summary["runs"]["main"]["result"] == "runs/main/result.json"
     sections = summary["figures"]["main"]
-    # Every catalogue figure is drawn for this run (metric_depth once per metric family).
-    expected = {name for name in FIGURE_NAMES if name != "metric_depth"}
+    # Every catalogue figure is drawn for this run (metric_depth once per metric family),
+    # except the RoPE comparison, which needs the pre-RoPE captures of the pre_rope run.
+    expected = {name for name in FIGURE_NAMES if name not in {"metric_depth", "rope_comparison"}}
     assert expected <= set(sections)
     assert {f"metric_depth/{family}" for family in ("singular_values", "rank", "offset")} <= set(
         sections

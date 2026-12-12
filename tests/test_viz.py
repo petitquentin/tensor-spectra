@@ -971,3 +971,156 @@ def test_occupied_levels_figure_and_table(tmp_path: Path) -> None:
     np.testing.assert_allclose(table["right_b2_entropy_mean"], rows[3]["entropy"]["mean"])
     np.testing.assert_allclose(table["left_b8_levels_min"], rows[2]["levels"]["min"])
     assert list(table["left_b4_count"]) == [8, 8, 8]
+
+
+def _rope_bundle(n_layers: int, seed: int) -> TargetBundle:
+    """Pre-RoPE keys [12 tokens, 4 channels] per head, with a toy RoPE per layer."""
+    generator = torch.Generator().manual_seed(seed)
+    records = [
+        MatrixRecord(
+            target="kv_cache.K",
+            layer=layer,
+            unit=unit,
+            matrix=torch.randn(12, 4, generator=generator) + torch.tensor([3.0, 0.0, 1.0, 0.0]),
+            axes={"rows": "tokens", "cols": "channels"},  # type: ignore[arg-type]
+            flags={"rope_applied": False, "hook_point": "self_attn.pre_rope"},
+        )
+        for layer in range(n_layers)
+        for unit in range(2)
+    ]
+
+    def rotation(theta: float):
+        def rotate(matrix: torch.Tensor) -> torch.Tensor:
+            angles = torch.arange(matrix.shape[0], dtype=matrix.dtype)[:, None] * torch.tensor(
+                [theta, theta / 10], dtype=matrix.dtype
+            )
+            even, odd = matrix[:, 0::2], matrix[:, 1::2]
+            cos, sin = torch.cos(angles), torch.sin(angles)
+            return torch.cat([even * cos - odd * sin, even * sin + odd * cos], dim=1)
+
+        return rotate
+
+    return TargetBundle(
+        target="kv_cache.K",
+        static=False,
+        records=records,
+        meta={
+            "n_layers": n_layers,
+            "n_units": 2,
+            "R": 12,
+            "C": 4,
+            "runtime_dtype": "float32",
+            "kernel_forced": False,
+        },
+        rotations={layer: rotation(0.5 + layer) for layer in range(n_layers)},
+    )
+
+
+def _rope_result(tmp_path: Path) -> Path:
+    from tensor_spectra.logging.io import LoggedSample, write_many
+
+    config = load_config(CONFIG_PATH)
+    config.model.hf_id = "test/rope"
+    config.targets.selected = ["kv_cache.K"]
+    config.targets.kv_cache.source = "hooks"
+    config.targets.kv_cache.rope = "pre"
+    config.analysis.rope_comparison = True
+    config.analysis.sigma_ratios = [2]
+    config.output.save_sidecar_npz = False
+    config.cross_layer.enabled = False
+    config.approximation.enabled = False
+    samples = [
+        LoggedSample(
+            sample_id,
+            run([_rope_bundle(3, seed=70 + sample_id)], config),
+            {
+                "sample_id": sample_id,
+                "task": "viz",
+                "target_length": 12,
+                "actual_length": 12,
+                "source_index": sample_id,
+                "metadata": {},
+            },
+        )
+        for sample_id in range(2)
+    ]
+    return write_many(
+        samples,
+        config,
+        output_path=tmp_path / "rope" / "result.json",
+        environment=STABLE_ENVIRONMENT,
+        written_at="fixed",
+    )
+
+
+def test_rope_comparison_profiles_pair_pre_and_post_per_layer(tmp_path: Path) -> None:
+    from tensor_spectra.viz.data import rope_comparison_profiles
+
+    occurrences = select_targets(load_results([_rope_result(tmp_path)]))["kv_cache.K"]
+    profiles = rope_comparison_profiles(occurrences)
+    assert list(profiles)[:4] == [
+        "pre.spectral_norm",
+        "post.spectral_norm",
+        "pre.stable_rank",
+        "post.stable_rank",
+    ]
+    assert list(profiles)[-3:] == [
+        "pre.sigma_ratios.2",
+        "post.sigma_ratios.2",
+        "spectrum_relative_change",
+    ]
+    assert "pre.frobenius_norm" not in profiles  # RoPE preserves it: not drawn
+    # 2 samples x 2 heads per layer.
+    rows = profiles["post.stable_rank"]
+    assert [row["layer"] for row in rows] == [0, 1, 2]
+    assert all(row["count"] == 4 for row in rows)
+    expected = [
+        record["post"]["stable_rank"]
+        for occurrence in occurrences
+        for record in occurrence.result["rope_comparison"]["records"]
+        if record["layer"] == 1
+    ]
+    assert rows[1]["mean"] == pytest.approx(np.mean(expected))
+    # The toy rotation changes the spectrum, so pre and post differ.
+    assert all(row["mean"] > 0 for row in profiles["spectrum_relative_change"])
+
+    filtered = rope_comparison_profiles(
+        occurrences, ViewFilters(layers=frozenset({2}), units=frozenset({0}))
+    )
+    assert [(row["layer"], row["count"]) for row in filtered["pre.spectral_norm"]] == [(2, 2)]
+    plain = select_targets(load_results([_result_fixture(tmp_path)]))["kv_cache.K"]
+    assert rope_comparison_profiles(plain) == {}
+
+
+def test_rope_comparison_figure_and_table(tmp_path: Path) -> None:
+    import warnings
+
+    from tensor_spectra.viz.data import rope_comparison_profiles
+
+    runs = load_results([_rope_result(tmp_path)])
+    written = render_figures(runs, tmp_path / "png", only=["rope_comparison"])
+    assert [path.name for path in written] == ["kv_cache.K__rope_comparison__test_rope__s12.png"]
+    figure = build_figure("rope_comparison", "kv_cache.K", select_targets(runs)["kv_cache.K"])
+    # sigma_1, stable, effective rank, kappa, 3 energy ranks, sigma_1/sigma_2, change.
+    assert figure is not None and len([axis for axis in figure.axes if axis.get_visible()]) == 9
+
+    tables = render_figures(runs, tmp_path / "dat", format="dat", only=["rope_comparison"])
+    assert [path.name for path in tables] == ["kv_cache.K__rope_comparison__test_rope__s12.dat"]
+    table = _read_table(tables[0])
+    profiles = rope_comparison_profiles(select_targets(runs)["kv_cache.K"])
+    assert list(table["layer"]) == [0, 1, 2]
+    np.testing.assert_allclose(
+        table["post_stable_rank_mean"], [row["mean"] for row in profiles["post.stable_rank"]]
+    )
+    np.testing.assert_allclose(
+        table["spectrum_relative_change_max"],
+        [row["max"] for row in profiles["spectrum_relative_change"]],
+    )
+
+    # Without a comparison: keys and queries warn, other targets are silently left out.
+    plain = load_results([_result_fixture(tmp_path)])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        assert render_figures(plain, tmp_path / "plain", only=["rope_comparison"]) == []
+    messages = [str(warning.message) for warning in caught]
+    assert messages and all("kv_cache.K" in message for message in messages)

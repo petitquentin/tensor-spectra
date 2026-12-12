@@ -3,7 +3,7 @@
 Shared by the static figures (``viz.figures``) and the web explorer (``web``).
 ``results`` loads/selects runs and target occurrences; ``common`` holds condition grouping
 and summary helpers; the remaining modules mirror the figure families (``spectra``,
-``depth``, ``ranks``, ``heatmap``, ``norms``, ``inter_layer``, ``approximation``), and
+``depth``, ``ranks``, ``heatmap``, ``norms``, ``inter_layer``, ``approximation``, ``rope``), and
 ``tables`` formats depth profiles, layer spectra and occupied levels as pgfplots data tables.
 """
 
@@ -39,6 +39,7 @@ from tensor_spectra.viz.data.results import (
     select_targets,
     target_axes,
 )
+from tensor_spectra.viz.data.rope import ROPE_TARGETS, rope_comparison_profiles
 from tensor_spectra.viz.data.spectra import (
     singular_value_depth_profiles,
     spectral_envelopes,
@@ -55,6 +56,7 @@ __all__ = [
     "BANDS",
     "DEPTH_AXES",
     "RANK_METRIC_PATHS",
+    "ROPE_TARGETS",
     "ResultRun",
     "TargetOccurrence",
     "ViewFilters",
@@ -84,6 +86,7 @@ __all__ = [
     "rank_length_profiles",
     "rank_length_series",
     "representative_occurrences",
+    "rope_comparison_profiles",
     "select_targets",
     "singular_value_depth_profiles",
     "spectral_envelopes",

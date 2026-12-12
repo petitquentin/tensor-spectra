@@ -15,8 +15,9 @@ FIGURE_NAMES = (
     "inter_layer",
     "approximation",
     "occupied_levels",
+    "rope_comparison",
     "target_comparison",
 )
 
 # Figures that can also be written as pgfplots data tables (``format="dat"``).
-TABLE_FIGURE_NAMES = ("metric_depth", "layer_spectra", "occupied_levels")
+TABLE_FIGURE_NAMES = ("metric_depth", "layer_spectra", "occupied_levels", "rope_comparison")

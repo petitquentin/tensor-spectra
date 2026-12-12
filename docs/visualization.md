@@ -24,6 +24,8 @@ For generation commands, panel-by-panel definitions, interpretation guidance, an
 - reconstruction, quantization, memory-Pareto, and attention-aware functional-error panels;
 - occupied quantization levels and code entropy per direction of the combined low-rank factors
   (`occupied_levels`), also as a pgfplots data table;
+- pre- vs post-RoPE spectral metrics of keys and queries against depth (`rope_comparison`), also
+  as a pgfplots data table;
 - one cross-target `target_comparison` figure for Q/K/V rank scaling and cluster agreement.
 
 Plots that require a single matrix population select the longest requested model/length condition
@@ -79,8 +81,8 @@ uv run python -m tensor_spectra figures \
   --depth relative
 ```
 
-`--format dat` writes the data of `metric_depth`, `layer_spectra` and `occupied_levels` (see
-below) instead of drawing it:
+`--format dat` writes the data of `metric_depth`, `layer_spectra`, `occupied_levels` and
+`rope_comparison` (see below) instead of drawing it:
 whitespace-separated tables with a header row, one file per target and model/length condition,
 for `\addplot table` in pgfplots (`%` lines are comments; missing values are `nan`):
 
@@ -92,6 +94,9 @@ for `\addplot table` in pgfplots (`%` lines are comments; missing values are `na
 - `<target>__occupied_levels__<model>__s<length>.dat`: column `direction`, then
   `<side>_b<bits>_{levels,entropy}_{mean,min,max}` and `<side>_b<bits>_count` per factor side
   (`left`, `right`) and bit width; the `%` header names the rank.
+- `<target>__rope_comparison__<model>__s<length>.dat`: the columns of `metric_depth`, for the
+  metrics `pre.<metric>`, `post.<metric>` and `spectrum_relative_change`
+  (`pre_stable_rank_mean`, `post_sigma_ratios_10_max`); the `%` header lists them.
 
 ```latex
 % \usepgfplotslibrary{fillbetween}
@@ -131,6 +136,35 @@ uv run python -m tensor_spectra figures --input runs/e8/result.json --out figure
   --only occupied_levels --targets kv_cache.K
 ```
 
+### Pre- vs post-RoPE spectra of keys and queries
+
+`rope_comparison` draws the `rope_comparison` block that `kv_cache.K` and `queries.Q` carry
+when they are captured before RoPE with `analysis.rope_comparison: true` (see
+[analysis.md](analysis.md#attention-aware-approximation-and-rope-comparison)): the same matrices
+are analyzed before and after the model's rotation. For one model/length condition, one panel
+per metric against depth: σ₁, stable rank, effective rank, κ = σ₁/σ_min, each energy rank and
+each σ₁/σ_k of `analysis.sigma_ratios`, with the pre-RoPE mean dashed and the post-RoPE mean
+solid (min-max bands over heads and samples), then the relative change of the singular values
+`‖s_post − s_pre‖ / ‖s_pre‖`. The Frobenius norm is not drawn: RoPE rotates each token row, so
+it is the same on both sides. `--layers` and `--units` restrict the records; layers composed
+with `analysis.compose` keep their group ticks. Targets other than keys and queries are left
+out without a warning.
+
+```yaml
+targets:
+  selected: [kv_cache.K, queries.Q]
+  kv_cache: {source: hooks, rope: pre}
+  queries: {rope: pre}
+analysis:
+  rope_comparison: true
+  sigma_ratios: [10]
+```
+
+```bash
+uv run python -m tensor_spectra figures --input runs/rope/result.json --out figures/rope \
+  --only rope_comparison
+```
+
 ### Largest and smallest singular values per layer
 
 To plot the largest and smallest singular values against the layer, as in
@@ -168,7 +202,7 @@ to four ordinary runs (each a `result.json` you can reuse with `figures` or `exp
 | Run | Targets | What it adds |
 |---|---|---|
 | `main` | every supported target, per head, post-RoPE | spectra, σ₁/σ_k (k = 2, 10, 32, 128), offset diagnostics and centered spectra, five cross-layer measures, low-rank / quantization / combined curves with occupied levels, whitened low rank, attention-aware errors |
-| `pre_rope` | `kv_cache.K`, `kv_cache.V`, `queries.Q` captured before RoPE | pre- vs post-RoPE spectra (`rope_comparison`), attention-aware errors of keys approximated before rotation |
+| `pre_rope` | `kv_cache.K`, `kv_cache.V`, `queries.Q` captured before RoPE | pre- vs post-RoPE spectra (`rope_comparison` figure and table), attention-aware errors of keys approximated before rotation |
 | `layer` | K, V, Q, heads of a layer side by side | the same per-layer (`analysis.compose: layer`) |
 | `layer_group` | K, V, Q, groups of 4 layers | the same per group of layers (skipped below 8 layers) |
 
@@ -194,7 +228,7 @@ Output layout:
 <out>/figures/<run>/<figure>/<target>__<figure>[__<model>__s<length>].png
 <out>/figures/<run>/metric_depth/<family>/...   one figure per metric family and target
 <out>/tables/<run>/*.dat    pgfplots tables (metric_depth with every metric, layer_spectra,
-                            occupied_levels)
+                            occupied_levels, rope_comparison)
 ```
 
 `metric_depth` is drawn once per metric family (`viz.report.METRIC_FAMILIES`): `singular_values`
