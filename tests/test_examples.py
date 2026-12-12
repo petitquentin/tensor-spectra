@@ -53,7 +53,8 @@ def test_flat_output_is_explicit_and_approximation_adds_its_figure() -> None:
     assert flat.figures.out_dir.name == "tinyllama-spectra-e2e"
 
     complete = build_config(_args("--sequence-lengths", "32", "--approximation"), REVISION)
-    assert set(complete.figures.only or []) == set(FIGURE_NAMES)
+    # The example captures post-RoPE keys and queries only: no RoPE comparison to draw.
+    assert set(complete.figures.only or []) == set(FIGURE_NAMES) - {"rope_comparison"}
 
 
 def test_related_results_include_all_preserved_length_runs(tmp_path) -> None:

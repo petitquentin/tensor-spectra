@@ -1,4 +1,4 @@
-"""Figure registry, building, and deterministic PNG/PGF file output."""
+"""Figure registry, building, and deterministic PNG/PGF figure and pgfplots table output."""
 
 from __future__ import annotations
 
@@ -14,39 +14,67 @@ from matplotlib.backends.backend_agg import RendererAgg
 from matplotlib.figure import Figure
 
 from tensor_spectra.viz.data import (
+    ROPE_TARGETS,
     ResultRun,
     TargetOccurrence,
     ViewFilters,
     VisualizationWarning,
+    layer_spectra_table,
+    layer_spectrum_profiles,
+    metric_depth_profiles,
+    metric_depth_table,
+    occupied_level_profiles,
+    occupied_levels_table,
+    representative_occurrences,
+    rope_comparison_profiles,
     select_targets,
 )
-from tensor_spectra.viz.figures.approximation import approximation_figure
+from tensor_spectra.viz.data.depth import BANDS, DEPTH_AXES
+from tensor_spectra.viz.figures.approximation import approximation_figure, occupied_levels_figure
 from tensor_spectra.viz.figures.comparison import target_comparison_figure
+from tensor_spectra.viz.figures.depth import (
+    DEFAULT_DEPTH_METRICS,
+    layer_spectra_figure,
+    metric_depth_figure,
+)
 from tensor_spectra.viz.figures.heatmap import heatmap_figure
 from tensor_spectra.viz.figures.inter_layer import inter_layer_figure
 from tensor_spectra.viz.figures.norms import norms_figure
 from tensor_spectra.viz.figures.ranks import rank_depth_figure, rank_length_figure
+from tensor_spectra.viz.figures.rope import rope_comparison_figure
 from tensor_spectra.viz.figures.spectra import (
     singular_value_ratio_depth_figure,
     singular_values_depth_figure,
     spectra_figure,
 )
-from tensor_spectra.viz.names import FIGURE_NAMES
+from tensor_spectra.viz.names import FIGURE_NAMES, TABLE_FIGURE_NAMES
 from tensor_spectra.viz.style import apply_style, plt
 
 _PER_TARGET_FIGURE_NAMES = tuple(name for name in FIGURE_NAMES if name != "target_comparison")
+# Drawn once per model/length condition rather than once per target.
+_PER_CONDITION_FIGURE_NAMES = {
+    "singular_values_depth",
+    "singular_value_ratio_depth",
+    "layer_spectra",
+    "occupied_levels",
+    "rope_comparison",
+}
 
 
 _BUILDERS = {
     "spectra": spectra_figure,
     "singular_values_depth": singular_values_depth_figure,
     "singular_value_ratio_depth": singular_value_ratio_depth_figure,
+    "metric_depth": metric_depth_figure,
+    "layer_spectra": layer_spectra_figure,
     "rank_depth": rank_depth_figure,
     "rank_length": rank_length_figure,
     "heatmap": heatmap_figure,
     "norms": norms_figure,
     "inter_layer": inter_layer_figure,
     "approximation": approximation_figure,
+    "occupied_levels": occupied_levels_figure,
+    "rope_comparison": rope_comparison_figure,
 }
 
 
@@ -57,8 +85,14 @@ def build_figure(
     *,
     filters: ViewFilters | None = None,
     size: tuple[float, float] = (8.0, 4.0),
+    metrics: Sequence[str] | None = None,
+    depth: str = "layer",
+    band: str = "minmax",
 ) -> Figure | None:
-    """Build one catalogue figure without writing it."""
+    """Build one catalogue figure without writing it.
+
+    ``metrics``, ``depth`` and ``band`` apply to ``metric_depth`` (see :func:`render_figures`).
+    """
     if name not in _BUILDERS:
         if name == "target_comparison":
             raise ValueError("target_comparison requires grouped targets; use render_figures")
@@ -66,13 +100,27 @@ def build_figure(
     apply_style()
     active = filters or ViewFilters()
     builder = _BUILDERS[name]
-    if name in {
+    if name == "metric_depth":
+        _check_depth_options(depth, band)
+        figure = builder(
+            target,
+            occurrences,
+            active,
+            size,
+            metrics=tuple(metrics or DEFAULT_DEPTH_METRICS),
+            depth=depth,
+            band=band,
+        )
+    elif name in {
         "spectra",
+        "layer_spectra",
         "singular_values_depth",
         "singular_value_ratio_depth",
         "rank_depth",
         "heatmap",
         "norms",
+        "occupied_levels",
+        "rope_comparison",
     }:
         figure = builder(target, occurrences, active, size)
     else:
@@ -80,6 +128,13 @@ def build_figure(
     if figure is not None:
         figure.tight_layout()
     return figure
+
+
+def _check_depth_options(depth: str, band: str) -> None:
+    if depth not in DEPTH_AXES:
+        raise ValueError(f"depth must be one of {', '.join(DEPTH_AXES)}")
+    if band not in BANDS:
+        raise ValueError(f"band must be one of {', '.join(BANDS)}")
 
 
 def _slug(value: str) -> str:
@@ -203,6 +258,72 @@ def _self_contained_pgf(text: str) -> str:
     return _PGF_HEADER + text[start:]
 
 
+def _conditions(
+    occurrences: Sequence[TargetOccurrence],
+) -> list[tuple[tuple[str, int | None], list[TargetOccurrence]]]:
+    """Occurrences grouped by model/length condition, in a deterministic order."""
+    conditions: dict[tuple[str, int | None], list[TargetOccurrence]] = {}
+    for occurrence in occurrences:
+        key = (occurrence.run.model, occurrence.sequence_length)
+        conditions.setdefault(key, []).append(occurrence)
+    return sorted(conditions.items(), key=lambda item: (item[0][0], item[0][1] or -1))
+
+
+def _condition_suffix(model: str, length: int | None) -> str:
+    return f"__{_slug(model)}__{'static' if length is None else f's{length}'}"
+
+
+def _write_tables(
+    name: str,
+    target: str,
+    occurrences: Sequence[TargetOccurrence],
+    destination: Path,
+    filters: ViewFilters,
+    metrics: Sequence[str],
+) -> list[Path]:
+    """Write the pgfplots tables of one table figure; one file per model/length condition."""
+    written: list[Path] = []
+    for (model, length), condition in _conditions(occurrences):
+        header = [f"TensorSpectra {name}: target={target} model={model} length={length}"]
+        files: list[tuple[str, str]] = []
+        if name == "metric_depth":
+            profiles = {
+                metric: rows
+                for metric in metrics
+                if (rows := metric_depth_profiles(condition, metric, filters))
+            }
+            if profiles:
+                header.append(f"metrics: {' '.join(profiles)}")
+                files.append((name, metric_depth_table(profiles, header)))
+        elif name == "occupied_levels":
+            rows = occupied_level_profiles(representative_occurrences(condition), filters)
+            if rows:
+                header.append(f"rank: {rows[0]['rank']}")
+                files.append((name, occupied_levels_table(rows, header)))
+        elif name == "rope_comparison":
+            profiles = rope_comparison_profiles(condition, filters)
+            if profiles:
+                header.append(f"metrics: {' '.join(profiles)}")
+                files.append((name, metric_depth_table(profiles, header)))
+        else:
+            for kind, centered in (("layer_spectra", False), ("layer_spectra_centered", True)):
+                rows = layer_spectrum_profiles(condition, filters, centered=centered)
+                if rows:
+                    files.append((kind, layer_spectra_table(rows, header)))
+        if not files:
+            warnings.warn(
+                f"skipping {name} table for {target} ({model}, {length}): "
+                "required data is unavailable",
+                VisualizationWarning,
+                stacklevel=3,
+            )
+        for stem, text in files:
+            path = destination / f"{_slug(target)}__{stem}{_condition_suffix(model, length)}.dat"
+            path.write_text(text, encoding="utf-8")
+            written.append(path)
+    return written
+
+
 def render_figures(
     runs: Sequence[ResultRun],
     output_dir: str | Path,
@@ -212,36 +333,74 @@ def render_figures(
     filters: ViewFilters | None = None,
     dpi: int = 200,
     size: tuple[float, float] = (9.0, 4.0),
+    metrics: Sequence[str] | None = None,
+    depth: str = "layer",
+    band: str = "minmax",
 ) -> list[Path]:
-    """Render selected catalogue figures per target and return written paths."""
-    if format not in {"png", "pgf"}:
-        raise ValueError("figure format must be png or pgf")
-    selected = tuple(only) if only is not None else FIGURE_NAMES
-    unknown = set(selected) - set(FIGURE_NAMES)
-    if unknown:
-        raise ValueError(f"unknown figures: {', '.join(sorted(unknown))}")
+    """Render selected catalogue figures per target and return written paths.
+
+    ``metric_depth`` draws each metric path of ``metrics`` (default ``singular_values.1``;
+    see :func:`tensor_spectra.viz.data.metric_value`) against ``depth`` (``layer`` index, or
+    ``relative`` depth in [0, 1] to overlay models of different depths), as the mean over
+    units and samples with a ``minmax`` or ``quantile`` (10-90%) band. ``format="dat"``
+    writes the data of the table figures (``metric_depth``, ``layer_spectra``,
+    ``occupied_levels``, ``rope_comparison``) as whitespace-separated tables for pgfplots
+    instead of drawing them, one per condition.
+    """
+    if format not in {"png", "pgf", "dat"}:
+        raise ValueError("figure format must be png, pgf or dat")
+    _check_depth_options(depth, band)
+    if format == "dat":
+        selected = tuple(only) if only is not None else TABLE_FIGURE_NAMES
+        unsupported = set(selected) - set(TABLE_FIGURE_NAMES)
+        if unsupported:
+            raise ValueError(
+                f"format dat supports only {', '.join(TABLE_FIGURE_NAMES)}; "
+                f"got {', '.join(sorted(unsupported))}"
+            )
+    else:
+        selected = tuple(only) if only is not None else FIGURE_NAMES
+        unknown = set(selected) - set(FIGURE_NAMES)
+        if unknown:
+            raise ValueError(f"unknown figures: {', '.join(sorted(unknown))}")
     active = filters or ViewFilters()
+    depth_metrics = tuple(metrics or DEFAULT_DEPTH_METRICS)
     grouped = select_targets(runs, active)
     destination = Path(output_dir)
     destination.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []
     for target, occurrences in grouped.items():
+        # Only keys and queries carry a RoPE comparison: other targets are not warned about.
+        names = [
+            name
+            for name in selected
+            if name in _PER_TARGET_FIGURE_NAMES
+            and (name != "rope_comparison" or target in ROPE_TARGETS)
+        ]
+        if format == "dat":
+            for name in names:
+                written.extend(
+                    _write_tables(name, target, occurrences, destination, active, depth_metrics)
+                )
+            continue
         tasks = []
-        for name in (name for name in selected if name in _PER_TARGET_FIGURE_NAMES):
-            if name in {"singular_values_depth", "singular_value_ratio_depth"}:
-                conditions: dict[tuple[str, int | None], list[TargetOccurrence]] = {}
-                for occurrence in occurrences:
-                    key = (occurrence.run.model, occurrence.sequence_length)
-                    conditions.setdefault(key, []).append(occurrence)
-                for (model, length), condition in sorted(
-                    conditions.items(), key=lambda item: (item[0][0], item[0][1] or -1)
-                ):
-                    suffix = "static" if length is None else f"s{length}"
-                    tasks.append((name, condition, f"__{_slug(model)}__{suffix}"))
+        for name in names:
+            if name in _PER_CONDITION_FIGURE_NAMES:
+                for (model, length), condition in _conditions(occurrences):
+                    tasks.append((name, condition, _condition_suffix(model, length)))
             else:
                 tasks.append((name, occurrences, ""))
         for name, condition, suffix in tasks:
-            figure = build_figure(name, target, condition, filters=active, size=size)
+            figure = build_figure(
+                name,
+                target,
+                condition,
+                filters=active,
+                size=size,
+                metrics=depth_metrics,
+                depth=depth,
+                band=band,
+            )
             if figure is None:
                 warnings.warn(
                     f"skipping {name} for {target}: required data is unavailable",

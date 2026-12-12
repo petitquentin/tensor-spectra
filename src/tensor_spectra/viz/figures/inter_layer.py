@@ -10,6 +10,7 @@ from matplotlib.figure import Figure
 
 from tensor_spectra.viz.data import (
     TargetOccurrence,
+    depth_axis_label,
     inter_layer_data,
 )
 from tensor_spectra.viz.style import plt
@@ -48,6 +49,7 @@ def inter_layer_figure(
     data = inter_layer_data(occurrences)
     if data is None:
         return None
+    depth_label = depth_axis_label(occurrences)
     measures = data.get("measures", {})
     if not measures and "matrix" in data:
         measures = {str(data.get("measure", "similarity")): data}
@@ -67,8 +69,8 @@ def inter_layer_figure(
         axis.set_axis_on()
         matrix = np.asarray(measure["matrix"], dtype=float)
         image = axis.imshow(matrix, vmin=0, vmax=1, cmap="viridis", interpolation="nearest")
-        axis.set_xlabel("Layer")
-        axis.set_ylabel("Layer")
+        axis.set_xlabel(depth_label)
+        axis.set_ylabel(depth_label)
         display_name = "CKA" if name == "cka" else name.replace("_", " ").title()
         axis.set_title(display_name)
         figure.colorbar(image, ax=axis, fraction=0.046, pad=0.04)
@@ -83,7 +85,7 @@ def inter_layer_figure(
                 markersize=3,
                 label=name.replace("_", " "),
             )
-    axes[1, 0].set_xlabel("Layer pair L → L+1")
+    axes[1, 0].set_xlabel(f"{depth_label} pair L → L+1")
     axes[1, 0].set_ylabel("Similarity")
     axes[1, 0].set_ylim(0, 1.02)
     axes[1, 0].set_title("Adjacent-layer similarity")
@@ -101,7 +103,7 @@ def inter_layer_figure(
     if labels:
         axes[1, 2].step(layers, labels, where="mid", marker="o", markersize=3)
         axes[1, 2].set_yticks(sorted(set(labels)))
-        axes[1, 2].set_xlabel("Layer")
+        axes[1, 2].set_xlabel(depth_label)
         axes[1, 2].set_ylabel("Cluster")
         score = clustering.get("silhouette")
         score_label = f" (silhouette={score:.2f})" if isinstance(score, (int, float)) else ""

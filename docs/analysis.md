@@ -104,6 +104,13 @@ from the mean-input term `W h_bar`. The centered spectrum shows what remains onc
 removed. Diagnostics use the shared float64 decomposition; the centered spectrum adds one fp32 SVD
 per matrix. Fields are listed in [Model Analysis Output](model-analysis-output.md#per-matrix-spectral-metrics).
 
+The same switch gives weight targets (`weights.*`, `W` of shape `[out_dim, in_dim]`) the size of
+their output bias `b`: `||b||`, `||b|| / sigma_1(W)`, `||b|| / ||W||_F` and `|cos(u_1, b)|`, the
+alignment of the bias with the leading output direction of `W`. With
+`targets.weights.per_head_split`, each q/k/v head gets its slice of the bias; `o_proj` heads
+(column blocks) share one output bias and report none. Plotted against depth,
+`metric_depth` with `--metrics offset.bias.norm` shows `||b||` for weights and activations alike.
+
 See [Model Analysis Output](model-analysis-output.md) for the complete list of fields and
 metrics currently calculated during analysis.
 
@@ -221,10 +228,23 @@ Every point is the error measured at that rank or bit width; curves are never sm
 logit error is non-increasing in the rank by construction, but attention-output error and
 quantization errors can rise from one point to the next, and such steps are reported as measured.
 
+Attention outputs (and the attention probabilities that weight whitened `kv_cache.V`) are
+recomputed as the model attends, layer by layer: its own logit scaling (`query_pre_attn_scalar`
+for Gemma 2/3, `attention_multiplier` for Granite, `1/sqrt(d_head)` otherwise), logit
+soft-capping (`softcap * tanh(logits / softcap)`, Gemma 2), and sliding-window masks (Mistral,
+Mixtral, Phi-3, Starcoder2, the local layers of Gemma 2/3, Cohere2, GPT-OSS and of Qwen2/3 with
+`use_sliding_window`): query `i` then sees keys `i - W < j <= i`. These are read from each
+attention module (falling back to the model configuration), and the block records them under
+`attention_model` when a layer departs from plain causal `1/sqrt(d_head)` attention. Layers with
+an attention feature that is not reproduced (attention sinks, bidirectional or chunked attention)
+are refused with an error instead of reporting another attention's errors. Logit errors measure
+the raw scores `Q Kᵀ` over every query/key pair, before scaling, soft-capping and masking, so they
+do not depend on the attention model.
+
 Cost: logit errors use Gram matrices and never form the `[T, T]` logits. Attention outputs are
 computed in float64 for the exact keys/values and every approximation, by blocks of 512 query
-rows that only read the keys before them, so the masked upper triangle is skipped (results are
-identical to a full masked softmax). This stage still grows as `T²` per query head.
+rows that only read the keys before them (and, with a sliding window, after the window start of
+their first row), so masked keys are skipped (results are identical to a full masked softmax). This stage still grows as `T²` per query head.
 
 By default keys are approximated after RoPE, as the cache stores them. To evaluate a compression
 that works on pre-RoPE keys (where a projection bias is still a constant row), approximate them

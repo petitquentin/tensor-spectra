@@ -1,14 +1,19 @@
-"""Low-rank, quantization, and combined approximation error curves."""
+"""Low-rank, quantization, and combined approximation error curves; occupied levels."""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
 
 from matplotlib.figure import Figure
+from matplotlib.ticker import MaxNLocator
 
 from tensor_spectra.viz.data import (
     TargetOccurrence,
+    ViewFilters,
     approximation_data,
+    condition_label,
+    occupied_level_profiles,
+    representative_occurrences,
 )
 from tensor_spectra.viz.style import plt
 
@@ -129,4 +134,77 @@ def approximation_figure(
         )
         axes[1, 1].set_axis_off()
     figure.suptitle(f"{target}: approximation fidelity — {data.get('selection', '')}")
+    return figure
+
+
+_SIDE_TITLES = {
+    "left": "Left factor $A$ (one column per direction)",
+    "right": "Right factor $B$ (one row per direction)",
+}
+
+
+def occupied_levels_figure(
+    target: str,
+    occurrences: Sequence[TargetOccurrence],
+    filters: ViewFilters,
+    size: tuple[float, float],
+) -> Figure | None:
+    """Occupied quantization levels and code entropy of each direction of the combined factors.
+
+    One condition (model and length) is drawn, at the largest rank of the combined surface:
+    mean over matrices with a min-max band, one line per bit width, and the ``2^b`` levels
+    (``b`` bits of entropy) a direction could use as a dashed line.
+    """
+    occurrences = representative_occurrences(occurrences)
+    rows = occupied_level_profiles(occurrences, filters)
+    if not rows:
+        return None
+    sides = [side for side in ("left", "right") if any(row["side"] == side for row in rows)]
+    figure, axes = plt.subplots(
+        2,
+        len(sides),
+        squeeze=False,
+        sharex=True,
+        figsize=(max(size[0], 5.5 * len(sides)), max(size[1], 6.5)),
+    )
+    colormap = plt.get_cmap("viridis")
+    widths = sorted({row["bits"] for row in rows})
+    colors = {
+        bits: colormap(index / max(len(widths) - 1, 1) * 0.85) for index, bits in enumerate(widths)
+    }
+    for column, side in enumerate(sides):
+        for row in (row for row in rows if row["side"] == side):
+            color = colors[row["bits"]]
+            for line, (quantity, ceiling) in enumerate(
+                (("levels", 2 ** row["bits"]), ("entropy", row["bits"]))
+            ):
+                axis = axes[line, column]
+                values = row[quantity]
+                axis.plot(
+                    row["direction"],
+                    values["mean"],
+                    color=color,
+                    marker="o",
+                    markersize=2.5,
+                    label=f"{row['bits']} bits (n={row['count']})",
+                )
+                if row["count"] > 1:
+                    axis.fill_between(
+                        row["direction"],
+                        values["min"],
+                        values["max"],
+                        color=color,
+                        alpha=0.16,
+                        linewidth=0,
+                    )
+                axis.axhline(ceiling, color=color, linestyle="--", linewidth=0.8, alpha=0.7)
+        axes[0, column].set_title(_SIDE_TITLES[side])
+        axes[0, column].set_ylabel("Occupied levels")
+        axes[0, column].set_yscale("log", base=2)
+        axes[1, column].set_ylabel("Code entropy (bits)")
+        axes[1, column].set_ylim(bottom=0)
+        axes[1, column].set_xlabel(r"Direction $i$ (singular value $\sigma_i$)")
+        axes[1, column].xaxis.set_major_locator(MaxNLocator(integer=True))
+        axes[0, column].legend(fontsize=7, title="mean; band = min-max", title_fontsize=7)
+    figure.suptitle(f"{target} · {condition_label(occurrences)} · rank {rows[0]['rank']}")
     return figure

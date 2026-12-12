@@ -2,6 +2,7 @@
 
 from tensor_spectra.extraction.driver import CaptureError, capture_targets
 from tensor_spectra.extraction.records import (
+    AttentionSpec,
     AxisSemantics,
     BundleMetadata,
     MatrixRecord,
@@ -38,6 +39,7 @@ default_registry.register(WeightsPlugin())
 __all__ = [
     "ArchitectureSupport",
     "AttentionProbsPlugin",
+    "AttentionSpec",
     "AxisSemantics",
     "BundleMetadata",
     "CaptureError",

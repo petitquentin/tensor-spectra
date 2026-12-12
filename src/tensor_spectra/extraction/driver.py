@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import gc
+import inspect
 from collections.abc import Sequence
 from contextlib import ExitStack
 from functools import partial
@@ -28,6 +29,24 @@ def _merge_forward_kwargs(destination: dict[str, Any], additions: dict[str, Any]
         if key in destination and destination[key] != value:
             raise CaptureError(f"target plugins requested conflicting forward value for '{key}'")
         destination[key] = value
+
+
+def _last_logit_kwargs(model: PreTrainedModel) -> dict[str, int]:
+    """Ask the model for the last position's logits only, when its forward supports it.
+
+    No target reads the logits, and at long context the full ``[L, vocab]`` tensor dominates
+    the forward's memory (about 9 GiB in float32 for a 152k vocabulary at 16k tokens).
+    Transformers 4.45-4.49 name the argument ``num_logits_to_keep``; later versions
+    ``logits_to_keep``. Models whose forward takes neither get the full logits as before.
+    """
+    try:
+        parameters = inspect.signature(model.forward).parameters
+    except (TypeError, ValueError):
+        return {}
+    for name in ("logits_to_keep", "num_logits_to_keep"):
+        if name in parameters:
+            return {name: 1}
+    return {}
 
 
 def _describe(exc: BaseException) -> str:
@@ -135,7 +154,11 @@ def capture_targets(
             continue
         valid_groups.append((plugin, names))
 
-    base_kwargs: dict[str, Any] = {"input_ids": input_ids, "return_dict": True}
+    base_kwargs: dict[str, Any] = {
+        "input_ids": input_ids,
+        "return_dict": True,
+        **_last_logit_kwargs(model),
+    }
     if attention_mask is not None:
         base_kwargs["attention_mask"] = attention_mask
     shared_forward = partial(_shared_forward, model, input_ids, base_kwargs, config, errors)

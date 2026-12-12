@@ -170,8 +170,8 @@ For each matrix retained at `per_unit` granularity, TensorSpectra calculates:
   `{"10": ...}` for `kappa = sigma_1 / sigma_10`); `null` when the matrix has fewer than `k`
   singular values. When `sigma_k` is zero the ratio is infinite, written as `null` with
   `"<k>_non_finite": true` in JSON. Absent when `analysis.sigma_ratios` is empty.
-- `offset`: offset diagnostics, for targets whose rows are tokens when `analysis.offset.enabled`
-  (see below).
+- `offset`: offset diagnostics when `analysis.offset.enabled`: column mean and bias for targets
+  whose rows are tokens, output bias for weight targets (see below).
 - `centered`: spectrum-derived metrics (`singular_values`, `norms`, `rank`, `energy_rank`,
   `condition_number`, `rank_deficient`, `decay`, `sigma_ratios`) of the column-centered matrix `A - 1 mu^T`, with
   `analysis.offset.centered_spectrum` (on by default with `offset`).
@@ -195,6 +195,15 @@ The `offset` block describes `A` (`[L, C]`, tokens x channels) through its colum
   Post-RoPE keys and queries get `bias: null`: RoPE rotates the bias differently at each
   position. A projection normalization applied after the bias (`qk_norm: apply` on a model with
   one) also gives `bias: null`. Composed matrices concatenate the biases of their heads.
+
+For weight targets (`W` of shape `[out_dim, in_dim]`, output `W x + b`), the `offset` block holds
+only `bias`, or `bias: null` with `bias_reason` when the projection has no bias (or the record is
+a per-head `o_proj` block, whose heads share one output bias):
+
+- `bias.norm`: `||b||` (the head's slice of the bias for per-head q/k/v records).
+- `bias.to_sigma1`: `||b|| / sigma_1(W)`.
+- `bias.to_frobenius`: `||b|| / ||W||_F`.
+- `bias.cos_u1`: `|cos(u_1, b)|`, the alignment of the bias with the leading output direction.
 
 Cosines are absolute values (singular vectors have no sign); ratios are `null` when their
 denominator is zero. Every scalar is summarized like the other metrics (`offset.mean_to_sigma1`,
@@ -456,6 +465,12 @@ The block records:
   RoPE and rotated for the logits.
 - `centered` (only with `approximation.center: column`): KV matrices were
   approximated around their column mean.
+- `attention_model` (only when some layer departs from plain causal attention
+  scaled by `1/sqrt(d_head)`): one entry per layer with `layer`, `scaling` (the
+  factor applied to `q kᵀ`), `sliding_window` (`W`: query `i` sees keys
+  `i - W < j <= i`; `null` for full attention) and `softcap` (`null` without
+  logit soft-capping). Attention outputs use them; logit errors compare the raw
+  scores `Q Kᵀ` over every query/key pair and do not.
 - `low_rank.ranks`: resolved low-rank curve ranks.
 - `low_rank.logit_error`: mean relative attention-logit error curve.
 - `low_rank.attention_output_error`: mean relative causal attention-output error

@@ -275,6 +275,24 @@ def test_out_of_memory_in_one_capture_only_fails_that_target(monkeypatch) -> Non
             torch.testing.assert_close(record.matrix, expected.matrix)
 
 
+def test_forward_keeps_only_the_last_position_logits(monkeypatch) -> None:
+    from tensor_spectra.extraction import driver
+
+    model = _isolation_model()
+    logit_shapes: list[torch.Size] = []
+    model.lm_head.register_forward_hook(lambda _m, _i, output: logit_shapes.append(output.shape))
+    config = _isolation_config("kv_cache.K", "queries.Q", "hidden_states")
+    bundles = capture_targets(model, _ISOLATION_INPUT, config)
+    monkeypatch.setattr(driver, "_last_logit_kwargs", lambda _model: {})
+    full = capture_targets(model, _ISOLATION_INPUT, config)
+
+    assert logit_shapes == [torch.Size([1, 1, 64]), torch.Size([1, 6, 64])]
+    # Dropping the other positions' logits leaves every captured activation unchanged.
+    for target, bundle in bundles.items():
+        for record, expected in zip(bundle.records, full[target].records, strict=True):
+            torch.testing.assert_close(record.matrix, expected.matrix, rtol=0, atol=0)
+
+
 def test_failing_extraction_is_isolated_without_replaying_the_forward(monkeypatch) -> None:
     from tensor_spectra.extraction.targets.queries import QueriesPlugin
 

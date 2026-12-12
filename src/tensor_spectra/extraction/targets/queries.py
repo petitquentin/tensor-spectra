@@ -23,6 +23,7 @@ from tensor_spectra.models import describe
 from .common import (
     apply_rotary,
     attention_module,
+    attention_specs,
     decoder_layers,
     detached_fp32,
     dtype_name,
@@ -191,5 +192,6 @@ class QueriesPlugin(TargetPlugin):
                 },
                 offsets=offsets or None,
                 rotations=rotations,
+                attention=attention_specs(model),
             )
         }

@@ -173,6 +173,7 @@ class WeightsPlugin(TargetPlugin):
         for target in selected_names:
             name = target.removeprefix("weights.")
             records: list[MatrixRecord] = []
+            biases: dict[tuple[int, int | None], torch.Tensor] = {}
             runtime_dtype: torch.dtype | None = None
             unit_count = 1
             for layer_index, layer in enumerate(layers):
@@ -187,6 +188,16 @@ class WeightsPlugin(TargetPlugin):
                     else [weight]
                 )
                 unit_count = len(matrices)
+                bias = getattr(projection, "bias", None)
+                if isinstance(bias, torch.Tensor) and bias.shape == (weight.shape[0],):
+                    # A head's rows carry their slice of the bias; o_proj heads are column
+                    # blocks that share the whole output bias, so none is attributed to them.
+                    if len(matrices) == 1:
+                        biases[(layer_index, None)] = detached_fp32(bias).cpu()
+                    elif name != "o_proj":
+                        rows = [matrix.shape[0] for matrix in matrices]
+                        for unit, part in enumerate(bias.split(rows)):
+                            biases[(layer_index, unit)] = detached_fp32(part).cpu()
                 records.extend(
                     MatrixRecord(
                         target=target,
@@ -211,5 +222,6 @@ class WeightsPlugin(TargetPlugin):
                     "runtime_dtype": dtype_name(runtime_dtype or torch.float32),
                     "kernel_forced": False,
                 },
+                output_biases=biases or None,
             )
         return bundles

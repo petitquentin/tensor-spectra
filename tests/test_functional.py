@@ -376,3 +376,188 @@ def test_key_space_must_match_the_captured_rope_side() -> None:
                 "pre",
             ],
         )
+
+
+def _reference_attention(q, k, v, scaling, window, softcap):
+    """Attention written out directly from the Hugging Face definitions."""
+    logits = (q @ k.T) * scaling
+    if softcap is not None:
+        logits = softcap * torch.tanh(logits / softcap)
+    rows = torch.arange(q.shape[0])[:, None]
+    columns = torch.arange(k.shape[0])[None, :]
+    hidden = columns > rows
+    if window is not None:
+        hidden |= columns <= rows - window
+    return torch.softmax(logits.masked_fill(hidden, -torch.inf), dim=-1) @ v
+
+
+@pytest.mark.parametrize("block", [1, 4, 7, 16, 40])
+@pytest.mark.parametrize(
+    ("scaling", "window", "softcap"),
+    [(0.2, None, None), (None, 5, None), (None, None, 1.5), (0.7, 9, 2.0), (None, 64, None)],
+)
+def test_blocked_outputs_follow_the_attention_spec(block, scaling, window, softcap) -> None:
+    from tensor_spectra.approx.functional import _causal_outputs
+    from tensor_spectra.extraction import AttentionSpec
+
+    spec = AttentionSpec(scaling=scaling, sliding_window=window, softcap=softcap)
+    generator = torch.Generator().manual_seed(17)
+    tokens, channels = 37, 8
+    queries = torch.randn(tokens, channels, generator=generator, dtype=torch.float64)
+    keys = torch.randn(3, tokens, channels, generator=generator, dtype=torch.float64)
+    values = torch.randn(3, tokens, channels, generator=generator, dtype=torch.float64)
+    mask = torch.triu(torch.ones(block, block, dtype=torch.bool), diagonal=1)
+
+    blocked = _causal_outputs(queries, keys, values, mask, spec)
+
+    for index in range(3):
+        expected = _reference_attention(
+            queries, keys[index], values[index], spec.scale(channels), window, softcap
+        )
+        torch.testing.assert_close(blocked[index], expected, rtol=1e-12, atol=1e-12)
+        _, full = causal_attention(queries, keys[index], values[index], spec)
+        torch.testing.assert_close(full, expected, rtol=1e-12, atol=1e-12)
+
+
+def test_default_attention_spec_is_bit_identical_to_no_spec() -> None:
+    from tensor_spectra.approx.functional import _causal_outputs
+    from tensor_spectra.extraction import AttentionSpec
+
+    generator = torch.Generator().manual_seed(4)
+    queries = torch.randn(20, 8, generator=generator, dtype=torch.float64)
+    keys = torch.randn(2, 20, 8, generator=generator, dtype=torch.float64)
+    values = torch.randn(2, 20, 8, generator=generator, dtype=torch.float64)
+    mask = torch.triu(torch.ones(7, 7, dtype=torch.bool), diagonal=1)
+    plain = _causal_outputs(queries, keys, values, mask)
+    for spec in (AttentionSpec(), AttentionSpec(scaling=8**-0.5)):
+        assert spec.is_default(8)
+        assert torch.equal(_causal_outputs(queries, keys, values, mask, spec), plain)
+
+
+def _windowed_model(family: str):
+    """Tiny eager models whose attention departs from plain causal 1/sqrt(d) softmax."""
+    import transformers
+
+    common = {
+        "vocab_size": 64,
+        "hidden_size": 16,
+        "intermediate_size": 32,
+        "num_hidden_layers": 2,
+        "num_attention_heads": 4,
+        "num_key_value_heads": 2,
+        "head_dim": 4,
+        "attn_implementation": "eager",
+    }
+    if family == "gemma2":
+        config = transformers.Gemma2Config(
+            **common,
+            sliding_window=4,
+            query_pre_attn_scalar=9,
+            attn_logit_softcapping=0.7,
+        )
+        return transformers.Gemma2ForCausalLM(config)
+    if family == "mistral":
+        return transformers.MistralForCausalLM(
+            transformers.MistralConfig(**common, sliding_window=3)
+        )
+    config = transformers.Qwen2Config(
+        **common, use_sliding_window=True, sliding_window=3, max_window_layers=1, eos_token_id=0
+    )
+    return transformers.Qwen2ForCausalLM(config)
+
+
+@pytest.mark.parametrize("family", ["gemma2", "mistral", "qwen2"])
+def test_recomputed_attention_matches_the_model_output(family: str) -> None:
+    """Captured Q/K/V attended with each layer's spec give the model's attention output."""
+    torch.manual_seed(23)
+    model = _windowed_model(family).eval()
+    # Default initializations give near-uniform attention, where windows and soft-caps barely
+    # matter: make the logits large enough for the plain-attention check below to fail.
+    with torch.no_grad():
+        for name, parameter in model.named_parameters():
+            if any(f"{kind}_proj.weight" in name for kind in "qkv"):
+                parameter.normal_(std=1.0)
+    config = _functional_config()
+    config.targets.kv_cache.source = "hooks"
+    input_ids = torch.tensor([[3, 1, 4, 1, 5, 9, 2, 6, 5, 3]])
+    attended: dict[int, torch.Tensor] = {}
+    handles = [
+        layer.self_attn.o_proj.register_forward_pre_hook(
+            lambda module, args, index=index: attended.__setitem__(index, args[0].detach())
+        )
+        for index, layer in enumerate(model.model.layers)
+    ]
+    try:
+        bundles = capture_targets(model, input_ids, config)
+        with torch.no_grad():
+            model(input_ids)
+    finally:
+        for handle in handles:
+            handle.remove()
+    specs = bundles["queries.Q"].attention
+    assert specs is not None and bundles["kv_cache.K"].attention == specs
+    if family == "gemma2":
+        assert specs[0].scaling == pytest.approx(9**-0.5) and specs[0].softcap == 0.7
+        assert {specs[0].sliding_window, specs[1].sliding_window} == {4, None}
+    elif family == "mistral":
+        assert all(spec.sliding_window == 3 for spec in specs.values())
+    else:
+        assert [specs[layer].sliding_window for layer in (0, 1)] == [None, 3]
+
+    queries, keys, values = (bundles[name] for name in ("queries.Q", "kv_cache.K", "kv_cache.V"))
+    group = len(queries.records) // len(keys.records)
+    for layer, output in attended.items():
+        heads = output[0].view(input_ids.shape[1], 4, 4)
+        for head in range(4):
+            q = next(r for r in queries.records if (r.layer, r.unit) == (layer, head)).matrix
+            kv = (layer, head // group)
+            k = next(r for r in keys.records if (r.layer, r.unit) == kv).matrix
+            v = next(r for r in values.records if (r.layer, r.unit) == kv).matrix
+            _, recomputed = causal_attention(q, k, v, specs[layer])
+            torch.testing.assert_close(recomputed.float(), heads[:, head], rtol=1e-4, atol=1e-5)
+            if not specs[layer].is_default(4):
+                _, plain = causal_attention(q, k, v)
+                assert not torch.allclose(plain.float(), heads[:, head], atol=1e-4)
+
+    result = analyze_attention_aware(bundles, config)
+    assert [entry["layer"] for entry in result["attention_model"]] == [0, 1]
+    assert result["attention_model"][0]["scaling"] == pytest.approx(specs[0].scale(4))
+    from tensor_spectra.analysis.aggregate import aggregate_target
+
+    analyzed = run(bundles, config)["targets"]["kv_cache.K"]
+    aggregated = aggregate_target([analyzed], config)["approximation"]["attention_aware"]
+    assert aggregated["attention_model"] == result["attention_model"]
+
+
+def test_unsupported_attention_is_refused_only_for_attention_outputs() -> None:
+    from dataclasses import replace
+
+    from tensor_spectra.approx.attention import UnsupportedAttentionError
+    from tensor_spectra.extraction import AttentionSpec
+
+    generator = torch.Generator().manual_seed(8)
+    matrices = [[torch.randn((8, 4), generator=generator)] for _ in range(1)]
+    sinks = {0: AttentionSpec(unsupported="attention sinks")}
+    bundles = {
+        "queries.Q": _bundle("queries.Q", matrices),
+        "kv_cache.K": replace(_bundle("kv_cache.K", matrices), attention=sinks),
+        "kv_cache.V": _bundle("kv_cache.V", matrices),
+    }
+    config = _functional_config()
+    with pytest.raises(UnsupportedAttentionError, match="attention sinks"):
+        analyze_attention_aware(bundles, config)
+    without_values = {name: bundles[name] for name in ("queries.Q", "kv_cache.K")}
+    result = analyze_attention_aware(without_values, config)
+    assert result["enabled"] is True and "attention_model" in result
+
+
+def test_sliding_window_cache_is_refused_with_a_pointer_to_hooks() -> None:
+    from tensor_spectra.extraction import CaptureError
+
+    torch.manual_seed(2)
+    model = _windowed_model("gemma2").eval()
+    config = load_config(CONFIG_PATH)
+    config.targets.selected = ["kv_cache.K"]
+    input_ids = torch.tensor([[3, 1, 4, 1, 5, 9, 2, 6, 5, 3]])
+    with pytest.raises(CaptureError, match="source: hooks"):
+        capture_targets(model, input_ids, config)

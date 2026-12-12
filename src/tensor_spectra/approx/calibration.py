@@ -7,7 +7,8 @@ instead of the raw Frobenius norm (ASVD / SVD-LLM style):
   queries of every query head that reads this KV head (right/column weighting).
 - ``kv_cache.V``: ``||A (V - V_hat)||_F``, the attention-output error, weighted by the
   causal attention probabilities ``A = softmax(Q K^T / sqrt(d) + mask)`` of those query
-  heads (left/row weighting).
+  heads (left/row weighting), with the layer's own scaling, soft-capping and sliding window
+  when the model has them.
 - ``weights.*``: ``||(W - W_hat) X^T||_F``, the projection-output error, weighted by the
   calibration inputs ``X`` that reached the projection during the forward pass (right/column
   weighting). The weights plugin captures them in ``TargetBundle.calibration``.
@@ -17,7 +18,6 @@ No input-weighted norm is defined for the other targets; they report why.
 
 from __future__ import annotations
 
-import math
 from collections import defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -25,8 +25,9 @@ from typing import Literal
 
 import torch
 
+from tensor_spectra.approx.attention import attention_probabilities, check_supported
 from tensor_spectra.config import TensorSpectraConfig
-from tensor_spectra.extraction import MatrixRecord, TargetBundle
+from tensor_spectra.extraction import AttentionSpec, MatrixRecord, TargetBundle
 
 Side = Literal["left", "right"]
 
@@ -71,17 +72,15 @@ def weighting_factor(samples: torch.Tensor, side: Side) -> torch.Tensor:
     return value.transpose(0, 1) if side == "right" else value
 
 
-def causal_probabilities(queries: torch.Tensor, keys: torch.Tensor) -> torch.Tensor:
+def causal_probabilities(
+    queries: torch.Tensor, keys: torch.Tensor, spec: AttentionSpec | None = None
+) -> torch.Tensor:
     """Causally masked softmax attention probabilities ``[T, T]`` for one head (float64).
 
-    Uses the plain causal mask and ``1/sqrt(d_head)`` scaling, like the attention-aware
-    analysis: sliding windows, logit soft-capping, and custom query scaling are not modeled.
+    ``spec`` gives the layer's scaling, logit soft-capping and sliding window, like the
+    attention-aware analysis (default: plain causal mask, ``1/sqrt(d_head)`` scaling).
     """
-    q = cpu64(queries)
-    k = cpu64(keys)
-    logits = q @ k.transpose(0, 1) / math.sqrt(q.shape[1])
-    mask = torch.triu(torch.ones_like(logits, dtype=torch.bool), diagonal=1)
-    return torch.softmax(logits.masked_fill(mask, -torch.inf), dim=-1)
+    return attention_probabilities(cpu64(queries), cpu64(keys), spec)[1]
 
 
 def _by_layer(bundle: TargetBundle) -> dict[int, list[MatrixRecord]]:
@@ -114,6 +113,11 @@ class CalibrationProvider:
         key_bundle = self._bundles.get("kv_cache.K")
         self._queries = _by_layer(query_bundle) if query_bundle is not None else None
         self._keys = _by_layer(key_bundle) if key_bundle is not None else None
+        self._attention = (
+            (key_bundle.attention if key_bundle is not None else None)
+            or (query_bundle.attention if query_bundle is not None else None)
+            or {}
+        )
         # Projection inputs are shared by every head of q/k/v (and up/gate): build each Gram
         # root once. Keyed by tensor identity; the bundles keep those tensors alive.
         self._input_roots: dict[int, torch.Tensor] = {}
@@ -169,9 +173,13 @@ class CalibrationProvider:
             )
         assert self._keys is not None
         keys = self._keys[record.layer][kv_index].matrix
+        spec = self._attention.get(record.layer)
+        check_supported(spec, record.layer)
         # ||[A_1; ...; A_g] (V - V_hat)||: stack each head's A_h V ([g T, d]) instead of
         # forming the [T, T] Gram, whose eigendecomposition is O(T^3).
-        weighted = torch.cat([causal_probabilities(query, keys) @ matrix for query in readers])
+        weighted = torch.cat(
+            [causal_probabilities(query, keys, spec) @ matrix for query in readers]
+        )
         return Calibration(
             weighted, "left", "attention probabilities", len(readers) * keys.shape[0]
         )

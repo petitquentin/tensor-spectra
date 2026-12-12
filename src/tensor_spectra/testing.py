@@ -173,7 +173,10 @@ def attention_probs_bundle(shape: SyntheticShape, *, seed: int) -> TargetBundle:
 
 
 def weight_bundle(target: str, *, n_layers: int, rows: int, cols: int, seed: int) -> TargetBundle:
-    """Build a static (model-only) weight bundle with one matrix per layer."""
+    """Build a static (model-only) weight bundle with one matrix per layer.
+
+    Each matrix has a deterministic output bias (read only by ``analysis.offset``).
+    """
     records = [
         MatrixRecord(
             target=target,
@@ -196,6 +199,10 @@ def weight_bundle(target: str, *, n_layers: int, rows: int, cols: int, seed: int
             "C": cols,
             "runtime_dtype": "float32",
             "kernel_forced": False,
+        },
+        output_biases={
+            (layer, None): torch.linspace(-0.5, 0.5, rows) * (layer + 1)
+            for layer in range(n_layers)
         },
     )
 

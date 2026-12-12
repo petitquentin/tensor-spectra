@@ -24,11 +24,11 @@ cli: argument parsing only → pipeline / viz / web
 | `spectral` | Pure engine batched over same-shape matrices: SVD, norms, ranks, decay fit, row/column stats; randomized top-k; float64 leading decompositions (`decomposition.py`, Gram path for large matrices) shared across stages | `analyze_matrices`, `analyze_matrix`, `analyze_spectrum`, `analyze_truncated`, `randomized_svd`, `leading_svd64`, `DecompositionCache` |
 | `analysis` | Target-blind orchestration over bundles (`orchestrator.py`); whole-layer / layer-group composition (`compose.py`); offset diagnostics (`offset.py`); pre/post-RoPE comparison (`rope.py`); cross-layer package (`crosslayer/`) | `run`, `analyze_target`, `attach_attention_aware`, `compose_bundle` |
 | `analysis/crosslayer` | `common` → `features` (cached per-layer SVD/Gram) → `measures` → `similarity` (+ `matching`) → `clustering` → `analyze` | `analyze_cross_layer`, `similarity_matrix` |
-| `approx` | Low-rank / quantization / combined curves (`orchestrator.py`), attention-aware Q/K/V errors (`functional.py`) | `analyze_bundle_approximation`, `analyze_attention_aware` |
+| `approx` | Low-rank / quantization / combined curves (`orchestrator.py`), attention-aware Q/K/V errors (`functional.py`), attention recomputed as each layer attends (`attention.py`) | `analyze_bundle_approximation`, `analyze_attention_aware` |
 | `logging` | Result document, JSON Schema validation, NPZ sidecars | `write_many`, `read`, `resolve_array` |
-| `pipeline` | End-to-end run with per-sample and per-target failure isolation; per-sample checkpoints and `--resume` (`checkpoint.py`) | `run_pipeline`, `dry_run_plan`, `CheckpointStore` |
-| `cli` | `python -m tensor_spectra {run,figures,explore}` parsing and dispatch | `main` |
-| `viz` | Model-free result loading (`data/results.py`), series per figure family (`data/*`), Matplotlib builders per family (`figures/*`), registry/writing (`figures/render.py`) | `load_results`, `render_figures` |
+| `pipeline` | End-to-end run with per-sample and per-target failure isolation; per-sample checkpoints and `--resume` (`checkpoint.py`); full analysis of one model as several complementary runs plus a figure report (`full.py`) | `run_pipeline`, `dry_run_plan`, `CheckpointStore`, `run_full_analysis`, `plan_full_analysis` |
+| `cli` | `python -m tensor_spectra {run,full,figures,explore}` parsing and dispatch | `main` |
+| `viz` | Model-free result loading (`data/results.py`), series per figure family (`data/*`), Matplotlib builders per family (`figures/*`), registry/writing (`figures/render.py`); every figure of several runs in folders with an HTML index (`report.py`) | `load_results`, `render_figures`, `render_report` |
 | `web` | Dash explorer reusing `viz.data` series; overlays of several (run, target) pairs, server-side result library, view presets, PDF export via the optional Kaleido | `run_server`, `build_figure` |
 | `results` | `TypedDict`s of in-memory analysis results | `SpectralMetrics`, `TargetResult`, `AnalysisResult` |
 | `testing` | Deterministic, model-shaped synthetic bundles for tests and benchmarks | `synthetic_bundles`, `PRESETS` |
@@ -48,7 +48,10 @@ Every target is normalized before analysis, so analysis code never branches on m
   Activation records in a bundle share one shape and axis semantics; `(layer, unit)` is unique.
   Optional `calibration` (whitening inputs) and `offsets` (per-record bias vectors, one value per
   column: `k_proj`/`v_proj`/`q_proj` biases of KV and query heads) are keyed by `(layer, unit)`;
-  `rotations` (pre-RoPE keys and queries captured by hooks) maps each layer to its RoPE.
+  `rotations` (pre-RoPE keys and queries captured by hooks) maps each layer to its RoPE;
+  `attention` (query and KV bundles) maps each layer to its `AttentionSpec` (scaling, sliding
+  window, logit soft-capping); `output_biases` (weight bundles) holds each record's output bias,
+  one value per row.
 - **Results** are nested `dict`s typed by `tensor_spectra.results` (`SpectralMetrics`,
   `UnitResult`, `LayerResult`, `TargetResult`, `AnalysisResult`); `tests/test_results.py` checks
   real outputs against these types. They mirror the JSON document (`logging/result.schema.json`,

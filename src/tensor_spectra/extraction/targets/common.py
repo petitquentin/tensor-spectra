@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+import math
 import sys
 from collections.abc import Callable, Sequence
 from typing import Any
@@ -10,6 +11,8 @@ from typing import Any
 import torch
 from torch import nn
 from transformers import PreTrainedModel
+
+from tensor_spectra.extraction.records import AttentionSpec
 
 
 def decoder_layers(model: PreTrainedModel) -> Sequence[nn.Module] | None:
@@ -273,3 +276,83 @@ def rotation_for(
         return apply_rotary(matrix.unsqueeze(0).unsqueeze(0), angles, attention)[0, 0]
 
     return rotate
+
+
+def _positive_number(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value) if math.isfinite(value) and value > 0 else None
+
+
+def _positive_int(value: Any) -> int | None:
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return value if value > 0 else None
+
+
+def _text_config(model: PreTrainedModel) -> Any:
+    config = model.config
+    get_text_config = getattr(config, "get_text_config", None)
+    return get_text_config() if callable(get_text_config) else config
+
+
+def attention_spec(model: PreTrainedModel, layer_index: int, attention: nn.Module) -> AttentionSpec:
+    """How decoder layer ``layer_index`` computes its attention probabilities.
+
+    Read from the attention module where Hugging Face stores it (``scaling``, e.g.
+    ``query_pre_attn_scalar**-0.5`` for Gemma 2/3; ``sliding_window``, ``None`` on full-attention
+    layers; ``attn_logit_softcapping``), falling back to the model configuration
+    (``layer_types``, ``sliding_window``, ``attn_logit_softcapping``) for models that read them
+    in their forward (Mistral, Mixtral, Phi-3, Starcoder2).
+    """
+    config = _text_config(model)
+    layer_types = getattr(config, "layer_types", None)
+    layer_type = (
+        layer_types[layer_index]
+        if isinstance(layer_types, (list, tuple)) and layer_index < len(layer_types)
+        else None
+    )
+    if hasattr(attention, "sliding_window"):
+        window = _positive_int(attention.sliding_window)
+    elif layer_type is not None:
+        window = (
+            _positive_int(getattr(config, "sliding_window", None))
+            if layer_type == "sliding_attention"
+            else None
+        )
+    elif getattr(config, "use_sliding_window", True) is False:
+        window = None
+    else:
+        window = _positive_int(getattr(config, "sliding_window", None))
+    softcap = _positive_number(
+        attention.attn_logit_softcapping
+        if hasattr(attention, "attn_logit_softcapping")
+        else getattr(config, "attn_logit_softcapping", None)
+    )
+    unsupported = None
+    if getattr(attention, "is_causal", True) is False:
+        unsupported = "bidirectional attention"
+    elif isinstance(getattr(attention, "sinks", None), torch.Tensor):
+        unsupported = "attention sinks (a learned logit per head added to the softmax)"
+    elif layer_type not in {None, "full_attention", "sliding_attention"}:
+        unsupported = f"'{layer_type}' layers"
+    return AttentionSpec(
+        scaling=_positive_number(getattr(attention, "scaling", None)),
+        sliding_window=window,
+        softcap=softcap,
+        unsupported=unsupported,
+    )
+
+
+def attention_specs(model: PreTrainedModel) -> dict[int, AttentionSpec] | None:
+    """:func:`attention_spec` of every decoder layer, or ``None`` when one cannot be located."""
+    layers = decoder_layers(model)
+    if layers is None:
+        return None
+    specs: dict[int, AttentionSpec] = {}
+    for index, layer in enumerate(layers):
+        attention = attention_module(layer)
+        if attention is None:
+            return None
+        specs[index] = attention_spec(model, index, attention)
+    return specs

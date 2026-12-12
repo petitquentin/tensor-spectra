@@ -164,7 +164,8 @@ class DecayFitConfig(ConfigModel):
 
 
 class OffsetConfig(ConfigModel):
-    # Column-mean and bias diagnostics of token-row matrices (analysis/offset.py).
+    # Column-mean and bias diagnostics of token-row matrices, output-bias diagnostics of weight
+    # matrices (analysis/offset.py).
     enabled: bool = False
     # Also analyze the column-centered matrix A - 1 mean^T.
     centered_spectrum: bool = True

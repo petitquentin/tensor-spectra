@@ -10,6 +10,7 @@ from matplotlib.figure import Figure
 from tensor_spectra.viz.data import (
     TargetOccurrence,
     ViewFilters,
+    depth_axis_label,
     heatmap_data,
 )
 from tensor_spectra.viz.style import plt
@@ -52,7 +53,7 @@ def heatmap_figure(
         axis.set_xticks(list(unit_positions), [units[index] for index in unit_positions])
         axis.set_yticks(range(len(data["layers"])), data["layers"])
         axis.set_xlabel("Unit")
-        axis.set_ylabel("Layer")
+        axis.set_ylabel(depth_axis_label(occurrences))
         axis.set_title(title)
         figure.colorbar(image, ax=axis, fraction=0.046, pad=0.04)
     figure.suptitle(f"{target}: layer x unit spectral maps - {available[0]['condition']}")

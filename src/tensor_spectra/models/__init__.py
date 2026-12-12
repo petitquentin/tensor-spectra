@@ -11,6 +11,7 @@ from tensor_spectra.models.loading import (
     ModelLoadError,
     OffloadedModelError,
     load_model_and_tokenizer,
+    load_model_skeleton,
     reject_offloaded,
 )
 
@@ -23,5 +24,6 @@ __all__ = [
     "first_model_device",
     "input_device",
     "load_model_and_tokenizer",
+    "load_model_skeleton",
     "reject_offloaded",
 ]

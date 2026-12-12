@@ -10,6 +10,7 @@ from matplotlib.figure import Figure
 from tensor_spectra.viz.data import (
     TargetOccurrence,
     ViewFilters,
+    depth_axis_label,
     singular_value_depth_profiles,
     spectral_envelopes,
     target_axes,
@@ -138,7 +139,7 @@ def singular_values_depth_figure(
         else:
             axis.set_yscale("log")
         axis.set_xticks([row["layer"] for row in rows])
-        axis.set_xlabel("Layer ID")
+        axis.set_xlabel(depth_axis_label(occurrences))
         axis.set_ylabel("Singular Value")
         axis.set_title(f"Per-Layer SVD · {condition_series_label(model, length)}")
         axis.grid(True, which="minor", alpha=0.12, linestyle=":")
@@ -202,7 +203,7 @@ def singular_value_ratio_depth_figure(
                 label=r"$\infty$: zero smallest SV (any unit/sample)",
             )
         axis.set_xticks(layers)
-        axis.set_xlabel("Layer ID")
+        axis.set_xlabel(depth_axis_label(occurrences))
         axis.set_ylabel(r"Singular-value ratio $\sigma_{\max}/\sigma_{\min}$")
         axis.set_title(f"Per-Layer SV Ratio · {condition_series_label(model, length)}")
         axis.grid(True, which="minor", alpha=0.12, linestyle=":")
