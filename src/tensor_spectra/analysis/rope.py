@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import math
 from collections import defaultdict
+from collections.abc import Iterator
 from typing import Any
 
 import numpy as np
@@ -41,13 +42,18 @@ def _ordered(bundle: TargetBundle) -> list[MatrixRecord]:
 
 
 def _compact(metrics: dict[str, Any]) -> dict[str, Any]:
+    """The compared subset of the spectral metrics, under the same paths (``rank.stable``)."""
     if not metrics.get("valid"):
         return {"valid": False, "issues": list(metrics.get("issues", []))}
     compact: dict[str, Any] = {
-        "spectral_norm": metrics["norms"]["spectral"],
-        "frobenius_norm": metrics["norms"]["frobenius"],
-        "stable_rank": metrics["rank"]["stable"],
-        "effective_rank": metrics["rank"]["effective_entropy"],
+        "norms": {
+            "spectral": metrics["norms"]["spectral"],
+            "frobenius": metrics["norms"]["frobenius"],
+        },
+        "rank": {
+            "stable": metrics["rank"]["stable"],
+            "effective_entropy": metrics["rank"]["effective_entropy"],
+        },
         "energy_rank": dict(metrics["energy_rank"]),
         "condition_number": metrics["condition_number"],
     }
@@ -65,18 +71,25 @@ def _relative_change(before: list[float], after: list[float]) -> float | None:
     return float(np.linalg.norm(second - first) / norm) if norm > 0 else None
 
 
+def _scalars(block: dict[str, Any], prefix: str = "") -> Iterator[tuple[str, float]]:
+    """Finite scalars of a nested block, keyed by dotted path (``energy_rank.0.9``)."""
+    for key, value in block.items():
+        if isinstance(value, dict):
+            yield from _scalars(value, f"{prefix}{key}.")
+        elif (
+            isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+        ):
+            yield f"{prefix}{key}", float(value)
+
+
 def _mean_metrics(items: list[dict[str, Any]]) -> dict[str, Any]:
-    """Mean of each finite scalar (and each energy rank, sigma ratio) over valid records."""
+    """Mean of each finite scalar, keyed by dotted metric path, over valid records."""
     values: dict[str, list[float]] = defaultdict(list)
     for item in items:
         if not item.get("valid", True):
             continue
-        for key, value in item.items():
-            entries = value.items() if isinstance(value, dict) else [(None, value)]
-            for sub, number in entries:
-                numeric = isinstance(number, (int, float)) and not isinstance(number, bool)
-                if numeric and math.isfinite(number):
-                    values[key if sub is None else f"{key}.{sub}"].append(float(number))
+        for path, number in _scalars(item):
+            values[path].append(number)
     return {path: float(np.mean(numbers)) for path, numbers in sorted(values.items())}
 
 

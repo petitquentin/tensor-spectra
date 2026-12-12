@@ -30,7 +30,7 @@ For generation commands, panel-by-panel definitions, interpretation guidance, an
 
 Plots that require a single matrix population select the longest requested model/length condition
 and state it in the title; they never silently pool different sequence lengths. Use
-`--sequence-lengths` or `figures.filters.sequence_lengths` to choose another condition.
+`--sequence-lengths` (`ViewFilters(sequence_lengths=...)` from Python) to choose another condition.
 
 ```bash
 uv run python -m tensor_spectra figures \
@@ -58,11 +58,11 @@ uv run python -m tensor_spectra figures \
 model/length condition: the mean over units and samples (prompts), with a min-max band
 (`--band quantile` for 10-90%). A metric is a dotted path into a unit result:
 
-- `singular_values.<k>`: σ_k (1-based); `centered.singular_values.<k>` for the column-centered
+- `singular_values.<k>`: σ_k (1-based); `centered_spectrum.singular_values.<k>` for the column-centered
   spectrum (`analysis.offset.centered_spectrum`);
 - any stored scalar, e.g. `sigma_ratios.10` (κ = σ₁/σ₁₀ with `analysis.sigma_ratios: [10]`),
   `offset.cos_u1_ones`, `offset.bias.to_sigma1`, `offset.mean_to_sigma1`,
-  `centered.sigma_ratios.10`, `energy_rank.0.95`, `centered.energy_rank.0.99`,
+  `centered_spectrum.sigma_ratios.10`, `energy_rank.0.95`, `centered_spectrum.energy_rank.0.99`,
   `rank.effective_entropy`.
 
 The default is `singular_values.1`. `--depth relative` puts every layer at the mean of its source
@@ -77,7 +77,7 @@ uv run python -m tensor_spectra figures \
   --out figures/kappa \
   --only metric_depth \
   --targets kv_cache.K \
-  --metrics singular_values.1 singular_values.10 sigma_ratios.10 centered.sigma_ratios.10 \
+  --metrics singular_values.1 singular_values.10 sigma_ratios.10 centered_spectrum.sigma_ratios.10 \
   --depth relative
 ```
 
@@ -96,7 +96,7 @@ for `\addplot table` in pgfplots (`%` lines are comments; missing values are `na
   (`left`, `right`) and bit width; the `%` header names the rank.
 - `<target>__rope_comparison__<model>__s<length>.dat`: the columns of `metric_depth`, for the
   metrics `pre.<metric>`, `post.<metric>` and `spectrum_relative_change`
-  (`pre_stable_rank_mean`, `post_sigma_ratios_10_max`); the `%` header lists them.
+  (`pre_rank_stable_mean`, `post_sigma_ratios_10_max`); the `%` header lists them.
 
 ```latex
 % \usepgfplotslibrary{fillbetween}
@@ -174,7 +174,7 @@ To plot the largest and smallest singular values against the layer, as in
 uv run python -m tensor_spectra figures \
   --input runs/experiment/result.json \
   --out figures/per-layer-svd \
-  --only singular_values_depth,singular_value_ratio_depth
+  --only singular_values_depth,condition_number_depth
 ```
 
 This writes endpoint and largest-to-smallest ratio plots per target, model, and
@@ -234,8 +234,8 @@ Output layout:
 `metric_depth` is drawn once per metric family (`viz.report.METRIC_FAMILIES`): `singular_values`
 (σ₁, σ₂, σ₁₀, σ₃₂), `conditioning` (κ, σ₁/σ_k), `rank` (stable, entropy, energy and numerical
 ranks), `norms` (spectral, Frobenius, nuclear, coherence), `decay` (power-law α, R²), `offset`
-(mean and bias diagnostics) and `centered` (column-centered spectrum). Paths a target does not
-store are left out of its panels; figures with no data are listed under "skipped" in the index.
+(mean and bias diagnostics) and `centered_spectrum` (column-centered spectrum). Paths a target
+does not store are left out of its panels; figures with no data are listed under "skipped" in the index.
 
 Options: `--runs main,layer` selects runs, `--targets kv_cache.K queries.Q` restricts every
 run, `--pgf` also writes PGF figures, `--dpi` sets PNG resolution (150). Any `--dotted.path

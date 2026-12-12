@@ -23,7 +23,7 @@ class CompositionError(ValueError):
 
 
 def composition_skip_reason(bundle: TargetBundle) -> str | None:
-    """Why ``bundle`` keeps its per-head records under ``compose != head``, if it does."""
+    """Why ``bundle`` keeps its per-unit records under ``compose != unit``, if it does."""
     if bundle.static:
         return "static weights are not composed (see targets.weights.per_head_split)"
     rows = bundle.records[0].axes["rows"]
@@ -35,19 +35,19 @@ def composition_skip_reason(bundle: TargetBundle) -> str | None:
 def compose_bundle(
     bundle: TargetBundle, mode: str, group_size: int = 1
 ) -> tuple[TargetBundle, dict[str, Any] | None]:
-    """Compose ``bundle`` and describe the result, or return it unchanged for ``mode='head'``.
+    """Compose ``bundle`` and describe the result, or return it unchanged for ``mode='unit'``.
 
-    The description (``None`` for ``head``) lists the source layers of each composed record,
+    The description (``None`` for ``unit``) lists the source layers of each composed record,
     whose ``layer`` is the group index, and the trailing layers left out when the layer count
     is not a multiple of ``group_size``: every composed matrix keeps one shape.
     """
-    if mode == "head":
+    if mode == "unit":
         return bundle, None
     if mode not in {"layer", "layer_group"}:
         raise CompositionError(f"unknown composition '{mode}'")
     reason = composition_skip_reason(bundle)
     if reason is not None:
-        return bundle, {"mode": "head", "requested": mode, "reason": reason}
+        return bundle, {"mode": "unit", "requested": mode, "reason": reason}
 
     size = 1 if mode == "layer" else int(group_size)
     by_layer: dict[int, list[MatrixRecord]] = defaultdict(list)

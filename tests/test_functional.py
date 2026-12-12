@@ -11,7 +11,6 @@ from tensor_spectra.analysis import run
 from tensor_spectra.approx import (
     analyze_attention_aware,
     causal_attention,
-    compare_rope_spectra,
     quantize_dequantize,
     truncated_svd,
 )
@@ -176,13 +175,18 @@ def test_pre_and_post_rope_hook_captures_report_different_spectra() -> None:
     pre_rope = capture_targets(model, input_ids, config)["kv_cache.K"]
     config.targets.kv_cache.rope = "post"
     post_rope = capture_targets(model, input_ids, config)["kv_cache.K"]
-    comparison = compare_rope_spectra(pre_rope, post_rope)
 
     assert all(record.flags["rope_applied"] is False for record in pre_rope.records)
     assert all(record.flags["rope_applied"] is True for record in post_rope.records)
-    assert comparison["enabled"] is True
-    assert comparison["spectra_differ"] is True
-    assert any(record["spectra_differ"] for record in comparison["records"])
+    assert any(
+        not torch.allclose(
+            torch.linalg.svdvals(before.matrix.double()),
+            torch.linalg.svdvals(after.matrix.double()),
+            rtol=1e-7,
+            atol=1e-9,
+        )
+        for before, after in zip(pre_rope.records, post_rope.records, strict=True)
+    )
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="requires a CUDA device")
@@ -315,12 +319,12 @@ def test_pre_rope_key_approximation_is_rotated_before_the_logits() -> None:
     config.targets.kv_cache.source = "hooks"
     config.targets.kv_cache.rope = "pre"
     config.targets.queries.rope = "pre"
-    config.approximation.attention_aware.key_space = "pre_rope"
+    config.approximation.attention_aware.key_space = "pre"
     config.approximation.center = "column"
     input_ids = torch.tensor([[3, 1, 4, 1, 5, 9, 2, 6]])
     bundles = capture_targets(model, input_ids, config)
     result = analyze_attention_aware(bundles, config)
-    assert result["key_space"] == "pre_rope" and result["centered"] is True
+    assert result["key_space"] == "pre" and result["centered"] is True
 
     rotate = bundles["kv_cache.K"].rotations[0]
     for record in result["records"]:
@@ -351,7 +355,7 @@ def test_pre_rope_key_approximation_is_rotated_before_the_logits() -> None:
 
     analyzed = run(bundles, config)["targets"]["kv_cache.K"]
     aggregated = aggregate_target([analyzed], config)["approximation"]["attention_aware"]
-    assert aggregated["key_space"] == "pre_rope" and aggregated["centered"] is True
+    assert aggregated["key_space"] == "pre" and aggregated["centered"] is True
 
 
 def test_key_space_must_match_the_captured_rope_side() -> None:
@@ -362,9 +366,7 @@ def test_key_space_must_match_the_captured_rope_side() -> None:
         "true",
     ]
     with pytest.raises(ConfigError, match=r"set targets\.kv_cache\.rope to 'pre'"):
-        load_config(
-            CONFIG_PATH, [*attention, "--approximation.attention_aware.key_space", "pre_rope"]
-        )
+        load_config(CONFIG_PATH, [*attention, "--approximation.attention_aware.key_space", "pre"])
     with pytest.raises(ConfigError, match="need post-RoPE queries and keys"):
         load_config(
             CONFIG_PATH,

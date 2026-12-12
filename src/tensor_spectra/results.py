@@ -181,7 +181,7 @@ class SpectralMetrics(_SpectralMetricsRequired, total=False):
     offset: OffsetDiagnostics | WeightOffsetDiagnostics
     """Token-row targets (column mean and bias) and weight targets (output bias) with
     ``analysis.offset.enabled``."""
-    centered: CenteredSpectrum
+    centered_spectrum: CenteredSpectrum
     """Also with ``analysis.offset.centered_spectrum``."""
 
 
@@ -235,7 +235,7 @@ class UnitResult(_UnitResultRequired, total=False):
     svd: SVDProvenance
     sigma_ratios: dict[str, float | None]
     offset: OffsetDiagnostics | WeightOffsetDiagnostics
-    centered: CenteredSpectrum
+    centered_spectrum: CenteredSpectrum
 
 
 class _LayerResultRequired(TypedDict):
@@ -264,7 +264,7 @@ class TargetResult(_TargetResultRequired, total=False):
     layers: list[LayerResult]
     """Absent at ``per_model`` granularity."""
     composition: dict[str, Any]
-    """Present when ``analysis.compose`` is not ``head`` (see ``analysis.compose``)."""
+    """Present when ``analysis.compose`` is not ``unit`` (see ``analysis.compose``)."""
     rope_comparison: dict[str, Any]
     """``kv_cache.K`` / ``queries.Q`` with ``analysis.rope_comparison`` (``analysis.rope``)."""
 

@@ -60,7 +60,7 @@ bash examples/improved/full/run.sh qwen25_14b   # sweep up to the model context 
 ```
 
 All presets include `singular_values_depth` (largest/smallest values) and
-`singular_value_ratio_depth` (their ratio) by default. They analyze Q/K/V and
+`condition_number_depth` (their ratio, the condition number) by default. They analyze Q/K/V and
 hidden states over lengths 32–2048 and share `examples/improved/_run.sh`.
 Each model has separate result and figure directories. The Qwen 14B preset saves length-scoped
 results in `runs/improved/qwen25-14B/`, and renders combined PNG figures directly into

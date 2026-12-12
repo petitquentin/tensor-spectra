@@ -57,13 +57,13 @@ deviation, and quartiles.
 
 ### Whole-layer and layer-group matrices
 
-Extraction yields one matrix per head (`[tokens, d_head]`). `analysis.compose` chooses which
-matrices are analyzed for targets whose rows are tokens (`kv_cache.*`, `queries.Q`,
-`hidden_states`, `mlp_activations`):
+Extraction yields one matrix per unit: a head (`[tokens, d_head]`), or the whole layer for
+`hidden_states` and `mlp_activations`. `analysis.compose` chooses which matrices are analyzed for
+targets whose rows are tokens (`kv_cache.*`, `queries.Q`, `hidden_states`, `mlp_activations`):
 
 | `compose` | Matrix per record | Record `layer` |
 |---|---|---|
-| `head` (default) | one head, `[T, d_head]` | decoder layer |
+| `unit` (default) | one unit (head), `[T, d_head]` | decoder layer |
 | `layer` | all heads of a layer side by side, `[T, units * d_head]` | decoder layer |
 | `layer_group` | `layer_group_size` consecutive layers, `[T, G * units * d_head]` | group index |
 
@@ -196,8 +196,8 @@ calibration data:
 | Target | Weighted error | Calibration (`source`) |
 |---|---|---|
 | `kv_cache.K` | `‖Q (K − K̂)ᵀ‖_F / ‖Q Kᵀ‖_F`: attention-logit error | the queries of every head reading this KV head (`queries.Q`) |
-| `kv_cache.V` | `‖A (V − V̂)‖_F / ‖A V‖_F`: attention-output error | their causal attention probabilities `A` (`attention probabilities`) |
-| `weights.*` | `‖(W − Ŵ) Xᵀ‖_F / ‖W Xᵀ‖_F`: projection-output error | the inputs `X` that reached the projection (`<name> inputs`) |
+| `kv_cache.V` | `‖A (V − V̂)‖_F / ‖A V‖_F`: attention-output error | their causal attention probabilities `A` (`attention_probabilities`) |
+| `weights.*` | `‖(W − Ŵ) Xᵀ‖_F / ‖W Xᵀ‖_F`: projection-output error | the inputs `X` that reached the projection (`inputs`) |
 
 The best rank-k approximation in such a norm leaves the SVD tail of the weighted matrix as its
 error, so the curve (`frobenius_error`, `spectral_error`, `energy_retained`, `k_0.95`) comes from
@@ -259,15 +259,15 @@ approximation:
   center: column                  # optional: approximate K - 1 muᵀ, add mu back
   attention_aware:
     enabled: true
-    key_space: pre_rope
+    key_space: pre
 ```
 
 The hooks keep the rotation of each layer (the forward's `cos`/`sin` with the model's own
 `apply_rotary_pos_emb`, so interleaved and partial RoPE are handled); the exact keys and every
 approximation are rotated in float64 before the logit and output errors (in float32 for models
 whose rotation casts to float32 itself, such as Cohere: a relative rounding of about 1e-7). Values are never
-rotated. `key_space: pre_rope` requires `targets.kv_cache.rope: pre`, and the default
-`post_rope` requires post-RoPE queries and keys: logits mixing pre- and post-RoPE operands are
+rotated. `key_space: pre` requires `targets.kv_cache.rope: pre`, and the default
+`post` requires post-RoPE queries and keys: logits mixing pre- and post-RoPE operands are
 refused. The reconstruction curves of `kv_cache.K` are then those of the pre-RoPE keys.
 
 Pre- and post-RoPE spectra are compared in one run: the pre-RoPE capture is also rotated by
@@ -285,8 +285,7 @@ analysis:
 
 It applies to `kv_cache.K` and `queries.Q` captured with `rope: pre` (at least one is
 required). RoPE rotates each token row, so Frobenius norms match; the spectrum, stable and
-effective ranks are what changes. Two separate captures can still be compared with
-`tensor_spectra.approx.compare_rope_spectra(pre, post)`.
+effective ranks are what changes.
 
 ## JSON and NPZ result logging
 
@@ -300,7 +299,10 @@ output_path = write(result, config, sample=sample)
 reloaded = read(output_path)
 ```
 
-Documents use schema version `2.0.0` and validate against the JSON Schema bundled with the package.
+Documents use schema version `3.0.0` and validate against the JSON Schema bundled with the package.
+The major version changes when fields are renamed or removed, the minor version when optional
+fields are added; readers accept every minor version of their major version, and `read` upgrades
+documents written by TensorSpectra 0.x (schema `2.x`) on load (`logging.upgrade_document`).
 The logger records the resolved config and hash, environment, timestamp, selected targets, sample
 identity, optional model metadata, aggregates, and failures. NumPy/PyTorch values are converted
 safely; non-finite JSON numbers become `null` with a neighboring `*_non_finite` flag.

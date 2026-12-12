@@ -58,7 +58,7 @@ def approximation_data(occurrences: Sequence[TargetOccurrence]) -> dict[str, Any
         whitening
         for block in blocks
         if isinstance((whitening := block.get("low_rank", {}).get("whitening")), dict)
-        and whitening.get("applied")
+        and whitening.get("enabled")
     ]
     if whitened:
         result["low_rank"]["whitening"] = _average_curve_section(
@@ -101,7 +101,7 @@ def _side_bits(point: dict[str, Any], side: str) -> int | None:
     return bits if isinstance(bits, int) and not isinstance(bits, bool) else None
 
 
-def occupied_level_profiles(
+def occupied_levels_profiles(
     occurrences: Sequence[TargetOccurrence],
     filters: ViewFilters | None = None,
     *,

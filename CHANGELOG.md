@@ -11,10 +11,58 @@ written by an earlier 0.x version still load.
 
 ## [Unreleased]
 
+Public names are frozen for 1.0: configuration options, result fields, CLI and figure names, and
+import paths that changed here will not change again before 2.0.
+
 ### Added
 
+- `flags.qk_norm_applied` on every record (`true`/`false` for projections the model normalizes,
+  Qwen3 `q_norm`/`k_norm`; `null` otherwise).
+- `logging.upgrade_document`: `read` and the explorer upgrade result documents written by 0.x
+  (schema `2.0.0`) to schema `3.0.0`, so existing results still load.
+- `viz.data.rope_comparison_table`.
 - A documentation gallery (`docs/gallery.md`) of example figures from a full analysis of
   Qwen2.5-0.5B-Instruct, with the commands that draw them; `examples/gallery.sh` regenerates them.
+
+### Changed
+
+- Result documents use `schema_version` **3.0.0**. Readers accept every `3.x`; the major version
+  changes only when fields are renamed or removed. The checkpoint format is 3: checkpoints
+  written by 0.x are not resumed.
+- The spectral block of the column-centered matrix is `centered_spectrum` (was `centered`, which
+  also named the boolean of centered approximation blocks); `metric_depth` paths follow
+  (`centered_spectrum.energy_rank.0.95`), and so does the full-report family.
+- `rope_comparison` records use the paths of the spectral metrics: `norms.spectral`,
+  `norms.frobenius`, `rank.stable`, `rank.effective_entropy` (were `spectral_norm`,
+  `frobenius_norm`, `stable_rank`, `effective_rank`); summaries and run-level aggregates are keyed
+  by these dotted paths, and pgfplots columns follow (`pre_rank_stable_mean`).
+- `approximation.attention_aware.key_space` takes `pre` or `post` (was `pre_rope` or
+  `post_rope`), like `targets.*.rope`.
+- `qk_norm: skip` is recorded by `flags.qk_norm_applied: false`; `hook_point` no longer gets a
+  `_without_qk_norm` suffix.
+- `analysis.compose` takes `unit` (default), `layer` or `layer_group` (was `head`), and
+  `composition.mode` reports `unit` for targets that are not composed.
+- `cross_layer.granularity` takes `per_layer` (default) or `per_unit` (was `layer`).
+- The `whitening` block reports `enabled` (was `applied`), and its `source` is `queries.Q`,
+  `attention_probabilities` or `inputs` (was free text, e.g. `o_proj inputs`).
+- Full-analysis API: `FULL_RUNS`, `FullRun`, `runs=` and `FullAnalysisOutcome.runs` (were
+  `FULL_VARIANTS`, `FullVariant`, `variants=`, `.variants`), matching `--runs` and `summary.json`.
+- `viz.data`: `occupied_levels_profiles`, `layer_spectra_profiles` and
+  `singular_values_depth_profiles` (were `occupied_level_profiles`, `layer_spectrum_profiles`,
+  `singular_value_depth_profiles`), named after their figures.
+- The figure `singular_value_ratio_depth` is `condition_number_depth`.
+- The TinyLlama example takes its figure options from its own arguments.
+
+### Removed
+
+- The `figures` configuration section and `extraction.analysis_dtype`: they were never read.
+  Configurations that still set them get an error naming the replacement (`python -m
+  tensor_spectra figures` options).
+- The deprecated `tensorspectra` import alias.
+- `tensor_spectra.cli` re-exports `run_pipeline`, `dry_run_plan` and `RunOutcome`: import them
+  from `tensor_spectra.pipeline`. `tensor_spectra.cli` exports `main` only.
+- `approx.compare_rope_spectra`: use `analysis.rope_comparison`, which compares one pre-RoPE
+  capture with its rotation in a single run.
 
 ## [0.9.0] - 2026-12-12
 

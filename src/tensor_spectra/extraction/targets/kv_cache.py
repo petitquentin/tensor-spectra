@@ -29,6 +29,7 @@ from .common import (
     project_heads,
     projection_biases,
     projection_norm_issue,
+    qk_norm_applied,
     rotary_issue,
     rotation_for,
     rotation_needed,
@@ -300,7 +301,7 @@ class KVCachePlugin(TargetPlugin):
         factor = metadata["gqa_factor"] if expand else 1
         n_units = metadata["n_heads"] if expand else metadata["n_kv_heads"]
         hook_point = (
-            hook_point_name(config.targets.kv_cache.rope, config.targets.kv_cache.qk_norm)
+            hook_point_name(config.targets.kv_cache.rope)
             if config.targets.kv_cache.source == "hooks"
             else None
         )
@@ -309,6 +310,9 @@ class KVCachePlugin(TargetPlugin):
         bundles: dict[str, TargetBundle] = {}
         for target in selected_names:
             is_key = target == "kv_cache.K"
+            norm_applied = qk_norm_applied(
+                model, "k" if is_key else "v", config.targets.kv_cache.qk_norm
+            )
             records: list[MatrixRecord] = []
             offsets = _bias_offsets(
                 decoder, "k" if is_key else "v", metadata, factor, apply_norm=apply_norm
@@ -331,6 +335,7 @@ class KVCachePlugin(TargetPlugin):
                                     else False
                                 ),
                                 "hook_point": hook_point,
+                                "qk_norm_applied": norm_applied,
                             },
                         )
                     )

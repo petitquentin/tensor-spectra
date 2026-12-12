@@ -11,7 +11,7 @@ from tensor_spectra.viz.data import (
     TargetOccurrence,
     ViewFilters,
     depth_axis_label,
-    singular_value_depth_profiles,
+    singular_values_depth_profiles,
     spectral_envelopes,
     target_axes,
 )
@@ -82,7 +82,7 @@ def singular_values_depth_figure(
     filters: ViewFilters,
     size: tuple[float, float],
 ) -> Figure | None:
-    profiles = singular_value_depth_profiles(occurrences, filters)
+    profiles = singular_values_depth_profiles(occurrences, filters)
     groups = profile_groups(profiles)
     if not groups:
         return None
@@ -148,16 +148,21 @@ def singular_values_depth_figure(
     return figure
 
 
-def singular_value_ratio_depth_figure(
+def condition_number_depth_figure(
     target: str,
     occurrences: Sequence[TargetOccurrence],
     filters: ViewFilters,
     size: tuple[float, float],
 ) -> Figure | None:
+    """Condition number sigma_max / sigma_min of every unit and sample against depth.
+
+    Each ratio is taken per matrix from its stored spectrum, then the median is drawn per layer;
+    a zero smallest singular value is marked as infinite.
+    """
     groups = profile_groups(
         [
             row
-            for row in singular_value_depth_profiles(occurrences, filters)
+            for row in singular_values_depth_profiles(occurrences, filters)
             if row["ratio"] is not None
         ]
     )
@@ -204,8 +209,8 @@ def singular_value_ratio_depth_figure(
             )
         axis.set_xticks(layers)
         axis.set_xlabel(depth_axis_label(occurrences))
-        axis.set_ylabel(r"Singular-value ratio $\sigma_{\max}/\sigma_{\min}$")
-        axis.set_title(f"Per-Layer SV Ratio · {condition_series_label(model, length)}")
+        axis.set_ylabel(r"Condition number $\kappa = \sigma_{\max}/\sigma_{\min}$")
+        axis.set_title(f"Per-Layer Condition Number · {condition_series_label(model, length)}")
         axis.grid(True, which="minor", alpha=0.12, linestyle=":")
         axis.legend(title="Dots = individual units/samples", fontsize=7, title_fontsize=7)
     figure.suptitle(target)

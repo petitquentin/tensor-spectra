@@ -22,7 +22,7 @@ def _config_with_change(tmp_path: Path, dotted_path: str, value: object) -> Path
     cursor = data
     parts = dotted_path.split(".")
     for part in parts[:-1]:
-        cursor = cursor[part]
+        cursor = cursor.setdefault(part, {})
     cursor[parts[-1]] = value
     path = tmp_path / "invalid.yaml"
     path.write_text(yaml.safe_dump(data), encoding="utf-8")
@@ -89,6 +89,22 @@ def test_removed_weights_matrices_points_to_targets_selected(tmp_path: Path) -> 
     path = _config_with_change(tmp_path, "targets.weights.matrices", ["q_proj"])
 
     with pytest.raises(ConfigError, match=r"matrices was removed.*targets\.selected"):
+        load_config(path)
+
+
+@pytest.mark.parametrize(
+    ("dotted", "value", "message"),
+    [
+        ("figures.dpi", 300, r"figures section was removed.*tensor_spectra figures"),
+        ("extraction.analysis_dtype", "float32", r"extraction section was removed"),
+    ],
+)
+def test_removed_sections_point_to_their_replacement(
+    tmp_path: Path, dotted: str, value: object, message: str
+) -> None:
+    path = _config_with_change(tmp_path, dotted, value)
+
+    with pytest.raises(ConfigError, match=message):
         load_config(path)
 
 

@@ -83,8 +83,9 @@ docs/            user docs; history/ holds the original SPECS.md and past audits
   tensors) so per-sample checkpoints can be restored; NumPy values are converted on save.
 - Results must not change silently: if golden tests fail, either fix the regression or regenerate
   the golden files deliberately and say why in the commit message.
-- Public import paths (`tensor_spectra.analysis`, `.viz`, `.viz.data`, `.viz.figures`, `.cli`,
-  `.pipeline`) are relied on by tests, examples, and users; keep re-exports when moving code.
+- Public import paths (`tensor_spectra.analysis`, `.viz`, `.viz.data`, `.viz.figures`,
+  `.pipeline`, and `.cli` for `main` only) are relied on by tests, examples, and users; keep
+  re-exports when moving code.
 
 ## Pitfalls
 

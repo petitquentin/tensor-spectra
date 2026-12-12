@@ -120,7 +120,7 @@ def test_analysis_result_matches_typed_dict(granularity: str, extra: list[str]) 
     _check(result, AnalysisResult, "$")
     if extra and granularity == "per_unit":
         unit = result["targets"]["kv_cache.K"]["layers"][0]["units"][0]
-        assert {"offset", "centered", "sigma_ratios"} <= unit.keys()
+        assert {"offset", "centered_spectrum", "sigma_ratios"} <= unit.keys()
         assert "offset" not in result["targets"]["attention_probs"]["layers"][0]["units"][0]
         weight = result["targets"]["weights.up_proj"]["layers"][0]["units"][0]
         assert weight["offset"]["bias"]["norm"] > 0

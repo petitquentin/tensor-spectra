@@ -126,7 +126,7 @@ def similarity_matrix(
     bundle: TargetBundle,
     measure: MeasureName,
     *,
-    granularity: str = "layer",
+    granularity: str = "per_layer",
     top_k: int = 16,
     per_unit_matching: str = "hungarian",
     cache: FeatureCache | None = None,
@@ -147,7 +147,7 @@ def similarity_matrix(
     pair_details: list[dict[str, Any]] = []
     representations = (
         _layer_features(bundle, grouped, features_cache, decompositions)
-        if granularity == "layer"
+        if granularity == "per_layer"
         else None
     )
     for first, second in combinations(range(size), 2):

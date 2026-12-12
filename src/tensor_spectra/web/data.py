@@ -17,7 +17,7 @@ import plotly.graph_objects as go
 from plotly.colors import qualitative
 from plotly.subplots import make_subplots
 
-from tensor_spectra.logging import ResultValidationError, validate_document
+from tensor_spectra.logging import ResultValidationError, upgrade_document, validate_document
 from tensor_spectra.viz.data import (
     ResultRun,
     TargetOccurrence,
@@ -87,6 +87,7 @@ def decode_uploaded_result(contents: str, filename: str | None = None) -> Result
         raise ResultValidationError(f"cannot decode uploaded result: {exc}") from exc
     if not isinstance(document, dict):
         raise ResultValidationError("uploaded result root must be a JSON object")
+    document = upgrade_document(document)
     validate_document(document)
     metadata = document["run"].get("model_metadata", {})
     configured = document["run"].get("config", {}).get("model", {}).get("hf_id")
@@ -657,7 +658,7 @@ def _approximation_curves(
     whitening = low_rank.get("whitening")
     if (
         isinstance(whitening, dict)
-        and whitening.get("applied")
+        and whitening.get("enabled")
         and "frobenius_error" in whitening
         and _visible("whitened", visible)
     ):

@@ -31,6 +31,7 @@ from .common import (
     project_heads,
     projection_biases,
     projection_norm_issue,
+    qk_norm_applied,
     rotary_issue,
     rotation_for,
     rotation_needed,
@@ -160,6 +161,7 @@ class QueriesPlugin(TargetPlugin):
                 offsets = None
                 break
             offsets.update({(layer_index, head): bias for head, bias in enumerate(biases)})
+        norm_applied = qk_norm_applied(model, "q", config.targets.queries.qk_norm)
         records = [
             MatrixRecord(
                 target="queries.Q",
@@ -169,9 +171,8 @@ class QueriesPlugin(TargetPlugin):
                 axes={"rows": "tokens", "cols": "channels"},
                 flags={
                     "rope_applied": config.targets.queries.rope == "post",
-                    "hook_point": hook_point_name(
-                        config.targets.queries.rope, config.targets.queries.qk_norm
-                    ),
+                    "hook_point": hook_point_name(config.targets.queries.rope),
+                    "qk_norm_applied": norm_applied,
                 },
             )
             for layer in range(architecture["n_layers"])

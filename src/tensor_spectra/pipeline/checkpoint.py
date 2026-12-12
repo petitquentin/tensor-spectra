@@ -24,7 +24,8 @@ from tensor_spectra.logging import result_path
 
 # Bump whenever the analysis payload changes meaning, so a resumed run recomputes samples
 # instead of mixing old and new results. 2: whitened low-rank curves moved to a whitening block.
-CHECKPOINT_FORMAT = 2
+# 3: schema 3.0.0 field names (centered_spectrum, rope_comparison paths, whitening.enabled, ...).
+CHECKPOINT_FORMAT = 3
 
 
 @dataclass(frozen=True, slots=True)

@@ -10,6 +10,7 @@ EXAMPLE = runpy.run_path(
     str(Path(__file__).parents[1] / "examples" / "tinyllama_spectra_analysis.py")
 )
 build_config: Any = EXAMPLE["build_config"]
+figure_plan: Any = EXAMPLE["figure_plan"]
 parser: Any = EXAMPLE["parser"]
 related_result_paths: Any = EXAMPLE["related_result_paths"]
 sequence_length_tag: Any = EXAMPLE["sequence_length_tag"]
@@ -43,18 +44,18 @@ def test_example_config_scopes_results_and_figures_by_length() -> None:
     assert first.run_name == "tinyllama-spectra-e2e-s32"
     assert second.run_name == "tinyllama-spectra-e2e-s64"
     assert first.output.dir / first.run_name != second.output.dir / second.run_name
-    assert first.figures.out_dir.name.endswith("-s32")
-    assert second.figures.out_dir.name.endswith("-s64")
+    assert figure_plan(_args("--sequence-lengths", "32")).out_dir.name.endswith("-s32")
+    assert figure_plan(_args("--sequence-lengths", "64")).out_dir.name.endswith("-s64")
 
 
 def test_flat_output_is_explicit_and_approximation_adds_its_figure() -> None:
-    flat = build_config(_args("--sequence-lengths", "32", "--flat-output"), REVISION)
-    assert flat.run_name == "tinyllama-spectra-e2e"
-    assert flat.figures.out_dir.name == "tinyllama-spectra-e2e"
+    flat_args = _args("--sequence-lengths", "32", "--flat-output")
+    assert build_config(flat_args, REVISION).run_name == "tinyllama-spectra-e2e"
+    assert figure_plan(flat_args).out_dir.name == "tinyllama-spectra-e2e"
 
-    complete = build_config(_args("--sequence-lengths", "32", "--approximation"), REVISION)
+    complete = figure_plan(_args("--sequence-lengths", "32", "--approximation"))
     # The example captures post-RoPE keys and queries only: no RoPE comparison to draw.
-    assert set(complete.figures.only or []) == set(FIGURE_NAMES) - {"rope_comparison"}
+    assert set(complete.only) == set(FIGURE_NAMES) - {"rope_comparison"}
 
 
 def test_related_results_include_all_preserved_length_runs(tmp_path) -> None:
@@ -145,7 +146,7 @@ def test_improved_presets_forward_models_and_render_saved_sweeps(tmp_path, monke
         assert analysis[analysis.index("--granularity") + 1] == "per_unit"
         assert figures[figures.index("--input") + 1] == str(result)
         assert figures[figures.index("--models") + 1] == model
-        assert {"singular_values_depth", "singular_value_ratio_depth"} <= set(
+        assert {"singular_values_depth", "condition_number_depth"} <= set(
             figures[figures.index("--only") + 1].split(",")
         )
         subprocess.run(

@@ -25,6 +25,7 @@ import argparse
 import hashlib
 import json
 import re
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -37,7 +38,7 @@ from tensor_spectra.viz import ViewFilters, load_results, render_figures
 DEFAULT_MODEL = "TinyLlama/TinyLlama-1.1B-Chat-v1.0"
 DEFAULT_TARGETS = "kv_cache.K,kv_cache.V,queries.Q,hidden_states"
 DEFAULT_FIGURES = (
-    "spectra,singular_values_depth,singular_value_ratio_depth,metric_depth,layer_spectra,"
+    "spectra,singular_values_depth,condition_number_depth,metric_depth,layer_spectra,"
     "rank_depth,rank_length,heatmap,norms,inter_layer,target_comparison"
 )
 COMMIT_RE = re.compile(r"^[0-9a-fA-F]{40}$")
@@ -102,16 +103,9 @@ def build_config(args: argparse.Namespace, revision: str) -> TensorSpectraConfig
     """Create one validated TensorSpectra configuration from CLI arguments."""
     sequence_lengths = args.sequence_lengths
     targets = _csv(args.targets)
-    figures = _csv(args.figures)
-    if args.approximation:
-        # occupied_levels is drawn when --combined-approximation stores the levels.
-        figures.extend(name for name in ("approximation", "occupied_levels") if name not in figures)
     run_name = args.run_name
-    figure_dir = args.figure_dir
     if not args.flat_output:
-        length_tag = sequence_length_tag(sequence_lengths)
-        run_name = _with_tag(run_name, length_tag)
-        figure_dir = _tagged_directory(figure_dir, length_tag)
+        run_name = _with_tag(run_name, sequence_length_tag(sequence_lengths))
 
     # Keep defaults modest enough for a laptop/GPU workstation while still
     # producing useful depth, length, spectrum, heatmap, and norm views.
@@ -176,7 +170,7 @@ def build_config(args: argparse.Namespace, revision: str) -> TensorSpectraConfig
                 "enabled": args.cross_layer,
                 "targets": None,
                 "measures": ["cka", "principal_angles", "spectral_divergence"],
-                "granularity": "layer",
+                "granularity": "per_layer",
                 "top_k_subspace": 16,
                 "per_unit_matching": "hungarian",
                 "clustering": {
@@ -211,14 +205,6 @@ def build_config(args: argparse.Namespace, revision: str) -> TensorSpectraConfig
                 },
                 "attention_aware": {"enabled": args.attention_aware},
             },
-            "figures": {
-                "format": "png",
-                "out_dir": str(figure_dir),
-                "dpi": args.dpi,
-                "style": "tensor_spectra-default",
-                "fig_size": [8.0, 4.0],
-                "only": figures,
-            },
         }
     )
 
@@ -230,17 +216,35 @@ def write_resolved_config(config: TensorSpectraConfig) -> Path:
     return path
 
 
-def render_configured_figures(config: TensorSpectraConfig, result_path: Path) -> list[Path]:
-    """Render the figure list specified in the config."""
+@dataclass(frozen=True)
+class FigurePlan:
+    """Where and which figures the example renders (figures are not part of the run config)."""
+
+    out_dir: Path
+    only: list[str]
+    dpi: int
+
+
+def figure_plan(args: argparse.Namespace) -> FigurePlan:
+    """Resolve the figure directory (scoped by sequence length) and the figure list."""
+    figures = _csv(args.figures)
+    if args.approximation:
+        # occupied_levels is drawn when --combined-approximation stores the levels.
+        figures.extend(name for name in ("approximation", "occupied_levels") if name not in figures)
+    out_dir = args.figure_dir
+    if not args.flat_output:
+        out_dir = _tagged_directory(out_dir, sequence_length_tag(args.sequence_lengths))
+    return FigurePlan(out_dir=out_dir, only=figures, dpi=args.dpi)
+
+
+def render_configured_figures(
+    config: TensorSpectraConfig, plan: FigurePlan, result_path: Path
+) -> list[Path]:
+    """Render the planned figures of one run."""
     runs = load_results([result_path])
     filters = ViewFilters(targets=frozenset(config.targets.selected))
     return render_figures(
-        runs,
-        config.figures.out_dir,
-        format=config.figures.format,
-        only=config.figures.only,
-        filters=filters,
-        dpi=config.figures.dpi,
+        runs, plan.out_dir, format="png", only=plan.only, filters=filters, dpi=plan.dpi
     )
 
 
@@ -252,7 +256,7 @@ def related_result_paths(output_dir: Path, base_run_name: str, current: Path) ->
 
 
 def render_aggregate_figures(
-    args: argparse.Namespace, config: TensorSpectraConfig, result_path: Path
+    args: argparse.Namespace, config: TensorSpectraConfig, plan: FigurePlan, result_path: Path
 ) -> list[Path]:
     """Render comparison figures over all existing sequence-length runs in the family."""
     paths = related_result_paths(args.output_dir, args.run_name, result_path)
@@ -262,10 +266,10 @@ def render_aggregate_figures(
     return render_figures(
         load_results(paths),
         destination,
-        format=config.figures.format,
-        only=config.figures.only,
+        format="png",
+        only=plan.only,
         filters=ViewFilters(targets=frozenset(config.targets.selected)),
-        dpi=config.figures.dpi,
+        dpi=plan.dpi,
     )
 
 
@@ -389,9 +393,12 @@ def main() -> int:
     figure_paths: list[Path] = []
     aggregate_figure_paths: list[Path] = []
     if not args.no_figures:
-        figure_paths = render_configured_figures(config, outcome.output_path)
+        plan = figure_plan(args)
+        figure_paths = render_configured_figures(config, plan, outcome.output_path)
         if args.aggregate_existing and not args.flat_output:
-            aggregate_figure_paths = render_aggregate_figures(args, config, outcome.output_path)
+            aggregate_figure_paths = render_aggregate_figures(
+                args, config, plan, outcome.output_path
+            )
 
     summary: dict[str, Any] = {
         "result": str(outcome.output_path),

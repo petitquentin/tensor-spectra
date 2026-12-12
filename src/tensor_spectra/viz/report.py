@@ -48,11 +48,11 @@ METRIC_FAMILIES: dict[str, tuple[str, ...]] = {
         "offset.bias.cos_u1",
         "offset.bias.cos_v1",
     ),
-    "centered": (
-        "centered.singular_values.1",
-        "centered.sigma_ratios.10",
-        "centered.energy_rank.0.95",
-        "centered.rank.effective_entropy",
+    "centered_spectrum": (
+        "centered_spectrum.singular_values.1",
+        "centered_spectrum.sigma_ratios.10",
+        "centered_spectrum.energy_rank.0.95",
+        "centered_spectrum.rank.effective_entropy",
     ),
 }
 

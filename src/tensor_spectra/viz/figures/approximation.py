@@ -12,7 +12,7 @@ from tensor_spectra.viz.data import (
     ViewFilters,
     approximation_data,
     condition_label,
-    occupied_level_profiles,
+    occupied_levels_profiles,
     representative_occurrences,
 )
 from tensor_spectra.viz.style import plt
@@ -156,7 +156,7 @@ def occupied_levels_figure(
     (``b`` bits of entropy) a direction could use as a dashed line.
     """
     occurrences = representative_occurrences(occurrences)
-    rows = occupied_level_profiles(occurrences, filters)
+    rows = occupied_levels_profiles(occurrences, filters)
     if not rows:
         return None
     sides = [side for side in ("left", "right") if any(row["side"] == side for row in rows)]

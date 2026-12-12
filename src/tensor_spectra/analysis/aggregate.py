@@ -290,11 +290,11 @@ def _approximation(targets: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
             whitened = [
                 {x_key: item.get(x_key), **item["whitening"]}
                 for item in sections
-                if isinstance(item.get("whitening"), Mapping) and item["whitening"].get("applied")
+                if isinstance(item.get("whitening"), Mapping) and item["whitening"].get("enabled")
             ]
             if whitened:
                 aggregated["whitening"] = {
-                    "applied": True,
+                    "enabled": True,
                     "source": whitened[0].get("source"),
                     "side": whitened[0].get("side"),
                     "k_0.95_mean": scalar_stats(item.get("k_0.95_mean") for item in whitened),

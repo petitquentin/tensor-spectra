@@ -19,9 +19,12 @@ from tensor_spectra.analysis.aggregate import aggregate_samples
 from tensor_spectra.config import TensorSpectraConfig, config_hash
 from tensor_spectra.repro import collect_environment
 
+from .migrate import upgrade_document
 from .serialization import SerializationError, serialize_value, write_json
 
-SCHEMA_VERSION = "2.0.0"
+# Major: renamed or removed fields (older majors are upgraded on read, see migrate.py).
+# Minor: new optional fields; readers accept every minor of their major version.
+SCHEMA_VERSION = "3.0.0"
 
 
 class ResultValidationError(ValueError):
@@ -44,9 +47,11 @@ def load_schema() -> dict[str, Any]:
 
 def validate_document(document: dict[str, Any]) -> None:
     version = document.get("schema_version")
-    if version != SCHEMA_VERSION:
+    major = SCHEMA_VERSION.split(".")[0]
+    if not isinstance(version, str) or version.split(".")[0] != major:
         raise ResultValidationError(
-            f"unsupported schema_version {version!r}; expected {SCHEMA_VERSION!r}"
+            f"unsupported schema_version {version!r}; expected {major}.x (current "
+            f"{SCHEMA_VERSION}; read() upgrades 2.x documents)"
         )
     try:
         jsonschema.Draft202012Validator(load_schema()).validate(document)
@@ -98,7 +103,7 @@ def build_document(
     environment: dict[str, Any] | None = None,
     written_at: str | None = None,
 ) -> dict[str, Any]:
-    """Wrap a Step 6 analysis tree in the schema 2.0.0 reproducibility envelope."""
+    """Wrap an analysis tree in the schema-versioned reproducibility envelope."""
     targets = analysis_result.get("targets")
     if not isinstance(targets, dict):
         raise SerializationError("analysis_result must contain a targets mapping")
@@ -298,7 +303,7 @@ def write_many(
 
 
 def read(path: str | Path) -> dict[str, Any]:
-    """Read and validate a TensorSpectra result document."""
+    """Read and validate a TensorSpectra result document (2.x documents are upgraded)."""
     result_path = Path(path)
 
     def reject_non_finite(value: str) -> None:
@@ -313,6 +318,7 @@ def read(path: str | Path) -> dict[str, Any]:
         raise ResultValidationError(f"cannot read result '{result_path}': {exc}") from exc
     if not isinstance(document, dict):
         raise ResultValidationError("result root must be a JSON object")
+    document = upgrade_document(document)
     validate_document(document)
     return document
 

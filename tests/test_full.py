@@ -53,7 +53,7 @@ def test_plan_configures_each_run_and_skips_what_the_model_cannot_do(tmp_path) -
     assert pre_rope.targets.kv_cache.source == "hooks"
     assert pre_rope.targets.kv_cache.rope == pre_rope.targets.queries.rope == "pre"
     assert pre_rope.analysis.rope_comparison
-    assert pre_rope.approximation.attention_aware.key_space == "pre_rope"
+    assert pre_rope.approximation.attention_aware.key_space == "pre"
 
     layer = plan["layer"].config
     assert layer is not None and layer.analysis.compose == "layer"
@@ -68,7 +68,7 @@ def test_plan_drops_unsupported_and_unrequested_targets(tmp_path) -> None:
         tmp_path,
         sequence_lengths=[8192],
         targets=["kv_cache.V", "attention_probs"],
-        variants=["main", "pre_rope"],
+        runs=["main", "pre_rope"],
     )
 
     main = plan["main"]
@@ -82,7 +82,7 @@ def test_plan_drops_unsupported_and_unrequested_targets(tmp_path) -> None:
     assert plan["pre_rope"].skipped == "neither kv_cache.K nor queries.Q was requested"
 
     with pytest.raises(ConfigError, match="unknown full-analysis runs"):
-        plan_full_analysis(TINY, tmp_path, revision=REVISION, variants=["everything"])
+        plan_full_analysis(TINY, tmp_path, revision=REVISION, runs=["everything"])
     with pytest.raises(ConfigError, match="unknown targets"):
         plan_full_analysis(TINY, tmp_path, revision=REVISION, targets=["kv_cache.X"])
 

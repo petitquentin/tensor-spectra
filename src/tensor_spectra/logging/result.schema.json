@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://tensor_spectra.dev/schemas/result-2.0.0.json",
+  "$id": "https://tensor_spectra.dev/schemas/result-3.0.0.json",
   "title": "TensorSpectra result",
   "type": "object",
   "additionalProperties": false,
@@ -14,7 +14,8 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "2.0.0"
+      "type": "string",
+      "pattern": "^3\\.[0-9]+\\.[0-9]+$"
     },
     "run": {
       "type": "object",
@@ -191,7 +192,7 @@
           }
         }
       },
-      "description": "Run-level aggregates. per_target / cross_target / by_sequence_length are written by every current run and validated when present; older 2.0.0 documents may omit them. by_task is written only by runs over several tasks."
+      "description": "Run-level aggregates. per_target / cross_target / by_sequence_length are written by every current run and validated when present; older documents may omit them. by_task is written only by runs over several tasks."
     },
     "failures": {
       "type": "array",
@@ -640,7 +641,7 @@
         "offset": {
           "type": "object"
         },
-        "centered": {
+        "centered_spectrum": {
           "type": "object"
         }
       },

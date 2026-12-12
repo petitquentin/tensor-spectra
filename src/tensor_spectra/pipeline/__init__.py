@@ -1,9 +1,9 @@
 """Programmatic end-to-end pipeline (model -> data -> extraction -> analysis -> logging)."""
 
 from tensor_spectra.pipeline.full import (
-    FULL_VARIANTS,
+    FULL_RUNS,
     FullAnalysisOutcome,
-    FullVariant,
+    FullRun,
     describe_plan,
     plan_full_analysis,
     run_full_analysis,
@@ -11,9 +11,9 @@ from tensor_spectra.pipeline.full import (
 from tensor_spectra.pipeline.run import RunOutcome, dry_run_plan, run_pipeline
 
 __all__ = [
-    "FULL_VARIANTS",
+    "FULL_RUNS",
     "FullAnalysisOutcome",
-    "FullVariant",
+    "FullRun",
     "RunOutcome",
     "describe_plan",
     "dry_run_plan",

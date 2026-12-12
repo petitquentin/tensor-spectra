@@ -44,6 +44,7 @@ class Calibration:
     weighted: torch.Tensor
     side: Side
     source: str
+    """``queries.Q`` (keys), ``attention_probabilities`` (values) or ``inputs`` (weights)."""
     sample_count: int
 
 
@@ -155,7 +156,7 @@ class CalibrationProvider:
             return Calibration(
                 weighted,
                 "right",
-                f"{target.removeprefix('weights.')} inputs",
+                "inputs",
                 int(inputs.shape[0]),
             )
         assert self._queries is not None
@@ -181,5 +182,5 @@ class CalibrationProvider:
             [causal_probabilities(query, keys, spec) @ matrix for query in readers]
         )
         return Calibration(
-            weighted, "left", "attention probabilities", len(readers) * keys.shape[0]
+            weighted, "left", "attention_probabilities", len(readers) * keys.shape[0]
         )

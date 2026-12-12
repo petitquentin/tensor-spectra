@@ -261,7 +261,7 @@ def analyze_attention_aware(
             "enabled": False,
             "reason": "attention-aware analysis requires captured queries.Q and kv_cache.K",
         }
-    pre_rope = config.approximation.attention_aware.key_space == "pre_rope"
+    pre_rope = config.approximation.attention_aware.key_space == "pre"
     if pre_rope and key_bundle.rotations is None:
         raise FunctionalApproximationError(
             "pre-RoPE key approximation needs the RoPE of each layer, which the key hooks did "
@@ -274,7 +274,7 @@ def analyze_attention_aware(
     ):
         raise FunctionalApproximationError(
             "attention logits need post-RoPE queries: capture them post-RoPE, or pre-RoPE "
-            "with key_space='pre_rope' so that they are rotated"
+            "with key_space='pre' so that they are rotated"
         )
     queries = _by_layer(query_bundle)
     keys = _by_layer(key_bundle)
@@ -409,7 +409,7 @@ def analyze_attention_aware(
     return {
         "enabled": True,
         **({"centered": True} if center else {}),
-        **({"key_space": "pre_rope"} if pre_rope else {}),
+        **({"key_space": "pre"} if pre_rope else {}),
         **({"attention_model": attention_model} if attention_model is not None else {}),
         "has_values": value_bundle is not None,
         "low_rank": {
@@ -424,30 +424,3 @@ def analyze_attention_aware(
         },
         "records": records,
     }
-
-
-def compare_rope_spectra(pre_rope: TargetBundle, post_rope: TargetBundle) -> dict[str, Any]:
-    """Report paired pre/post-RoPE key spectra from two end-to-end captures."""
-    if pre_rope.target != "kv_cache.K" or post_rope.target != "kv_cache.K":
-        raise FunctionalApproximationError("RoPE comparison requires two kv_cache.K bundles")
-    pre = {(record.layer, record.unit): record for record in pre_rope.records}
-    post = {(record.layer, record.unit): record for record in post_rope.records}
-    if set(pre) != set(post):
-        raise FunctionalApproximationError("pre/post-RoPE bundles have different coordinates")
-    records = []
-    changed = False
-    for coordinate in sorted(pre):
-        before = torch.linalg.svdvals(pre[coordinate].matrix.cpu().double())
-        after = torch.linalg.svdvals(post[coordinate].matrix.cpu().double())
-        differs = not torch.allclose(before, after, rtol=1e-7, atol=1e-9)
-        changed = changed or differs
-        records.append(
-            {
-                "layer": coordinate[0],
-                "unit": coordinate[1],
-                "pre_rope_singular_values": before.tolist(),
-                "post_rope_singular_values": after.tolist(),
-                "spectra_differ": differs,
-            }
-        )
-    return {"enabled": True, "spectra_differ": changed, "records": records}

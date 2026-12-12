@@ -7,7 +7,7 @@ pure, typed interface, so stages can be used and tested independently.
 config ──► models ──► data ──► extraction ──► analysis / spectral / approx ──► logging ──► viz / web
 (YAML)     (HF load,  (bench-   (one shared      (per-matrix metrics, cross-     (JSON +      (figures from
            pinned     mark      forward, plugins  layer similarity, approximation  NPZ, schema  saved results,
-           revision)  samples)  → TargetBundle)   curves)                          2.0.0)       no model)
+           revision)  samples)  → TargetBundle)   curves)                          3.0.0)       no model)
                      └──────────────── pipeline.run_pipeline (orchestrates one run) ────────────────┘
 cli: argument parsing only → pipeline / viz / web
 ```
@@ -41,8 +41,8 @@ Every target is normalized before analysis, so analysis code never branches on m
 
 - **`MatrixRecord`** (`extraction/records.py`): one 2-D `float32`, detached, finite matrix with
   `target`, `layer`, `unit` (head index or `None`), `axes` (`rows` ∈ `tokens|query_tokens|out_dim`,
-  `cols` ∈ `channels|key_tokens|in_dim`) and `flags` (`rope_applied`, `hook_point`). Invariants are
-  enforced in `__post_init__`.
+  `cols` ∈ `channels|key_tokens|in_dim`) and `flags` (`rope_applied`, `hook_point`, optional
+  `qk_norm_applied`). Invariants are enforced in `__post_init__`.
 - **`TargetBundle`**: all records of one target for one sample, plus `meta`
   (`n_layers`, `n_units`, `R`, `C`, `runtime_dtype`, `kernel_forced`) and `static` (weights).
   Activation records in a bundle share one shape and axis semantics; `(layer, unit)` is unique.

@@ -51,7 +51,7 @@ def _whitening_plan(
     else:
         reason = calibration.unavailable_reason(bundle.target)
     if reason is not None:
-        return None, {"applied": False, "reason": reason}
+        return None, {"enabled": False, "reason": reason}
     return calibration, None
 
 
@@ -144,7 +144,7 @@ def analyze_bundle_approximation(
         if provider is not None:
             weighting = provider.get(record)
             low_rank["whitening"] = {
-                "applied": True,
+                "enabled": True,
                 "source": weighting.source,
                 "side": weighting.side,
                 "sample_count": weighting.sample_count,
@@ -211,7 +211,7 @@ def analyze_bundle_approximation(
     if provider is not None:
         whitened = [{"whitening": item["low_rank"]["whitening"]} for item in records]
         low_rank_aggregate["whitening"] = {
-            "applied": True,
+            "enabled": True,
             "source": first["low_rank"]["whitening"]["source"],
             "side": first["low_rank"]["whitening"]["side"],
             "k_0.95_mean": float(np.mean([item["whitening"]["k_0.95"] for item in whitened])),

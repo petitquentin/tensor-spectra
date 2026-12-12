@@ -21,9 +21,9 @@ from tensor_spectra.viz.style import plt
 
 _SIDES = (("pre", "pre-RoPE", "--"), ("post", "post-RoPE", "-"))
 _LABELS = {
-    "spectral_norm": r"$\sigma_1$",
-    "stable_rank": "stable rank",
-    "effective_rank": "effective rank",
+    "norms.spectral": r"$\sigma_1$",
+    "rank.stable": "stable rank",
+    "rank.effective_entropy": "effective rank",
     "condition_number": r"$\kappa = \sigma_1/\sigma_{\min}$",
     SPECTRUM_CHANGE: r"$\|s_{post} - s_{pre}\| / \|s_{pre}\|$",
 }

@@ -73,6 +73,30 @@ def test_matrix_record_rejects_invalid_analysis_matrices(
         _record(matrix)
 
 
+def test_matrix_record_flags_default_qk_norm_applied_and_reject_unknown_flags() -> None:
+    assert _record().flags == {"rope_applied": None, "hook_point": None, "qk_norm_applied": None}
+    flags = {"rope_applied": False, "hook_point": "self_attn.pre_rope", "qk_norm_applied": False}
+    record = MatrixRecord(
+        target="synthetic",
+        layer=0,
+        unit=0,
+        matrix=torch.ones((3, 2), dtype=torch.float32),
+        axes={"rows": "tokens", "cols": "channels"},
+        flags=flags,  # type: ignore[arg-type]
+    )
+    assert record.flags == flags
+    for bad in ({"rope_applied": None}, {**flags, "qk_norm_applied": "skip"}, {**flags, "x": 1}):
+        with pytest.raises(RecordValidationError, match="flags"):
+            MatrixRecord(
+                target="synthetic",
+                layer=0,
+                unit=0,
+                matrix=torch.ones((3, 2), dtype=torch.float32),
+                axes={"rows": "tokens", "cols": "channels"},
+                flags=bad,  # type: ignore[arg-type]
+            )
+
+
 class UnsupportedPlugin(TargetPlugin):
     names = ("unsupported.target",)
     architecture_support = ArchitectureSupport.PER_FAMILY

@@ -12,10 +12,12 @@ from tensor_spectra.analysis import run
 from tensor_spectra.config import TensorSpectraConfig, config_hash, load_config
 from tensor_spectra.extraction import MatrixRecord, TargetBundle
 from tensor_spectra.logging import (
+    SCHEMA_VERSION,
     ResultValidationError,
     load_schema,
     read,
     resolve_array,
+    upgrade_document,
     write,
 )
 
@@ -145,7 +147,7 @@ def test_write_validates_mixed_activation_and_static_document(tmp_path: Path) ->
     document = read(output_path)
 
     jsonschema.validate(document, load_schema())
-    assert document["schema_version"] == "2.0.0"
+    assert document["schema_version"] == SCHEMA_VERSION == "3.0.0"
     assert set(document["model_level"]["targets"]) == {"weights.q_proj"}
     assert set(document["samples"][0]["targets"]) == {"kv_cache.K"}
     assert document["samples"][0]["sample_id"] == 4
@@ -278,7 +280,7 @@ def test_embedded_config_remains_consistent_with_its_hash_at_low_precision(
     assert config_hash(reloaded_config) == document["run"]["config_hash"]
 
 
-@pytest.mark.parametrize("version", [None, "1.0.0", "3.0.0"])
+@pytest.mark.parametrize("version", [None, "1.0.0", "4.0.0", 3])
 def test_read_rejects_missing_or_wrong_schema_version(tmp_path: Path, version: str | None) -> None:
     analysis, config = mixed_analysis()
     valid_path = write(
@@ -298,6 +300,118 @@ def test_read_rejects_missing_or_wrong_schema_version(tmp_path: Path, version: s
 
     with pytest.raises(ResultValidationError, match="schema_version"):
         read(invalid_path)
+
+
+def test_read_accepts_later_minor_versions_of_the_current_major(tmp_path: Path) -> None:
+    analysis, config = mixed_analysis()
+    path = write(
+        analysis,
+        config,
+        output_path=tmp_path / "result.json",
+        environment=STABLE_ENVIRONMENT,
+        written_at="fixed",
+    )
+    document = json.loads(path.read_text(encoding="utf-8"))
+    document["schema_version"] = "3.4.1"
+    path.write_text(json.dumps(document), encoding="utf-8")
+
+    assert read(path)["schema_version"] == "3.4.1"
+
+
+def test_schema_2_documents_are_upgraded_on_read(tmp_path: Path) -> None:
+    analysis, config = mixed_analysis()
+    path = write(
+        analysis,
+        config,
+        output_path=tmp_path / "result.json",
+        environment=STABLE_ENVIRONMENT,
+        written_at="fixed",
+    )
+    document = json.loads(path.read_text(encoding="utf-8"))
+    document["schema_version"] = "2.0.0"
+    document["run"]["config"]["figures"] = {"dpi": 200}
+    document["run"]["config"]["extraction"] = {"analysis_dtype": "float32"}
+    document["run"]["config"]["analysis"]["compose"] = "head"
+    path.write_text(json.dumps(document), encoding="utf-8")
+
+    upgraded = read(path)
+    assert upgraded["schema_version"] == SCHEMA_VERSION
+    assert {"figures", "extraction"}.isdisjoint(upgraded["run"]["config"])
+    assert upgraded["run"]["config"]["analysis"]["compose"] == "unit"
+    assert TensorSpectraConfig.model_validate(upgraded["run"]["config"])
+
+
+def test_upgrade_document_applies_the_3_0_0_renames() -> None:
+    old = {
+        "schema_version": "2.0.0",
+        "unit": {
+            "flags": {"rope_applied": False, "hook_point": "self_attn.pre_rope_without_qk_norm"},
+            "centered": {"rank": {"stable": 2.0}},
+            "summary": {"centered.rank.stable": {"mean": 2.0}, "rank.stable": {"mean": 3.0}},
+        },
+        "other_flags": {"flags": {"rope_applied": None, "hook_point": None}},
+        "target": {
+            "composition": {"mode": "head", "requested": "layer", "reason": "static"},
+            "inter_layer_similarity": {"granularity": "layer"},
+            "rope_comparison": {
+                "enabled": True,
+                "records": [
+                    {
+                        "pre": {"spectral_norm": 1.0, "frobenius_norm": 2.0, "stable_rank": 3.0},
+                        "post": {"effective_rank": 4.0, "energy_rank": {"0.9": 1}},
+                    }
+                ],
+                "summary": {
+                    "pre": {"stable_rank": 3.0, "energy_rank.0.9": 1.0},
+                    "post": {"effective_rank": 4.0},
+                },
+            },
+            "approximation": {
+                "low_rank": {
+                    "centered": True,
+                    "whitening": {"applied": True, "source": "o_proj inputs"},
+                },
+                "attention_aware": {"key_space": "pre_rope", "centered": True},
+            },
+        },
+        "aggregate": {
+            "rope_comparison": {"pre": {"spectral_norm": {"mean": 1.0}}, "post": {}},
+            "whitening": {"applied": False, "reason": "none"},
+            "values": {"whitening": {"applied": True, "source": "attention probabilities"}},
+        },
+    }
+    new = upgrade_document(old)
+
+    assert old["unit"]["centered"] == {"rank": {"stable": 2.0}}  # the input is not modified
+    assert new["schema_version"] == SCHEMA_VERSION
+    assert new["unit"]["flags"] == {
+        "rope_applied": False,
+        "hook_point": "self_attn.pre_rope",
+        "qk_norm_applied": False,
+    }
+    assert new["other_flags"]["flags"]["qk_norm_applied"] is None
+    assert new["unit"]["centered_spectrum"] == {"rank": {"stable": 2.0}}
+    assert set(new["unit"]["summary"]) == {"centered_spectrum.rank.stable", "rank.stable"}
+    target = new["target"]
+    assert target["composition"]["mode"] == "unit"
+    assert target["inter_layer_similarity"]["granularity"] == "per_layer"
+    record = target["rope_comparison"]["records"][0]
+    assert record["pre"] == {"norms": {"spectral": 1.0, "frobenius": 2.0}, "rank": {"stable": 3.0}}
+    assert record["post"] == {"rank": {"effective_entropy": 4.0}, "energy_rank": {"0.9": 1}}
+    assert target["rope_comparison"]["summary"] == {
+        "pre": {"rank.stable": 3.0, "energy_rank.0.9": 1.0},
+        "post": {"rank.effective_entropy": 4.0},
+    }
+    low_rank = target["approximation"]["low_rank"]
+    assert low_rank["centered"] is True
+    assert low_rank["whitening"] == {"enabled": True, "source": "inputs"}
+    assert target["approximation"]["attention_aware"]["key_space"] == "pre"
+    aggregate = new["aggregate"]
+    assert aggregate["rope_comparison"]["pre"] == {"norms.spectral": {"mean": 1.0}}
+    assert aggregate["whitening"] == {"enabled": False, "reason": "none"}
+    assert aggregate["values"]["whitening"]["source"] == "attention_probabilities"
+    current = {"schema_version": SCHEMA_VERSION, "unit": {"centered": {"x": 1}}}
+    assert upgrade_document(current) is current
 
 
 def test_sidecar_can_be_disabled_and_arrays_become_lists(tmp_path: Path) -> None:
@@ -320,7 +434,7 @@ def test_sidecar_can_be_disabled_and_arrays_become_lists(tmp_path: Path) -> None
 
 def test_read_rejects_non_standard_nan_constant(tmp_path: Path) -> None:
     path = tmp_path / "invalid.json"
-    path.write_text('{"schema_version": "2.0.0", "value": NaN}', encoding="utf-8")
+    path.write_text('{"schema_version": "3.0.0", "value": NaN}', encoding="utf-8")
 
     with pytest.raises(ResultValidationError, match="non-finite JSON constant"):
         read(path)

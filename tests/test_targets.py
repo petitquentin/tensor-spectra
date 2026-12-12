@@ -156,6 +156,8 @@ def test_query_and_mlp_hooks_match_projection_recomputation() -> None:
         atol=0,
     )
     assert bundles["queries.Q"].records[0].flags["hook_point"] == "self_attn.post_rope"
+    # The tiny model has no query normalization.
+    assert bundles["queries.Q"].records[0].flags["qk_norm_applied"] is None
     assert bundles["mlp_activations"].records[0].flags["hook_point"] == "down_proj_in"
 
 
@@ -273,7 +275,7 @@ def test_weights_only_cli_skips_data_and_forward(tmp_path, monkeypatch) -> None:
         raise AssertionError("weights-only runs must not load benchmark data")
 
     monkeypatch.setattr(pipeline_run, "load_benchmark_samples", forbidden)
-    outcome = runner.run_pipeline(config)
+    outcome = pipeline_run.run_pipeline(config)
     handle.remove()
     document = read(outcome.output_path)
     assert calls == 0
@@ -289,7 +291,7 @@ def test_attention_length_is_reported_as_unsupported_in_dry_run(monkeypatch) -> 
     monkeypatch.setattr(
         pipeline_run, "load_model_and_tokenizer", lambda _config: (_model(), object())
     )
-    plan = runner.dry_run_plan(config)
+    plan = pipeline_run.dry_run_plan(config)
     assert plan["all_targets_supported"] is False
     assert plan["target_support"]["attention_probs"]["supported"] is False
     assert "exceeds max_sequence_length" in plan["target_support"]["attention_probs"]["reason"]
@@ -466,6 +468,7 @@ def test_pre_rope_hooks_apply_or_skip_the_projection_norm(family: str) -> None:
         for record in layer_zero:
             torch.testing.assert_close(record.matrix, expected[record.unit])
             assert record.flags["hook_point"] == "self_attn.pre_rope"
+            assert record.flags["qk_norm_applied"] is True
 
     config.targets.kv_cache.qk_norm = "skip"
     config.targets.queries.qk_norm = "skip"
@@ -487,7 +490,8 @@ def test_pre_rope_hooks_apply_or_skip_the_projection_norm(family: str) -> None:
         raw = projected.view(6, heads, 4).transpose(0, 1)
         for record in [item for item in skipped[target].records if item.layer == 0]:
             torch.testing.assert_close(record.matrix, raw[record.unit])
-            assert record.flags["hook_point"] == "self_attn.pre_rope_without_qk_norm"
+            assert record.flags["hook_point"] == "self_attn.pre_rope"
+            assert record.flags["qk_norm_applied"] is False
             assert not torch.allclose(record.matrix, applied[target].records[record.unit].matrix)
 
 
@@ -527,7 +531,7 @@ def test_hooks_refuse_an_unrecognized_rotation_only_when_they_need_it(monkeypatc
     config.targets.kv_cache.rope = "pre"
     config.targets.queries.rope = "pre"
     default_registry.validate(("kv_cache.K", "queries.Q"), model, config)
-    config.approximation.attention_aware.key_space = "pre_rope"
+    config.approximation.attention_aware.key_space = "pre"
     config.approximation.attention_aware.enabled = True
     for target in ("kv_cache.K", "queries.Q"):
         with pytest.raises(UnsupportedTargetError, match="signature"):
@@ -586,7 +590,7 @@ def test_stored_rotations_map_pre_rope_captures_to_post_rope(family: str) -> Non
     assert capture_targets(model, input_ids, config)["kv_cache.K"].rotations is not None
 
 
-@pytest.mark.parametrize("compose", ["head", "layer"])
+@pytest.mark.parametrize("compose", ["unit", "layer"])
 def test_rope_comparison_rotates_the_pre_rope_capture_in_one_run(compose: str) -> None:
     model = _model()
     config = load_config(
@@ -626,18 +630,20 @@ def test_rope_comparison_rotates_the_pre_rope_capture_in_one_run(compose: str) -
         units = [unit for layer in expected for unit in layer["units"]]
         assert len(records) == len(units)
         for record, unit in zip(records, units, strict=True):
-            assert record["post"]["spectral_norm"] == pytest.approx(
+            assert record["post"]["norms"]["spectral"] == pytest.approx(
                 unit["norms"]["spectral"], rel=1e-5
             )
-            assert record["post"]["stable_rank"] == pytest.approx(unit["rank"]["stable"], rel=1e-4)
+            assert record["post"]["rank"]["stable"] == pytest.approx(
+                unit["rank"]["stable"], rel=1e-4
+            )
             # RoPE rotates each token row: the Frobenius norm is unchanged.
-            assert record["post"]["frobenius_norm"] == pytest.approx(
-                record["pre"]["frobenius_norm"], rel=1e-5
+            assert record["post"]["norms"]["frobenius"] == pytest.approx(
+                record["pre"]["norms"]["frobenius"], rel=1e-5
             )
         assert any(record["spectrum_relative_change"] > 1e-3 for record in records)
         summary = comparison["summary"]
-        assert summary["pre"]["spectral_norm"] > 0 and summary["post"]["stable_rank"] > 0
-        assert ("composition" in comparison) is (compose != "head")
+        assert summary["pre"]["norms.spectral"] > 0 and summary["post"]["rank.stable"] > 0
+        assert ("composition" in comparison) is (compose != "unit")
 
 
 def test_rope_comparison_needs_a_pre_rope_capture() -> None:

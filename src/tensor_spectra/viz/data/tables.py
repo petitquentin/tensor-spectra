@@ -72,6 +72,17 @@ def metric_depth_table(
     return format_table(columns, comments)
 
 
+def rope_comparison_table(
+    profiles: dict[str, Sequence[dict[str, Any]]], comments: Sequence[str] = ()
+) -> str:
+    """One condition's pre/post-RoPE profiles, laid out as :func:`metric_depth_table`.
+
+    Metric prefixes are ``pre_<metric>``, ``post_<metric>`` (``pre_rank_stable``) and
+    ``spectrum_relative_change``.
+    """
+    return metric_depth_table(profiles, comments)
+
+
 def layer_spectra_table(rows: Sequence[dict[str, Any]], comments: Sequence[str] = ()) -> str:
     """One condition's layer spectra: a row per index ``i``, ``l<layer>_<statistic>`` columns."""
     size = max((len(row["index"]) for row in rows), default=0)
