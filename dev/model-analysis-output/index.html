@@ -1,0 +1,1698 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Reproducible spectral analysis of tensors from Transformer models">
+      
+      
+        <meta name="author" content="Quentin Petit">
+      
+      
+        <link rel="canonical" href="https://petitquentin.github.io/tensor-spectra/dev/model-analysis-output/">
+      
+      
+        <link rel="prev" href="../examples/">
+      
+      
+        <link rel="next" href="../architecture/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Result document - TensorSpectra</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#model-analysis-output" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="TensorSpectra" class="md-header__button md-logo" aria-label="TensorSpectra" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            TensorSpectra
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Result document
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/petitquentin/tensor-spectra" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    petitquentin/tensor-spectra
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="TensorSpectra" class="md-nav__button md-logo" aria-label="TensorSpectra" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    TensorSpectra
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/petitquentin/tensor-spectra" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    petitquentin/tensor-spectra
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User guide
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    User guide
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration and CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../targets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Extraction targets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Analyses
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../visualization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Figures and explorer
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../examples/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Result document
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Result document
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#result-document" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Result Document
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#run-metadata" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run Metadata
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#sample-metadata" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sample Metadata
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#target-result" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Target Result
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#per-matrix-spectral-metrics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Per-Matrix Spectral Metrics
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#layer-and-model-summaries" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Layer And Model Summaries
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cross-unit-principal-angles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cross-Unit Principal Angles
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#inter-layer-similarity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Inter-Layer Similarity
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#approximation-analysis" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Approximation Analysis
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#attention-aware-approximation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Attention-Aware Approximation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#failures" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Failures
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#run-level-aggregates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run-Level Aggregates
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#output-verbosity-and-sidecars" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Output Verbosity And Sidecars
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Development
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#result-document" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Result Document
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#run-metadata" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run Metadata
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#sample-metadata" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sample Metadata
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#target-result" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Target Result
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#per-matrix-spectral-metrics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Per-Matrix Spectral Metrics
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#layer-and-model-summaries" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Layer And Model Summaries
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cross-unit-principal-angles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cross-Unit Principal Angles
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#inter-layer-similarity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Inter-Layer Similarity
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#approximation-analysis" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Approximation Analysis
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#attention-aware-approximation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Attention-Aware Approximation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#failures" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Failures
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#run-level-aggregates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run-Level Aggregates
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#output-verbosity-and-sidecars" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Output Verbosity And Sidecars
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/petitquentin/tensor-spectra/edit/dev/docs/model-analysis-output.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="model-analysis-output">Model Analysis Output<a class="headerlink" href="#model-analysis-output" title="Permanent link">&para;</a></h1>
+<p>This document lists the information currently calculated during a TensorSpectra
+model analysis run. The runtime output is a schema-versioned <code>result.json</code>
+document, with optional large arrays stored in a neighboring <code>result.npz</code>
+sidecar when <code>output.save_sidecar_npz</code> is enabled.</p>
+<h2 id="result-document">Result Document<a class="headerlink" href="#result-document" title="Permanent link">&para;</a></h2>
+<p>Top-level result files use <code>schema_version: "2.0.0"</code> and contain these sections:</p>
+<ul>
+<li><code>run</code>: reproducibility metadata for the full run.</li>
+<li><code>model_level.targets</code>: analysis results for static model targets such as
+  <code>weights.*</code>.</li>
+<li><code>samples</code>: per-sample analysis results for activation targets such as
+  <code>kv_cache.*</code>, <code>queries.Q</code>, <code>hidden_states</code>, <code>mlp_activations</code>, and
+  <code>attention_probs</code>.</li>
+<li><code>aggregates</code>: run-level aggregates of the activation targets over samples
+  (see <a href="#run-level-aggregates">Run-Level Aggregates</a>) and run summaries.</li>
+<li><code>failures</code>: non-fatal extraction or analysis failures recorded during the run.</li>
+</ul>
+<p>Every document is checked against <code>src/tensor_spectra/logging/result.schema.json</code> before it is
+written and when it is read. The schema describes the envelope, the target results (layers,
+per-matrix metrics, metric summaries, analysis blocks with their <code>enabled</code> flag), run aggregates
+and cross-target agreement. Arrays moved to the sidecar appear as <code>&lt;field&gt;_ref</code> (<code>npz://...</code>),
+and non-finite numbers as <code>null</code> with <code>&lt;field&gt;_non_finite: true</code>. Configuration-dependent
+blocks (approximation curves, similarity measures) are only checked at their top level.</p>
+<h2 id="run-metadata">Run Metadata<a class="headerlink" href="#run-metadata" title="Permanent link">&para;</a></h2>
+<p>The <code>run</code> section records:</p>
+<ul>
+<li><code>run_name</code>: configured run name.</li>
+<li><code>config_hash</code>: stable SHA-256 hash of the resolved configuration.</li>
+<li><code>config</code>: full resolved configuration serialized to JSON-compatible values.</li>
+<li><code>targets_selected</code>: selected target names from the configuration.</li>
+<li><code>model_metadata</code>: model identity and architecture information supplied by the
+  runner.</li>
+<li><code>environment</code>: Python, PyTorch, Transformers, NumPy, CUDA, GPU, operating
+  system, and Git revision metadata.</li>
+<li><code>timestamps.written_at</code>: UTC write timestamp.</li>
+</ul>
+<p>The CLI runner currently adds these model metadata fields:</p>
+<ul>
+<li><code>hf_id</code>: Hugging Face model ID.</li>
+<li><code>revision</code>: pinned model revision.</li>
+<li><code>dtype</code>: configured model runtime dtype.</li>
+<li><code>attn_implementation</code>: configured attention implementation.</li>
+<li><code>effective_attn_implementation</code>: <code>eager</code> when attention probabilities force
+  eager attention.</li>
+<li>Architecture fields from model introspection: <code>n_layers</code>, <code>n_heads</code>,
+  <code>n_kv_heads</code>, <code>d_head</code>, <code>d_ff</code>, <code>hidden_size</code>, <code>rope</code>, and <code>gqa_factor</code>.</li>
+</ul>
+<h2 id="sample-metadata">Sample Metadata<a class="headerlink" href="#sample-metadata" title="Permanent link">&para;</a></h2>
+<p>Each entry in <code>samples</code> records:</p>
+<ul>
+<li><code>sample_id</code>: stable run-local sample index.</li>
+<li><code>task</code>: benchmark task name.</li>
+<li><code>sequence_length</code>: requested target sequence length.</li>
+<li><code>token_length_actual</code>: actual token count analyzed.</li>
+<li><code>source_index</code>: source dataset/sample index, or <code>null</code> when unavailable.</li>
+<li><code>metadata</code>: benchmark-specific sample metadata. RULER samples include
+  <code>tokenized_length</code> (tokens before truncation), <code>truncated_tokens</code>, and
+  <code>truncation</code> (the <code>data.truncation</code> mode).</li>
+<li><code>targets</code>: analyzed activation targets for that sample.</li>
+</ul>
+<p>Static targets are stored once under <code>model_level.targets</code> and do not create
+sample entries by themselves.</p>
+<h2 id="target-result">Target Result<a class="headerlink" href="#target-result" title="Permanent link">&para;</a></h2>
+<p>Every target result contains:</p>
+<ul>
+<li><code>static</code>: whether the target comes from checkpoint weights rather than a model
+  forward.</li>
+<li><code>axes</code>: row and column axis semantics for the target.</li>
+<li><code>meta</code>: extraction metadata.</li>
+<li><code>granularity</code>: retained analysis granularity: <code>per_unit</code>, <code>per_layer</code>, or
+  <code>per_model</code>.</li>
+<li><code>composition</code> (only when <code>analysis.compose</code> is not <code>head</code>): <code>mode</code> (<code>layer</code> or
+  <code>layer_group</code>), <code>group_size</code>, <code>units_per_layer</code>, <code>groups</code> (source decoder layers of each
+  record, whose <code>layer</code> is the group index) and <code>dropped_layers</code>. A target that cannot be
+  composed reports <code>mode: head</code>, the <code>requested</code> mode and a <code>reason</code>. Its <code>meta</code> then describes
+  the composed matrices (<code>n_units: 1</code>, <code>n_layers</code> groups, <code>C</code> columns). The run-level
+  <code>aggregates.per_target</code> entries repeat it.</li>
+<li><code>model_summary</code>: aggregate statistics across all matrices in the target.</li>
+<li><code>cross_layer_trends</code>: selected depth trends when enabled.</li>
+<li><code>cross_unit_principal_angles</code>: same-layer unit-to-unit subspace comparisons
+  when enabled and singular vectors are available.</li>
+<li><code>inter_layer_similarity</code>: cross-layer similarity, distance, and clustering
+  output when cross-layer analysis is enabled.</li>
+<li><code>approximation</code>: reconstruction approximation curves when approximation
+  analysis is enabled.</li>
+<li><code>layers</code>: per-layer output when <code>analysis.granularity</code> is <code>per_unit</code> or
+  <code>per_layer</code>.</li>
+<li><code>rope_comparison</code> (<code>kv_cache.K</code> and <code>queries.Q</code> with <code>analysis.rope_comparison</code>): the
+  pre-RoPE capture against the same matrices rotated by the model's RoPE, composed like the
+  target and analyzed by the same fp32 engine. <code>records</code> hold, per <code>layer</code>/<code>unit</code>, <code>pre</code> and
+  <code>post</code> (<code>spectral_norm</code>, <code>frobenius_norm</code>, <code>stable_rank</code>, <code>effective_rank</code>,
+  <code>energy_rank</code>, <code>condition_number</code>, and <code>sigma_ratios</code> when configured) and
+  <code>spectrum_relative_change</code> (<code>||s_post - s_pre|| / ||s_pre||</code>); <code>summary</code> holds the mean of
+  each <code>pre</code> / <code>post</code> metric over the records and the mean and max spectrum change;
+  <code>composition</code> repeats the target's. A target captured after RoPE reports
+  <code>enabled: false</code> and a <code>reason</code>.</li>
+</ul>
+<p>The <code>meta</code> block records:</p>
+<ul>
+<li><code>n_layers</code>: number of layers represented in the target.</li>
+<li><code>n_units</code>: number of units per layer.</li>
+<li><code>R</code>: matrix row count for activation targets.</li>
+<li><code>C</code>: matrix column count for activation targets.</li>
+<li><code>runtime_dtype</code>: dtype before conversion to the analysis dtype.</li>
+<li><code>kernel_forced</code>: whether extraction forced a different attention kernel.</li>
+</ul>
+<h2 id="per-matrix-spectral-metrics">Per-Matrix Spectral Metrics<a class="headerlink" href="#per-matrix-spectral-metrics" title="Permanent link">&para;</a></h2>
+<p>For each matrix retained at <code>per_unit</code> granularity, TensorSpectra calculates:</p>
+<ul>
+<li><code>unit</code>: unit/head index, or <code>null</code> for targets with one matrix per layer.</li>
+<li><code>axes</code>: row and column semantics for the matrix.</li>
+<li><code>flags.rope_applied</code>: whether RoPE has been applied when known.</li>
+<li><code>flags.hook_point</code>: extraction hook point when relevant (<code>self_attn.pre_rope</code>,
+  <code>self_attn.post_rope</code>, with a <code>_without_qk_norm</code> suffix when <code>qk_norm: skip</code>).</li>
+<li><code>shape</code>: matrix shape as <code>[rows, columns]</code>.</li>
+<li><code>analysis_dtype</code>: precision of the decomposition the spectrum comes from: <code>float32</code> (the
+  engine's own SVD), or <code>float64</code> when a run reused the float64 decomposition shared with
+  approximation (smaller side of at least 128, target with approximation curves). Values are
+  stored as float32 either way.</li>
+<li><code>valid</code>: whether numerical analysis succeeded for this matrix.</li>
+<li><code>issues</code>: issue flags such as <code>zero_matrix</code>, <code>non_finite_input</code>, or
+  <code>invalid_spectrum</code>.</li>
+<li><code>spectrum</code>: <code>full</code>, <code>truncated@k</code>, or <code>unavailable</code>.</li>
+<li><code>singular_values</code>: singular values unless hidden by summary verbosity or moved
+  to an NPZ sidecar.</li>
+<li><code>norms.frobenius</code>: Frobenius norm.</li>
+<li><code>norms.spectral</code>: largest singular value.</li>
+<li><code>norms.nuclear</code>: sum of singular values.</li>
+<li><code>rank.algebraic</code>: rank after the fp32 tolerance cutoff.</li>
+<li><code>rank.stable</code>: stable rank, <code>||A||_F^2 / ||A||_2^2</code>.</li>
+<li><code>rank.effective_entropy</code>: entropy effective rank over singular values.</li>
+<li><code>rank.effective_entropy_squared</code>: entropy effective rank over squared singular
+  values.</li>
+<li><code>rank.numerical</code>: numerical rank for each configured relative tolerance.</li>
+<li><code>energy_rank</code>: minimum rank needed to retain each configured energy threshold.</li>
+<li><code>condition_number</code>: <code>sigma_1 / sigma_min</code> of the computed spectrum (a lower bound for
+  truncated spectra), <code>null</code> with <code>condition_number_non_finite</code> when <code>sigma_min</code> is zero.</li>
+<li><code>rank_deficient</code>: whether <code>sigma_min</code> is below the algebraic-rank tolerance
+  <code>eps_fp32 * max(R, C) * sigma_1</code> (<code>rank.algebraic &lt; min(R, C)</code>); the condition number then
+  exceeds what a float32 spectrum resolves, and layer and model summaries count it under
+  <code>non_finite_count</code> instead of averaging it. For truncated spectra, <code>true</code> when the top-k
+  values already show it, <code>null</code> otherwise.</li>
+<li><code>decay</code>: fitted singular-value decay model.</li>
+<li><code>row_norm_stats</code>: row norm summary when <code>analysis.per_row_norms</code> is enabled.</li>
+<li><code>col_norm_stats</code>: column norm summary and outlier count when
+  <code>analysis.per_col_norms</code> is enabled.</li>
+<li><code>column_stats</code>: per-column dynamic range and excess kurtosis when
+  <code>analysis.per_col_norms</code> is enabled (vectors, stored in the NPZ sidecar as
+  <code>dynamic_range_ref</code> / <code>excess_kurtosis_ref</code> when it is enabled).</li>
+<li><code>row_value_stats</code>: per-row value-statistic vectors when
+  <code>analysis.per_row_value_stats</code> is enabled.</li>
+<li><code>col_value_stats</code>: per-column value-statistic vectors when
+  <code>analysis.per_col_value_stats</code> is enabled.</li>
+<li><code>coherence</code>: top-left-singular-vector coherence when singular vectors are
+  computed.</li>
+<li><code>singular_vectors</code>: retained left and right singular vectors when enabled and
+  output verbosity is <code>full</code>.</li>
+<li><code>matrix</code>: raw matrix only when output verbosity is <code>full</code>.</li>
+<li><code>sigma_ratios</code>: <code>sigma_1 / sigma_k</code> keyed by each <code>k</code> of <code>analysis.sigma_ratios</code> (e.g.
+  <code>{"10": ...}</code> for <code>kappa = sigma_1 / sigma_10</code>); <code>null</code> when the matrix has fewer than <code>k</code>
+  singular values. When <code>sigma_k</code> is zero the ratio is infinite, written as <code>null</code> with
+  <code>"&lt;k&gt;_non_finite": true</code> in JSON. Absent when <code>analysis.sigma_ratios</code> is empty.</li>
+<li><code>offset</code>: offset diagnostics when <code>analysis.offset.enabled</code>: column mean and bias for targets
+  whose rows are tokens, output bias for weight targets (see below).</li>
+<li><code>centered</code>: spectrum-derived metrics (<code>singular_values</code>, <code>norms</code>, <code>rank</code>, <code>energy_rank</code>,
+  <code>condition_number</code>, <code>rank_deficient</code>, <code>decay</code>, <code>sigma_ratios</code>) of the column-centered matrix <code>A - 1 mu^T</code>, with
+  <code>analysis.offset.centered_spectrum</code> (on by default with <code>offset</code>).</li>
+</ul>
+<p>The <code>offset</code> block describes <code>A</code> (<code>[L, C]</code>, tokens x channels) through its column mean
+<code>mu = A^T 1 / L</code>. Since <code>sigma_1 &gt;= sqrt(L) ||mu||</code>, <code>mean_to_sigma1</code> lies in <code>[0, 1]</code>:</p>
+<ul>
+<li><code>rows</code>: <code>L</code>.</li>
+<li><code>column_mean_norm</code>: <code>||mu||</code>.</li>
+<li><code>sqrt_rows_mean_norm</code>: <code>sqrt(L) ||mu||</code>, the norm of the mean component <code>1 mu^T</code>.</li>
+<li><code>mean_to_sigma1</code>: <code>sqrt(L) ||mu|| / sigma_1</code>.</li>
+<li><code>mean_energy_fraction</code>: <code>L ||mu||^2 / ||A||_F^2</code>, the share of the energy in the mean.</li>
+<li><code>cos_u1_ones</code>: <code>|cos(u_1, 1 / sqrt(L))|</code>, close to 1 when the leading left singular vector is
+  the constant direction.</li>
+<li><code>cos_v1_mean</code>: <code>|cos(v_1, mu)|</code>.</li>
+<li><code>bias</code>: when the projection adds a bias <code>b</code> to every row (pre-RoPE keys, values, pre-RoPE
+  queries; <code>null</code> otherwise, with <code>bias_reason</code>): <code>norm</code> (<code>||b||</code>), <code>sqrt_rows_norm</code>
+  (<code>sqrt(L) ||b||</code>, the prediction of <code>sigma_1</code> when the bias dominates), <code>to_sigma1</code>
+  (<code>sqrt(L) ||b|| / sigma_1</code>), <code>cos_mean</code> (<code>cos(mu, b)</code>), <code>residual_mean_norm</code> (<code>||mu - b||</code>,
+  the part of the mean due to the mean input, <code>W h_bar</code>), and <code>cos_v1</code> (<code>|cos(v_1, b)|</code>).
+  Post-RoPE keys and queries get <code>bias: null</code>: RoPE rotates the bias differently at each
+  position. A projection normalization applied after the bias (<code>qk_norm: apply</code> on a model with
+  one) also gives <code>bias: null</code>. Composed matrices concatenate the biases of their heads.</li>
+</ul>
+<p>For weight targets (<code>W</code> of shape <code>[out_dim, in_dim]</code>, output <code>W x + b</code>), the <code>offset</code> block holds
+only <code>bias</code>, or <code>bias: null</code> with <code>bias_reason</code> when the projection has no bias (or the record is
+a per-head <code>o_proj</code> block, whose heads share one output bias):</p>
+<ul>
+<li><code>bias.norm</code>: <code>||b||</code> (the head's slice of the bias for per-head q/k/v records).</li>
+<li><code>bias.to_sigma1</code>: <code>||b|| / sigma_1(W)</code>.</li>
+<li><code>bias.to_frobenius</code>: <code>||b|| / ||W||_F</code>.</li>
+<li><code>bias.cos_u1</code>: <code>|cos(u_1, b)|</code>, the alignment of the bias with the leading output direction.</li>
+</ul>
+<p>Cosines are absolute values (singular vectors have no sign); ratios are <code>null</code> when their
+denominator is zero. Every scalar is summarized like the other metrics (<code>offset.mean_to_sigma1</code>,
+<code>offset.bias.to_sigma1</code>, <code>centered.rank.stable</code>, <code>sigma_ratios.10</code>, ...).</p>
+<p>The <code>decay</code> block records:</p>
+<ul>
+<li><code>type</code>: <code>power_law</code> or <code>exponential</code>.</li>
+<li><code>alpha</code>: fitted power-law coefficient, when <code>type</code> is <code>power_law</code>.</li>
+<li><code>beta</code>: fitted exponential coefficient, when <code>type</code> is <code>exponential</code>.</li>
+<li><code>r2</code>: coefficient of determination for the log-linear fit.</li>
+<li><code>index_range</code>: configured singular-value index range.</li>
+<li><code>n_points</code>: number of singular values used by the fit.</li>
+</ul>
+<p>The norm summaries contain <code>max</code>, <code>mean</code>, <code>p50</code>, and <code>p99</code>. Column norm summaries
+also contain <code>outlier_count</code> and <code>outlier_threshold</code>.</p>
+<p>The optional <code>row_value_stats</code> and <code>col_value_stats</code> blocks contain one vector per
+statistic, aligned with the row or column index of the analyzed matrix:</p>
+<ul>
+<li><code>min</code>: minimum value.</li>
+<li><code>max</code>: maximum value.</li>
+<li><code>positive_count</code>: number of values greater than zero.</li>
+<li><code>negative_count</code>: number of values less than zero.</li>
+<li><code>zero_count</code>: number of values exactly equal to zero.</li>
+<li><code>mean</code>: arithmetic mean.</li>
+<li><code>median</code>: median value.</li>
+<li><code>variance</code>: population variance.</li>
+<li><code>std</code>: population standard deviation.</li>
+<li><code>q25</code>: first quartile.</li>
+<li><code>q75</code>: third quartile.</li>
+</ul>
+<p>For truncated spectra, <code>metric_status</code> marks metrics as exact, partial lower
+bounds, lower bounds, partial top-k normalizations, or partial top-k fits.</p>
+<p>Randomized <code>attention_probs</code> spectra (<code>targets.attention_probs.svd: randomized</code>) keep the
+row/column statistics, computed exactly from the matrix; <code>coherence</code> and <code>singular_vectors</code>
+come from the randomized leading vectors. Each matrix also records <code>svd</code>, its provenance:
+<code>method</code> (<code>randomized</code>, or <code>exact</code> when the sketch would span the smaller side), <code>top_k</code>,
+<code>oversampling</code>, <code>power_iterations</code>, <code>sketch_size</code>, and <code>seed</code>
+(<code>seed + 1000003 * layer + head</code>). <code>svd</code> is not summarized into layer and model summaries.</p>
+<h2 id="layer-and-model-summaries">Layer And Model Summaries<a class="headerlink" href="#layer-and-model-summaries" title="Permanent link">&para;</a></h2>
+<p>TensorSpectra aggregates every scalar metric path with:</p>
+<ul>
+<li><code>mean</code>: mean over finite values.</li>
+<li><code>p99</code>: 99th percentile over finite values.</li>
+<li><code>count</code>: number of finite values.</li>
+<li><code>non_finite_count</code>: number of non-finite values omitted from finite aggregates.</li>
+</ul>
+<p>These summaries appear in:</p>
+<ul>
+<li><code>layers[].layer_summary</code>: aggregate over units in one layer.</li>
+<li><code>model_summary</code>: aggregate over all matrices in the target.</li>
+</ul>
+<p>When <code>analysis.cross_layer_summary</code> is enabled, <code>cross_layer_trends</code> contains:</p>
+<ul>
+<li><code>stable_rank</code>: per-layer trend for <code>rank.stable</code>.</li>
+<li><code>effective_entropy</code>: per-layer trend for <code>rank.effective_entropy</code>.</li>
+<li><code>energy_rank</code>: per-layer trend for each configured energy threshold.</li>
+</ul>
+<h2 id="cross-unit-principal-angles">Cross-Unit Principal Angles<a class="headerlink" href="#cross-unit-principal-angles" title="Permanent link">&para;</a></h2>
+<p><code>cross_unit_principal_angles</code> is enabled only when
+<code>analysis.cross_unit_principal_angles</code> and
+<code>analysis.compute_singular_vectors</code> are both enabled. It records:</p>
+<ul>
+<li><code>enabled</code>: whether the calculation ran.</li>
+<li><code>reason</code>: explanation when disabled.</li>
+<li><code>top_k</code>: configured number of singular vectors.</li>
+<li><code>by_layer</code>: per-layer pairwise comparisons.</li>
+</ul>
+<p>Each layer entry records:</p>
+<ul>
+<li><code>layer</code>: layer index.</li>
+<li><code>mean</code>: mean pair angle for the layer.</li>
+<li><code>pair_count</code>: number of compared unit pairs.</li>
+<li><code>pairs</code>: retained only at <code>per_unit</code> granularity.</li>
+</ul>
+<p>Each pair records <code>unit_a</code>, <code>unit_b</code>, <code>angles</code>, and <code>mean</code>. Angles are in radians, ascending,
+computed in float64 from the leading left singular vectors; angles below π/4 come from the
+sines rather than <code>acos</code> of the cosines, which is inaccurate near zero.</p>
+<h2 id="inter-layer-similarity">Inter-Layer Similarity<a class="headerlink" href="#inter-layer-similarity" title="Permanent link">&para;</a></h2>
+<p><code>inter_layer_similarity</code> is controlled by the <code>cross_layer</code> configuration. When
+enabled, it records:</p>
+<ul>
+<li><code>enabled</code>: whether cross-layer analysis ran.</li>
+<li><code>granularity</code>: <code>layer</code> or <code>per_unit</code>.</li>
+<li><code>measures</code>: one result per configured measure.</li>
+<li><code>clustering</code>: clustering over a selected similarity measure.</li>
+<li><code>measure</code>, <code>layers</code>, <code>matrix</code>, and <code>adjacent_curve</code>: convenience copy of the
+  first successful measure.</li>
+</ul>
+<p>Supported measures are:</p>
+<ul>
+<li><code>cka</code>: centered linear CKA over a shared token/sample axis. This is disabled
+  for static weight targets.</li>
+<li><code>principal_angles</code>: subspace comparison with angles, mean angle, chordal
+  distance, normalized chordal distance, effective <code>top_k</code>, and subspace side.</li>
+<li><code>spectral_divergence</code>: normalized singular-spectrum comparison with cosine
+  similarity, Jensen-Shannon divergence, and normalized Jensen-Shannon distance.</li>
+<li><code>procrustes</code>: relative Frobenius distance after optimal orthogonal alignment
+  for shape-matched matrices.</li>
+<li><code>raw</code>: relative Frobenius distance for shape-matched matrices.</li>
+</ul>
+<p>Each successful measure records:</p>
+<ul>
+<li><code>measure</code>: measure name.</li>
+<li><code>layers</code>: layer indices.</li>
+<li><code>matrix</code>: symmetric similarity matrix.</li>
+<li><code>distance_matrix</code>: symmetric distance matrix.</li>
+<li><code>adjacent_curve</code>: similarity between adjacent layers.</li>
+<li><code>pair_details</code>: measure-specific pair details when available.</li>
+</ul>
+<p>When <code>cross_layer.granularity</code> is <code>per_unit</code>, unit matching uses either
+<code>hungarian</code> or <code>identity</code> matching and pair details include matched unit pairs.</p>
+<p>Clustering records:</p>
+<ul>
+<li><code>enabled</code>: whether clustering ran.</li>
+<li><code>measure</code>: source similarity measure: <code>cross_layer.clustering.metric</code> for activation
+  targets, <code>cross_layer.clustering.static_metric</code> for static weight targets.</li>
+<li><code>method</code>: <code>agglomerative</code>, <code>spectral</code>, or <code>none</code>.</li>
+<li><code>n_clusters</code>: selected cluster count.</li>
+<li><code>labels</code>: cluster label for each layer.</li>
+<li><code>linkage</code>: agglomerative linkage rows when applicable.</li>
+<li><code>silhouette</code>: silhouette score.</li>
+</ul>
+<p>Cross-target cluster agreement is calculated for targets with identical layer
+sets, static weight targets included (in the sample that analyzed them). Per-sample values are in <code>aggregates.analysis_summaries[].cross_target</code>;
+<code>aggregates.cross_target</code> and <code>aggregates.by_sequence_length.&lt;S&gt;.cross_target</code>
+compare the run-level clusters (see below). Each target pair records
+<code>adjusted_rand_index</code> and <code>layers</code>.</p>
+<h2 id="approximation-analysis">Approximation Analysis<a class="headerlink" href="#approximation-analysis" title="Permanent link">&para;</a></h2>
+<p><code>approximation</code> is controlled by the <code>approximation</code> configuration. When disabled
+or filtered out, the block records <code>enabled: false</code> and a <code>reason</code>.</p>
+<p>When enabled, target-level approximation output contains:</p>
+<ul>
+<li><code>enabled</code>: <code>true</code>.</li>
+<li><code>low_rank</code>: aggregate low-rank reconstruction curves.</li>
+<li><code>quantization</code>: aggregate quantization curves.</li>
+<li><code>combined</code>: aggregate low-rank factor quantization/Pareto curves.</li>
+<li><code>attention_aware</code>: attention-aware functional error block for <code>kv_cache.K</code> and
+  <code>kv_cache.V</code> when Q/K/V requirements are satisfied.</li>
+<li><code>records</code>: per-matrix approximation records.</li>
+</ul>
+<p>Target-level low-rank output records:</p>
+<ul>
+<li><code>ranks</code>: resolved integer ranks.</li>
+<li><code>k_0.95_mean</code>: target-level mean of <code>k_0.95</code>.</li>
+<li><code>frobenius_error</code>: relative Frobenius reconstruction error curve when enabled.</li>
+<li><code>spectral_error</code>: relative spectral reconstruction error curve when enabled.</li>
+<li><code>energy_retained</code>: retained energy curve.</li>
+</ul>
+<p>Per-record low-rank output also records <code>k_0.95</code> and, when enabled,
+<code>per_row_error</code>.</p>
+<p>With <code>approximation.low_rank.whiten</code>, target-level and per-record low-rank output also hold a
+<code>whitening</code> block (see <a href="../analysis/#whitened-activation-aware-low-rank">analysis.md</a>):</p>
+<ul>
+<li><code>applied</code>: whether a whitened curve was computed; when <code>false</code>, <code>reason</code> says why.</li>
+<li><code>source</code>: calibration data (<code>queries.Q</code>, <code>attention probabilities</code>, <code>&lt;projection&gt; inputs</code>).</li>
+<li><code>side</code>: <code>right</code> (columns weighted) or <code>left</code> (rows weighted).</li>
+<li><code>sample_count</code> (per record): number of calibration samples (rows of the weighting).</li>
+<li><code>frobenius_error</code>, <code>spectral_error</code>, <code>energy_retained</code>: curves in the weighted norm.</li>
+<li><code>k_0.95</code> (per record) / <code>k_0.95_mean</code> (target level): weighted 95% energy rank.</li>
+</ul>
+<p>Target-level quantization output records:</p>
+<ul>
+<li><code>bits</code>: tested bit widths.</li>
+<li><code>scheme</code>: <code>affine</code> or <code>symmetric</code>.</li>
+<li><code>granularity</code>: <code>per_tensor</code>, <code>per_row</code>, <code>per_col</code>, or <code>per_group</code>.</li>
+<li><code>frobenius_error</code>: relative Frobenius quantization error curve.</li>
+<li><code>mse</code>: mean squared error curve.</li>
+<li><code>sqnr_db</code>: signal-to-quantization-noise ratio in dB.</li>
+</ul>
+<p>Per-record quantization output also records <code>group_size</code>, <code>clip_percentile</code>, and
+<code>scale_count</code>.</p>
+<p>Target-level combined approximation output records:</p>
+<ul>
+<li><code>enabled: false</code> when combined approximation is disabled.</li>
+<li><code>budgets_bits_per_value</code>: configured memory budgets.</li>
+<li><code>best_error</code>: under each budget, the mean over matrices of each matrix's own best
+  relative Frobenius error (every matrix at its own operating point; the per-matrix
+  choices are in <code>records[].combined.chosen_rank</code> / <code>chosen_bits</code>).</li>
+<li><code>shared</code>: one operating point for every matrix of the target. Each configuration
+  (<code>rank</code>, <code>bits</code>, or <code>left_bits</code>/<code>right_bits</code>) evaluated for all matrices becomes an
+  aggregate <code>surface</code> point with the mean relative <code>frobenius_error</code>, the summed
+  <code>total_bits</code>/<code>total_bytes</code>, and <code>bits_per_value</code> over all their values; <code>pareto</code>,
+  <code>best_error</code>, <code>chosen_rank</code>, <code>chosen_bits</code> (and <code>chosen_left_bits</code> /
+  <code>chosen_right_bits</code>), and <code>budget_selection</code> are then taken on that surface, so the
+  chosen configuration gives the reported error. <code>matrix_count</code> is the number of
+  matrices. When all matrices share a shape, <code>shared.best_error</code> is never below
+  <code>best_error</code>.</li>
+</ul>
+<p>Per-record combined approximation output records:</p>
+<ul>
+<li><code>dense_baseline_bits</code>: 32-bit dense baseline memory.</li>
+<li><code>surface</code>: complete rank-by-bit search surface.</li>
+<li><code>pareto</code>: non-dominated points sorted by memory.</li>
+<li><code>budgets_bits_per_value</code>: configured memory budgets.</li>
+<li><code>best_error</code>: best relative Frobenius error under each budget.</li>
+<li><code>chosen_rank</code>: rank selected under each budget.</li>
+<li><code>chosen_bits</code>: bit width selected under each budget.</li>
+<li><code>budget_selection</code>: full selected point details for each budget.</li>
+</ul>
+<p>Each combined surface point records <code>rank</code>, <code>bits</code>, <code>frobenius_error</code>,
+<code>factor_bits</code>, <code>scale_zero_point_bits</code>, <code>total_bits</code>, <code>total_bytes</code>, and
+<code>bits_per_value</code>.</p>
+<p>Factor options (<code>approximation.combined.factorization</code>, <code>left</code>, <code>right</code>,
+<code>occupied_levels</code>) and centering add, only when set:</p>
+<ul>
+<li><code>factors</code> (per record, target level and run aggregates): <code>factorization</code>
+  (<code>u_sigma</code> or <code>sqrt_sigma</code>), <code>centered</code>, <code>paired_bits</code> (<code>true</code> when neither
+  <code>left</code> nor <code>right</code> sets <code>bits</code>: both factors then take each width of
+  <code>approximation.quantization.bits</code> together), and
+  <code>left</code> / <code>right</code> (<code>bits</code>, <code>scheme</code>, <code>granularity</code>, <code>group_size</code>,
+  <code>clip_percentile</code> of each factor).</li>
+<li>Per surface point, when <code>left</code> or <code>right</code> sets bit widths (every pair is then
+  evaluated): <code>left_bits</code> and <code>right_bits</code>; <code>bits</code> is their common width, or
+  <code>null</code> when they differ. Budget selections, and the record, add
+  <code>chosen_left_bits</code> / <code>chosen_right_bits</code>.</li>
+<li><code>mean_bits</code> per surface point with <code>approximation.center: column</code>: the exact
+  column mean (32 bits per column), included in <code>total_bits</code>.</li>
+<li><code>occupied_levels</code> per surface point with <code>occupied_levels: true</code>: <code>left</code> and
+  <code>right</code> list, for each direction (column of <code>A</code>, row of <code>B</code>), the number of
+  distinct integer codes actually used; <code>left_entropy_bits</code> /
+  <code>right_entropy_bits</code> give the Shannon entropy of those codes.</li>
+</ul>
+<p>With <code>approximation.center: column</code>, the <code>low_rank</code>, <code>quantization</code> and
+<code>attention_aware</code> blocks carry <code>centered: true</code>. Their errors are still relative
+to the original matrix. A centered <code>k_0.95</code> may be 0 when the mean alone keeps
+95% of the energy.</p>
+<p>Each per-matrix approximation record contains <code>layer</code>, <code>unit</code>, <code>axes</code>,
+<code>low_rank</code>, <code>quantization</code>, and <code>combined</code>.</p>
+<h2 id="attention-aware-approximation">Attention-Aware Approximation<a class="headerlink" href="#attention-aware-approximation" title="Permanent link">&para;</a></h2>
+<p>Attention-aware approximation is attached to <code>kv_cache.K</code> and <code>kv_cache.V</code>
+approximation blocks when <code>approximation.attention_aware.enabled</code> is true and
+the run includes <code>queries.Q</code> plus <code>kv_cache.K</code>. Including <code>kv_cache.V</code> adds
+attention-output error metrics.</p>
+<p>The block records:</p>
+<ul>
+<li><code>enabled</code>: whether the calculation ran.</li>
+<li><code>reason</code>: explanation when disabled.</li>
+<li><code>has_values</code>: whether value-cache matrices were available.</li>
+<li><code>key_space</code> (only with <code>key_space: pre_rope</code>): keys were approximated before
+  RoPE and rotated for the logits.</li>
+<li><code>centered</code> (only with <code>approximation.center: column</code>): KV matrices were
+  approximated around their column mean.</li>
+<li><code>attention_model</code> (only when some layer departs from plain causal attention
+  scaled by <code>1/sqrt(d_head)</code>): one entry per layer with <code>layer</code>, <code>scaling</code> (the
+  factor applied to <code>q kᵀ</code>), <code>sliding_window</code> (<code>W</code>: query <code>i</code> sees keys
+  <code>i - W &lt; j &lt;= i</code>; <code>null</code> for full attention) and <code>softcap</code> (<code>null</code> without
+  logit soft-capping). Attention outputs use them; logit errors compare the raw
+  scores <code>Q Kᵀ</code> over every query/key pair and do not.</li>
+<li><code>low_rank.ranks</code>: resolved low-rank curve ranks.</li>
+<li><code>low_rank.logit_error</code>: mean relative attention-logit error curve.</li>
+<li><code>low_rank.attention_output_error</code>: mean relative causal attention-output error
+  curve, or <code>null</code> values when <code>kv_cache.V</code> is absent.</li>
+<li><code>quantization.bits</code>: tested quantization bit widths.</li>
+<li><code>quantization.logit_error</code>: mean relative attention-logit error curve.</li>
+<li><code>quantization.attention_output_error</code>: mean relative causal attention-output
+  error curve, or <code>null</code> values when <code>kv_cache.V</code> is absent.</li>
+<li><code>records</code>: per-layer and per-query-head functional approximation records.</li>
+</ul>
+<p>Each attention-aware record contains <code>layer</code>, <code>query_unit</code>, <code>kv_unit</code>,
+<code>low_rank</code>, and <code>quantization</code>.</p>
+<h2 id="failures">Failures<a class="headerlink" href="#failures" title="Permanent link">&para;</a></h2>
+<p>Failures are collected per sample and per target without aborting the run: the
+other targets of a sample with a failure are still reported. Each failure entry
+records:</p>
+<ul>
+<li><code>sample_id</code>: sample index, or <code>null</code> for model-level failures.</li>
+<li><code>target</code>: target name, or <code>null</code> when not target-specific.</li>
+<li><code>stage</code>: <code>extraction</code>, <code>analysis</code>, or <code>attention_aware</code> (the joint Q/K/V analysis, with
+  <code>target: null</code>).</li>
+<li><code>error</code>: error message.</li>
+</ul>
+<p>Run-level aggregate failure counts are available in
+<code>aggregates.run_summary.failure_count</code>, <code>failed_sample_count</code>, and related
+summary fields.</p>
+<h2 id="run-level-aggregates">Run-Level Aggregates<a class="headerlink" href="#run-level-aggregates" title="Permanent link">&para;</a></h2>
+<p>Activation targets are analyzed once per sample. <code>aggregates</code> folds them into
+run-level results (static <code>weights.*</code> targets are input-independent and stay
+once under <code>model_level</code>):</p>
+<ul>
+<li><code>per_target.&lt;target&gt;</code>: aggregate over every successful sample.</li>
+<li><code>by_sequence_length.&lt;S&gt;</code>: <code>sample_count</code>, <code>per_target</code>, and <code>cross_target</code>
+  for the samples of requested length <code>S</code>.</li>
+<li><code>by_task.&lt;task&gt;</code> (runs over several tasks only): the same for the samples of
+  each task.</li>
+<li><code>cross_target.cluster_label_agreement</code>: adjusted Rand index between the
+  run-level clusters of targets sharing a layer set.</li>
+<li><code>analysis_summaries</code>: per-sample summaries; <code>run_summary</code>: sample, failure,
+  and matrix counts.</li>
+</ul>
+<p>Each target aggregate holds:</p>
+<ul>
+<li><code>sample_count</code>: number of samples aggregated.</li>
+<li><code>model_summary.&lt;metric&gt;</code>: <code>{mean, std, count}</code> of the per-sample model means.</li>
+<li><code>cross_layer_trends</code>: <code>stable_rank</code>, <code>effective_entropy</code>, and
+  <code>energy_rank.&lt;threshold&gt;</code> as per-layer <code>{layer, mean, std, count}</code>.</li>
+<li><code>inter_layer_similarity.measures.&lt;measure&gt;</code>: element-wise <code>matrix</code> mean and
+  <code>matrix_std</code>, <code>adjacent_curve</code> and <code>adjacent_curve_std</code>, <code>layers</code>, and
+  <code>sample_count</code>; <code>clustering</code> is recomputed on the mean matrix of the configured
+  clustering measure (<code>source: "mean similarity matrix"</code>).</li>
+<li><code>approximation</code>: <code>low_rank</code> (by <code>ranks</code>, with <code>k_0.95_mean</code> and <code>whitening</code>
+  when applied), <code>quantization</code> (by <code>bits</code>), <code>combined</code> (by
+  <code>budgets_bits_per_value</code>, with <code>shared.best_error</code>), and <code>attention_aware</code> curves, each point as
+  <code>{mean, std, count}</code> lists aligned on the x-axis values.</li>
+<li><code>rope_comparison</code> (when computed): <code>pre.&lt;metric&gt;</code> and <code>post.&lt;metric&gt;</code> as <code>{mean, std,
+  count}</code> of the per-sample summary means, <code>spectrum_relative_change</code> over the per-sample
+  means, and <code>sample_count</code>.</li>
+</ul>
+<p>Statistics leave out missing and non-finite values (<code>count</code> says how many were
+used). Curves are aligned on their x-axis because resolved ranks can differ
+between sequence lengths.</p>
+<h2 id="output-verbosity-and-sidecars">Output Verbosity And Sidecars<a class="headerlink" href="#output-verbosity-and-sidecars" title="Permanent link">&para;</a></h2>
+<p><code>output.verbosity</code> controls retained detail:</p>
+<ul>
+<li><code>summary</code>: removes singular values and singular vectors from per-unit output.</li>
+<li><code>spectra</code>: keeps singular values but removes singular vectors and raw matrices.</li>
+<li><code>full</code>: keeps singular values, singular vectors, and raw matrices.</li>
+</ul>
+<p>When <code>output.save_sidecar_npz</code> is enabled, large arrays such as singular values,
+singular vectors, raw matrices, per-column statistics (<code>column_stats</code>), and optional
+row/column value-statistic vectors are moved from JSON into <code>result.npz</code>. The JSON
+stores <code>*_ref</code> references that can be loaded with
+<code>tensor_spectra.logging.resolve_array</code>. Without the sidecar they are written inline as
+JSON lists.</p>
+<p><code>result.json</code> is written compact (no indentation), which keeps real runs about 2.7 times
+smaller; read one with <code>python -m json.tool result.json</code> or <code>jq .</code>.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../examples/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Examples">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Examples
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../architecture/" class="md-footer__link md-footer__link--next" aria-label="Next: Architecture">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Architecture
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; 2026 Quentin Petit &middot; MIT License
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.top", "navigation.footer", "navigation.indexes", "toc.follow", "search.highlight", "search.suggest", "content.code.copy", "content.action.edit"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
