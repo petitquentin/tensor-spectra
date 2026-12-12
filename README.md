@@ -92,6 +92,7 @@ files below:
 | [docs/visualization.md](docs/visualization.md) | Static figure catalogue and the web explorer |
 | [docs/figures-and-analysis.md](docs/figures-and-analysis.md) | How to read each figure (local file, not versioned) |
 | [docs/examples.md](docs/examples.md) | Real-model example scripts and presets |
+| [CHANGELOG.md](CHANGELOG.md) | Changes in each release |
 | [docs/history/](docs/history/) | Original specification and past audits |
 
 ## Development
@@ -137,6 +138,8 @@ Contributor and AI-agent orientation (commands, layout, conventions) is in [AGEN
   above the latest version on PyPI. The `Release gate` checks reject pull requests into `main`
   that do not come from `dev` or that reuse a published version; branch rules on `main` require
   these checks and the CI to pass.
+- Record user-visible changes in [CHANGELOG.md](CHANGELOG.md) and date the new version's section
+  in the same pull request.
 
 ## License
 

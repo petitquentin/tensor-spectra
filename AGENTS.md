@@ -33,6 +33,8 @@ Links from `docs/` to repository files outside the site are rewritten to GitHub 
 Branches: work goes to `dev`; never push to `main`. `main` only takes merge-commit pull requests
 from `dev`, and every push to `main` publishes a new version to PyPI (`release.yml`), so a
 `dev` → `main` pull request must bump `project.version` above the latest PyPI release.
+User-visible changes go under `## [Unreleased]` in `CHANGELOG.md` (Added / Changed / Removed /
+Fixed); the release pull request turns that heading into the new version and date.
 
 ## Layout
 

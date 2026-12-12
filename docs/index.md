@@ -66,5 +66,6 @@ print(outcome.output_path)
 | [Examples](examples.md) | Real-model example scripts and presets |
 | [Result document](model-analysis-output.md) | Field-by-field reference of the result document |
 | [Architecture](architecture.md) | Pipeline, module map, data model, and how to extend the library |
+| [Changelog](../CHANGELOG.md) | Changes in each release |
 
 TensorSpectra is released under the MIT License.
