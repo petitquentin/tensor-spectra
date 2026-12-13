@@ -1,18 +1,19 @@
 # Changelog
 
 All notable changes to TensorSpectra are listed here. Versions follow
-[semantic versioning](https://semver.org/); before 1.0, a minor version may change configuration
-options, result fields, or import paths, and every such change is listed under **Changed** or
-**Removed**. Each version is published to [PyPI](https://pypi.org/project/tensor-spectra/) when
-`dev` is merged into `main`.
+[semantic versioning](https://semver.org/): since 1.0, configuration options, result fields, CLI
+and figure names, and public import paths are renamed or removed only in a major version; minor
+versions add, patch versions fix. Before 1.0, a minor version could change them, and every such
+change is listed under **Changed** or **Removed**. Each version is published to
+[PyPI](https://pypi.org/project/tensor-spectra/) when `dev` is merged into `main`.
 
-Result documents keep `schema_version` 2.0.0 since 0.3.0; new fields are optional, so documents
-written by an earlier 0.x version still load.
+Result documents use `schema_version` 3.0.0 since 1.0.0, and readers accept every 3.x: new fields
+are optional. Documents written by 0.x (schema 2.0.0) are upgraded on read.
 
-## [Unreleased]
+## [1.0.0] - 2026-12-13
 
-Public names are frozen for 1.0: configuration options, result fields, CLI and figure names, and
-import paths that changed here will not change again before 2.0.
+First stable release. Public names are frozen: configuration options, result fields, CLI and
+figure names, and import paths that changed here will not change again before 2.0.
 
 ### Added
 
@@ -270,6 +271,7 @@ spectral engine, cross-layer similarity and clustering, low-rank and quantizatio
 errors, attention-aware errors, schema-versioned JSON results with NPZ sidecars, static figures
 and a web explorer.
 
+[1.0.0]: https://github.com/petitquentin/tensor-spectra/compare/v0.9.0...v1.0.0
 [0.9.0]: https://github.com/petitquentin/tensor-spectra/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/petitquentin/tensor-spectra/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/petitquentin/tensor-spectra/compare/v0.6.0...v0.7.0
