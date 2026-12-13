@@ -15,7 +15,7 @@
         <link rel="canonical" href="https://petitquentin.github.io/tensor-spectra/dev/model-analysis-output/">
       
       
-        <link rel="prev" href="../examples/">
+        <link rel="prev" href="../limitations/">
       
       
         <link rel="next" href="../architecture/">
@@ -334,6 +334,8 @@
       
         
       
+        
+      
     
     
     
@@ -506,6 +508,34 @@
     
   
     Examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../limitations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Limitations
   
 
     
@@ -1100,7 +1130,9 @@ model analysis run. The runtime output is a schema-versioned <code>result.json</
 document, with optional large arrays stored in a neighboring <code>result.npz</code>
 sidecar when <code>output.save_sidecar_npz</code> is enabled.</p>
 <h2 id="result-document">Result Document<a class="headerlink" href="#result-document" title="Permanent link">&para;</a></h2>
-<p>Top-level result files use <code>schema_version: "2.0.0"</code> and contain these sections:</p>
+<p>Top-level result files use <code>schema_version: "3.0.0"</code> and contain these sections (documents
+written by TensorSpectra 0.x use <code>2.0.0</code> and are upgraded when read, see
+<a href="../analysis/#json-and-npz-result-logging">Analyses</a>):</p>
 <ul>
 <li><code>run</code>: reproducibility metadata for the full run.</li>
 <li><code>model_level.targets</code>: analysis results for static model targets such as
@@ -1166,10 +1198,10 @@ sample entries by themselves.</p>
 <li><code>meta</code>: extraction metadata.</li>
 <li><code>granularity</code>: retained analysis granularity: <code>per_unit</code>, <code>per_layer</code>, or
   <code>per_model</code>.</li>
-<li><code>composition</code> (only when <code>analysis.compose</code> is not <code>head</code>): <code>mode</code> (<code>layer</code> or
+<li><code>composition</code> (only when <code>analysis.compose</code> is not <code>unit</code>): <code>mode</code> (<code>layer</code> or
   <code>layer_group</code>), <code>group_size</code>, <code>units_per_layer</code>, <code>groups</code> (source decoder layers of each
   record, whose <code>layer</code> is the group index) and <code>dropped_layers</code>. A target that cannot be
-  composed reports <code>mode: head</code>, the <code>requested</code> mode and a <code>reason</code>. Its <code>meta</code> then describes
+  composed reports <code>mode: unit</code>, the <code>requested</code> mode and a <code>reason</code>. Its <code>meta</code> then describes
   the composed matrices (<code>n_units: 1</code>, <code>n_layers</code> groups, <code>C</code> columns). The run-level
   <code>aggregates.per_target</code> entries repeat it.</li>
 <li><code>model_summary</code>: aggregate statistics across all matrices in the target.</li>
@@ -1185,10 +1217,12 @@ sample entries by themselves.</p>
 <li><code>rope_comparison</code> (<code>kv_cache.K</code> and <code>queries.Q</code> with <code>analysis.rope_comparison</code>): the
   pre-RoPE capture against the same matrices rotated by the model's RoPE, composed like the
   target and analyzed by the same fp32 engine. <code>records</code> hold, per <code>layer</code>/<code>unit</code>, <code>pre</code> and
-  <code>post</code> (<code>spectral_norm</code>, <code>frobenius_norm</code>, <code>stable_rank</code>, <code>effective_rank</code>,
-  <code>energy_rank</code>, <code>condition_number</code>, and <code>sigma_ratios</code> when configured) and
-  <code>spectrum_relative_change</code> (<code>||s_post - s_pre|| / ||s_pre||</code>); <code>summary</code> holds the mean of
-  each <code>pre</code> / <code>post</code> metric over the records and the mean and max spectrum change;
+  <code>post</code> (a subset of the spectral metrics under the same paths: <code>norms.spectral</code>,
+  <code>norms.frobenius</code>, <code>rank.stable</code>, <code>rank.effective_entropy</code>, <code>energy_rank</code>,
+  <code>condition_number</code>, and <code>sigma_ratios</code> when configured) and <code>spectrum_relative_change</code>
+  (<code>||s_post - s_pre|| / ||s_pre||</code>); <code>summary</code> holds the mean of each <code>pre</code> / <code>post</code> metric
+  over the records, keyed by dotted path (<code>rank.stable</code>, <code>energy_rank.0.9</code>), and the mean and
+  max spectrum change;
   <code>composition</code> repeats the target's. A target captured after RoPE reports
   <code>enabled: false</code> and a <code>reason</code>.</li>
 </ul>
@@ -1208,7 +1242,10 @@ sample entries by themselves.</p>
 <li><code>axes</code>: row and column semantics for the matrix.</li>
 <li><code>flags.rope_applied</code>: whether RoPE has been applied when known.</li>
 <li><code>flags.hook_point</code>: extraction hook point when relevant (<code>self_attn.pre_rope</code>,
-  <code>self_attn.post_rope</code>, with a <code>_without_qk_norm</code> suffix when <code>qk_norm: skip</code>).</li>
+  <code>self_attn.post_rope</code>).</li>
+<li><code>flags.qk_norm_applied</code>: whether the model's normalization of the query/key projection
+  (Qwen3 <code>q_norm</code>/<code>k_norm</code>) was applied (<code>false</code> with <code>qk_norm: skip</code>); <code>null</code> for targets and
+  models without one.</li>
 <li><code>shape</code>: matrix shape as <code>[rows, columns]</code>.</li>
 <li><code>analysis_dtype</code>: precision of the decomposition the spectrum comes from: <code>float32</code> (the
   engine's own SVD), or <code>float64</code> when a run reused the float64 decomposition shared with
@@ -1259,7 +1296,7 @@ sample entries by themselves.</p>
   <code>"&lt;k&gt;_non_finite": true</code> in JSON. Absent when <code>analysis.sigma_ratios</code> is empty.</li>
 <li><code>offset</code>: offset diagnostics when <code>analysis.offset.enabled</code>: column mean and bias for targets
   whose rows are tokens, output bias for weight targets (see below).</li>
-<li><code>centered</code>: spectrum-derived metrics (<code>singular_values</code>, <code>norms</code>, <code>rank</code>, <code>energy_rank</code>,
+<li><code>centered_spectrum</code>: spectrum-derived metrics (<code>singular_values</code>, <code>norms</code>, <code>rank</code>, <code>energy_rank</code>,
   <code>condition_number</code>, <code>rank_deficient</code>, <code>decay</code>, <code>sigma_ratios</code>) of the column-centered matrix <code>A - 1 mu^T</code>, with
   <code>analysis.offset.centered_spectrum</code> (on by default with <code>offset</code>).</li>
 </ul>
@@ -1294,7 +1331,7 @@ a per-head <code>o_proj</code> block, whose heads share one output bias):</p>
 </ul>
 <p>Cosines are absolute values (singular vectors have no sign); ratios are <code>null</code> when their
 denominator is zero. Every scalar is summarized like the other metrics (<code>offset.mean_to_sigma1</code>,
-<code>offset.bias.to_sigma1</code>, <code>centered.rank.stable</code>, <code>sigma_ratios.10</code>, ...).</p>
+<code>offset.bias.to_sigma1</code>, <code>centered_spectrum.rank.stable</code>, <code>sigma_ratios.10</code>, ...).</p>
 <p>The <code>decay</code> block records:</p>
 <ul>
 <li><code>type</code>: <code>power_law</code> or <code>exponential</code>.</li>
@@ -1373,7 +1410,7 @@ sines rather than <code>acos</code> of the cosines, which is inaccurate near zer
 enabled, it records:</p>
 <ul>
 <li><code>enabled</code>: whether cross-layer analysis ran.</li>
-<li><code>granularity</code>: <code>layer</code> or <code>per_unit</code>.</li>
+<li><code>granularity</code>: <code>per_layer</code> or <code>per_unit</code>.</li>
 <li><code>measures</code>: one result per configured measure.</li>
 <li><code>clustering</code>: clustering over a selected similarity measure.</li>
 <li><code>measure</code>, <code>layers</code>, <code>matrix</code>, and <code>adjacent_curve</code>: convenience copy of the
@@ -1444,10 +1481,19 @@ or filtered out, the block records <code>enabled: false</code> and a <code>reaso
 <p>With <code>approximation.low_rank.whiten</code>, target-level and per-record low-rank output also hold a
 <code>whitening</code> block (see <a href="../analysis/#whitened-activation-aware-low-rank">analysis.md</a>):</p>
 <ul>
-<li><code>applied</code>: whether a whitened curve was computed; when <code>false</code>, <code>reason</code> says why.</li>
-<li><code>source</code>: calibration data (<code>queries.Q</code>, <code>attention probabilities</code>, <code>&lt;projection&gt; inputs</code>).</li>
+<li><code>enabled</code>: whether a whitened curve was computed; when <code>false</code>, <code>reason</code> says why.</li>
+<li><code>source</code>: calibration data: <code>queries.Q</code> (keys, weighted by the queries that read them),
+  <code>attention_probabilities</code> (values, weighted by their causal attention) or <code>inputs</code> (weights,
+  weighted by the projection inputs).</li>
 <li><code>side</code>: <code>right</code> (columns weighted) or <code>left</code> (rows weighted).</li>
 <li><code>sample_count</code> (per record): number of calibration samples (rows of the weighting).</li>
+<li><code>calibration_sample</code> (target level, written by the <code>run</code> command): the benchmark sample whose
+  forward pass provided the calibration data, with the fields of a sample entry: <code>sample_id</code>, <code>task</code>,
+  <code>source_index</code>, <code>sequence_length</code>, <code>token_length_actual</code>. Activation targets are calibrated by
+  the sample that holds them. Weight targets (under <code>model_level</code>) are calibrated by the sample
+  that captured them: the first one, or the next one if their capture failed. In a run that
+  selects only weight targets, the sample is read for calibration only and <code>sample_id</code> is <code>null</code>.
+  Absent when the analysis API is called on bundles without a sample (<code>analysis.run</code>).</li>
 <li><code>frobenius_error</code>, <code>spectral_error</code>, <code>energy_retained</code>: curves in the weighted norm.</li>
 <li><code>k_0.95</code> (per record) / <code>k_0.95_mean</code> (target level): weighted 95% energy rank.</li>
 </ul>
@@ -1529,7 +1575,10 @@ attention-output error metrics.</p>
 <li><code>enabled</code>: whether the calculation ran.</li>
 <li><code>reason</code>: explanation when disabled.</li>
 <li><code>has_values</code>: whether value-cache matrices were available.</li>
-<li><code>key_space</code> (only with <code>key_space: pre_rope</code>): keys were approximated before
+<li><code>attention_output_reason</code> (only when values were available but attention outputs were not
+  computed): why, naming the first layer whose attention cannot be recomputed and its feature
+  (e.g. attention sinks). Logit errors are still computed.</li>
+<li><code>key_space</code> (only with <code>key_space: pre</code>, value <code>pre</code>): keys were approximated before
   RoPE and rotated for the logits.</li>
 <li><code>centered</code> (only with <code>approximation.center: column</code>): KV matrices were
   approximated around their column mean.</li>
@@ -1542,11 +1591,12 @@ attention-output error metrics.</p>
 <li><code>low_rank.ranks</code>: resolved low-rank curve ranks.</li>
 <li><code>low_rank.logit_error</code>: mean relative attention-logit error curve.</li>
 <li><code>low_rank.attention_output_error</code>: mean relative causal attention-output error
-  curve, or <code>null</code> values when <code>kv_cache.V</code> is absent.</li>
+  curve, or <code>null</code> values when <code>kv_cache.V</code> is absent or <code>attention_output_reason</code> is set.</li>
 <li><code>quantization.bits</code>: tested quantization bit widths.</li>
 <li><code>quantization.logit_error</code>: mean relative attention-logit error curve.</li>
 <li><code>quantization.attention_output_error</code>: mean relative causal attention-output
-  error curve, or <code>null</code> values when <code>kv_cache.V</code> is absent.</li>
+  error curve, or <code>null</code> values when <code>kv_cache.V</code> is absent or <code>attention_output_reason</code> is
+  set.</li>
 <li><code>records</code>: per-layer and per-query-head functional approximation records.</li>
 </ul>
 <p>Each attention-aware record contains <code>layer</code>, <code>query_unit</code>, <code>kv_unit</code>,
@@ -1651,7 +1701,7 @@ smaller; read one with <code>python -m json.tool result.json</code> or <code>jq 
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../examples/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Examples">
+          <a href="../limitations/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Limitations">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
@@ -1661,7 +1711,7 @@ smaller; read one with <code>python -m json.tool result.json</code> or <code>jq 
                 Previous
               </span>
               <div class="md-ellipsis">
-                Examples
+                Limitations
               </div>
             </div>
           </a>

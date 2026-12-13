@@ -336,6 +336,8 @@
       
         
       
+        
+      
     
     
     
@@ -588,6 +590,34 @@
     
   
     Examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../limitations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Limitations
   
 
     
@@ -917,9 +947,10 @@ norms, Cohere and Phi layer norms), and the rotation of the model's own modeling
 (<code>apply_rotary_pos_emb</code>, e.g. Cohere's interleaved RoPE; partial rotary dimensions rotate only
 the leading channels), so post-RoPE hook captures equal the cached tensors (tested for Llama,
 Qwen2, Qwen3, OLMo2, Cohere and Phi). Models whose modeling file defines no such function
-(remote code) fall back to the Llama convention; an unrecognized signature is refused. Set <code>targets.kv_cache.qk_norm: skip</code>
-(or <code>targets.queries.qk_norm: skip</code>) to capture the raw projection without that normalization;
-records then carry <code>hook_point: self_attn.&lt;pre|post&gt;_rope_without_qk_norm</code>. Skipping requires
+(remote code) fall back to the Llama convention; an unrecognized signature is refused. Set
+<code>targets.kv_cache.qk_norm: skip</code> (or <code>targets.queries.qk_norm: skip</code>) to capture the raw
+projection without that normalization; records then carry <code>flags.qk_norm_applied: false</code>
+(<code>true</code> when the normalization is applied, <code>null</code> for models without one). Skipping requires
 hooks and is refused with attention-aware approximation and KV whitening, which need the
 tensors the model attends with. Hooks refuse attention modules with a normalization they cannot
 reproduce (an unrecognized <code>*norm*</code> child, or one without weights whose scope is ambiguous).</p>

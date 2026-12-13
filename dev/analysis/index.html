@@ -336,6 +336,8 @@
       
         
       
+        
+      
     
     
     
@@ -677,6 +679,34 @@
     
   
     Examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../limitations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Limitations
   
 
     
@@ -1096,9 +1126,9 @@ matrices.</p>
 per-column vectors for value minima, maxima, sign counts, mean, median, variance, standard
 deviation, and quartiles.</p>
 <h3 id="whole-layer-and-layer-group-matrices">Whole-layer and layer-group matrices<a class="headerlink" href="#whole-layer-and-layer-group-matrices" title="Permanent link">&para;</a></h3>
-<p>Extraction yields one matrix per head (<code>[tokens, d_head]</code>). <code>analysis.compose</code> chooses which
-matrices are analyzed for targets whose rows are tokens (<code>kv_cache.*</code>, <code>queries.Q</code>,
-<code>hidden_states</code>, <code>mlp_activations</code>):</p>
+<p>Extraction yields one matrix per unit: a head (<code>[tokens, d_head]</code>), or the whole layer for
+<code>hidden_states</code> and <code>mlp_activations</code>. <code>analysis.compose</code> chooses which matrices are analyzed for
+targets whose rows are tokens (<code>kv_cache.*</code>, <code>queries.Q</code>, <code>hidden_states</code>, <code>mlp_activations</code>):</p>
 <table>
 <thead>
 <tr>
@@ -1109,8 +1139,8 @@ matrices are analyzed for targets whose rows are tokens (<code>kv_cache.*</code>
 </thead>
 <tbody>
 <tr>
-<td><code>head</code> (default)</td>
-<td>one head, <code>[T, d_head]</code></td>
+<td><code>unit</code> (default)</td>
+<td>one unit (head), <code>[T, d_head]</code></td>
 <td>decoder layer</td>
 </tr>
 <tr>
@@ -1243,12 +1273,12 @@ calibration data:</p>
 <tr>
 <td><code>kv_cache.V</code></td>
 <td><code>‖A (V − V̂)‖_F / ‖A V‖_F</code>: attention-output error</td>
-<td>their causal attention probabilities <code>A</code> (<code>attention probabilities</code>)</td>
+<td>their causal attention probabilities <code>A</code> (<code>attention_probabilities</code>)</td>
 </tr>
 <tr>
 <td><code>weights.*</code></td>
 <td><code>‖(W − Ŵ) Xᵀ‖_F / ‖W Xᵀ‖_F</code>: projection-output error</td>
-<td>the inputs <code>X</code> that reached the projection (<code>&lt;name&gt; inputs</code>)</td>
+<td>the inputs <code>X</code> that reached the projection (<code>inputs</code>)</td>
 </tr>
 </tbody>
 </table>
@@ -1257,8 +1287,10 @@ error, so the curve (<code>frobenius_error</code>, <code>spectral_error</code>, 
 the weighted singular values. Whitening the cache needs <code>queries.Q</code> (and <code>kv_cache.K</code> for values)
 with post-RoPE queries and keys; configuration validation enforces it. Projection inputs are
 recorded by hooks during the forward pass of the sample that captures the weights; a run that
-selects only <code>weights.*</code> targets reads the first benchmark sample for that purpose. No weighted
-norm is defined for the other targets, which report <code>{"applied": false, "reason": ...}</code>.</p>
+selects only <code>weights.*</code> targets reads the first benchmark sample for that purpose. The
+target-level <code>whitening</code> block names that sample in <code>calibration_sample</code>, so the weighted
+curves of weights, which sit under <code>model_level</code>, stay traceable to their input. No weighted
+norm is defined for the other targets, which report <code>{"enabled": false, "reason": ...}</code>.</p>
 <h2 id="attention-aware-approximation-and-rope-comparison">Attention-aware approximation and RoPE comparison<a class="headerlink" href="#attention-aware-approximation-and-rope-comparison" title="Permanent link">&para;</a></h2>
 <p>Attention-aware analysis measures how KV approximation changes attention logits and causal attention outputs.
 Enable it with queries and keys selected; values add the attention-output metric:</p>
@@ -1281,11 +1313,14 @@ soft-capping (<code>softcap * tanh(logits / softcap)</code>, Gemma 2), and slidi
 Mixtral, Phi-3, Starcoder2, the local layers of Gemma 2/3, Cohere2, GPT-OSS and of Qwen2/3 with
 <code>use_sliding_window</code>): query <code>i</code> then sees keys <code>i - W &lt; j &lt;= i</code>. These are read from each
 attention module (falling back to the model configuration), and the block records them under
-<code>attention_model</code> when a layer departs from plain causal <code>1/sqrt(d_head)</code> attention. Layers with
-an attention feature that is not reproduced (attention sinks, bidirectional or chunked attention)
-are refused with an error instead of reporting another attention's errors. Logit errors measure
-the raw scores <code>Q Kᵀ</code> over every query/key pair, before scaling, soft-capping and masking, so they
-do not depend on the attention model.</p>
+<code>attention_model</code> when a layer departs from plain causal <code>1/sqrt(d_head)</code> attention. If a layer
+has an attention feature that is not reproduced (attention sinks, bidirectional or chunked
+attention), attention outputs are skipped for the whole block instead of reporting another
+attention's errors: their curves are <code>null</code> and <code>attention_output_reason</code> names the layer and
+the feature. Whitened <code>kv_cache.V</code> curves are skipped the same way (<code>whitening.enabled: false</code>
+with that reason). Logit errors measure the raw scores <code>Q Kᵀ</code> over every query/key pair, before
+scaling, soft-capping and masking, so they do not depend on the attention model and are always
+computed.</p>
 <p>Cost: logit errors use Gram matrices and never form the <code>[T, T]</code> logits. Attention outputs are
 computed in float64 for the exact keys/values and every approximation, by blocks of 512 query
 rows that only read the keys before them (and, with a sliding window, after the window start of
@@ -1301,14 +1336,14 @@ before RoPE and rotate the approximation to compute the logits:</p>
 <a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="w">  </span><span class="nt">center</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">column</span><span class="w">                  </span><span class="c1"># optional: approximate K - 1 muᵀ, add mu back</span>
 <a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="w">  </span><span class="nt">attention_aware</span><span class="p">:</span>
 <a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="w">    </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
-<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="w">    </span><span class="nt">key_space</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">pre_rope</span>
+<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="w">    </span><span class="nt">key_space</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">pre</span>
 </code></pre></div>
 <p>The hooks keep the rotation of each layer (the forward's <code>cos</code>/<code>sin</code> with the model's own
 <code>apply_rotary_pos_emb</code>, so interleaved and partial RoPE are handled); the exact keys and every
 approximation are rotated in float64 before the logit and output errors (in float32 for models
 whose rotation casts to float32 itself, such as Cohere: a relative rounding of about 1e-7). Values are never
-rotated. <code>key_space: pre_rope</code> requires <code>targets.kv_cache.rope: pre</code>, and the default
-<code>post_rope</code> requires post-RoPE queries and keys: logits mixing pre- and post-RoPE operands are
+rotated. <code>key_space: pre</code> requires <code>targets.kv_cache.rope: pre</code>, and the default
+<code>post</code> requires post-RoPE queries and keys: logits mixing pre- and post-RoPE operands are
 refused. The reconstruction curves of <code>kv_cache.K</code> are then those of the pre-RoPE keys.</p>
 <p>Pre- and post-RoPE spectra are compared in one run: the pre-RoPE capture is also rotated by
 the model's own RoPE (the rotation recorded by the hooks, no second forward), and both are
@@ -1322,8 +1357,7 @@ composed and analyzed the same way under each target's <code>rope_comparison</co
 </code></pre></div>
 <p>It applies to <code>kv_cache.K</code> and <code>queries.Q</code> captured with <code>rope: pre</code> (at least one is
 required). RoPE rotates each token row, so Frobenius norms match; the spectrum, stable and
-effective ranks are what changes. Two separate captures can still be compared with
-<code>tensor_spectra.approx.compare_rope_spectra(pre, post)</code>.</p>
+effective ranks are what changes.</p>
 <h2 id="json-and-npz-result-logging">JSON and NPZ result logging<a class="headerlink" href="#json-and-npz-result-logging" title="Permanent link">&para;</a></h2>
 <p>The logger wraps an analysis tree in the schema-versioned reproducibility envelope and partitions
 activation targets from static model-level targets:</p>
@@ -1332,7 +1366,10 @@ activation targets from static model-level targets:</p>
 <a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="n">output_path</span> <span class="o">=</span> <span class="n">write</span><span class="p">(</span><span class="n">result</span><span class="p">,</span> <span class="n">config</span><span class="p">,</span> <span class="n">sample</span><span class="o">=</span><span class="n">sample</span><span class="p">)</span>
 <a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="n">reloaded</span> <span class="o">=</span> <span class="n">read</span><span class="p">(</span><span class="n">output_path</span><span class="p">)</span>
 </code></pre></div>
-<p>Documents use schema version <code>2.0.0</code> and validate against the JSON Schema bundled with the package.
+<p>Documents use schema version <code>3.0.0</code> and validate against the JSON Schema bundled with the package.
+The major version changes when fields are renamed or removed, the minor version when optional
+fields are added; readers accept every minor version of their major version, and <code>read</code> upgrades
+documents written by TensorSpectra 0.x (schema <code>2.x</code>) on load (<code>logging.upgrade_document</code>).
 The logger records the resolved config and hash, environment, timestamp, selected targets, sample
 identity, optional model metadata, aggregates, and failures. NumPy/PyTorch values are converted
 safely; non-finite JSON numbers become <code>null</code> with a neighboring <code>*_non_finite</code> flag.</p>

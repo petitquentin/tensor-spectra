@@ -18,7 +18,7 @@
         <link rel="prev" href="../visualization/">
       
       
-        <link rel="next" href="../model-analysis-output/">
+        <link rel="next" href="../limitations/">
       
       
         
@@ -336,6 +336,8 @@
       
         
       
+        
+      
     
     
     
@@ -574,6 +576,34 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../limitations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Limitations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -873,7 +903,7 @@ scale them to available hardware.</p>
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>bash<span class="w"> </span>examples/improved/full/run.sh<span class="w"> </span>qwen25_14b<span class="w">   </span><span class="c1"># sweep up to the model context limit</span>
 </code></pre></div>
 <p>All presets include <code>singular_values_depth</code> (largest/smallest values) and
-<code>singular_value_ratio_depth</code> (their ratio) by default. They analyze Q/K/V and
+<code>condition_number_depth</code> (their ratio, the condition number) by default. They analyze Q/K/V and
 hidden states over lengths 32–2048 and share <code>examples/improved/_run.sh</code>.
 Each model has separate result and figure directories. The Qwen 14B preset saves length-scoped
 results in <code>runs/improved/qwen25-14B/</code>, and renders combined PNG figures directly into
@@ -940,13 +970,13 @@ still regenerates the latest figures from the saved result.</p>
         
         
           
-          <a href="../model-analysis-output/" class="md-footer__link md-footer__link--next" aria-label="Next: Result document">
+          <a href="../limitations/" class="md-footer__link md-footer__link--next" aria-label="Next: Limitations">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Result document
+                Limitations
               </div>
             </div>
             <div class="md-footer__button md-icon">

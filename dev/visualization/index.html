@@ -336,6 +336,8 @@
       
         
       
+        
+      
     
     
     
@@ -638,6 +640,34 @@
     
   
     Examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../limitations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Limitations
   
 
     
@@ -1002,7 +1032,7 @@ scientific comparisons rather than individual matrix traces:</p>
 </ul>
 <p>Plots that require a single matrix population select the longest requested model/length condition
 and state it in the title; they never silently pool different sequence lengths. Use
-<code>--sequence-lengths</code> or <code>figures.filters.sequence_lengths</code> to choose another condition.</p>
+<code>--sequence-lengths</code> (<code>ViewFilters(sequence_lengths=...)</code> from Python) to choose another condition.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>tensor_spectra<span class="w"> </span>figures<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span>--input<span class="w"> </span>runs/experiment/result.json<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span>--format<span class="w"> </span>png<span class="w"> </span><span class="se">\</span>
@@ -1023,11 +1053,11 @@ by target, model, sequence length, layer, or unit:</p>
 model/length condition: the mean over units and samples (prompts), with a min-max band
 (<code>--band quantile</code> for 10-90%). A metric is a dotted path into a unit result:</p>
 <ul>
-<li><code>singular_values.&lt;k&gt;</code>: σ_k (1-based); <code>centered.singular_values.&lt;k&gt;</code> for the column-centered
+<li><code>singular_values.&lt;k&gt;</code>: σ_k (1-based); <code>centered_spectrum.singular_values.&lt;k&gt;</code> for the column-centered
   spectrum (<code>analysis.offset.centered_spectrum</code>);</li>
 <li>any stored scalar, e.g. <code>sigma_ratios.10</code> (κ = σ₁/σ₁₀ with <code>analysis.sigma_ratios: [10]</code>),
   <code>offset.cos_u1_ones</code>, <code>offset.bias.to_sigma1</code>, <code>offset.mean_to_sigma1</code>,
-  <code>centered.sigma_ratios.10</code>, <code>energy_rank.0.95</code>, <code>centered.energy_rank.0.99</code>,
+  <code>centered_spectrum.sigma_ratios.10</code>, <code>energy_rank.0.95</code>, <code>centered_spectrum.energy_rank.0.99</code>,
   <code>rank.effective_entropy</code>.</li>
 </ul>
 <p>The default is <code>singular_values.1</code>. <code>--depth relative</code> puts every layer at the mean of its source
@@ -1040,7 +1070,7 @@ for one condition, colored by depth, beside the centered spectrum when it was st
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span>--out<span class="w"> </span>figures/kappa<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">  </span>--only<span class="w"> </span>metric_depth<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">  </span>--targets<span class="w"> </span>kv_cache.K<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">  </span>--metrics<span class="w"> </span>singular_values.1<span class="w"> </span>singular_values.10<span class="w"> </span>sigma_ratios.10<span class="w"> </span>centered.sigma_ratios.10<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">  </span>--metrics<span class="w"> </span>singular_values.1<span class="w"> </span>singular_values.10<span class="w"> </span>sigma_ratios.10<span class="w"> </span>centered_spectrum.sigma_ratios.10<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="w">  </span>--depth<span class="w"> </span>relative
 </code></pre></div>
 <p><code>--format dat</code> writes the data of <code>metric_depth</code>, <code>layer_spectra</code>, <code>occupied_levels</code> and
@@ -1058,7 +1088,7 @@ for <code>\addplot table</code> in pgfplots (<code>%</code> lines are comments; 
   (<code>left</code>, <code>right</code>) and bit width; the <code>%</code> header names the rank.</li>
 <li><code>&lt;target&gt;__rope_comparison__&lt;model&gt;__s&lt;length&gt;.dat</code>: the columns of <code>metric_depth</code>, for the
   metrics <code>pre.&lt;metric&gt;</code>, <code>post.&lt;metric&gt;</code> and <code>spectrum_relative_change</code>
-  (<code>pre_stable_rank_mean</code>, <code>post_sigma_ratios_10_max</code>); the <code>%</code> header lists them.</li>
+  (<code>pre_rank_stable_mean</code>, <code>post_sigma_ratios_10_max</code>); the <code>%</code> header lists them.</li>
 </ul>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="c">% \usepgfplotslibrary{fillbetween}</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="k">\pgfplotstableread</span><span class="nb">{</span>kv<span class="nb">_</span>cache.K<span class="nb">__</span>metric<span class="nb">_</span>depth<span class="nb">__</span>Qwen<span class="nb">_</span>Qwen2.5-7B<span class="nb">__</span>s16384.dat<span class="nb">}</span><span class="k">\qwen</span>
@@ -1119,7 +1149,7 @@ out without a warning.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>tensor_spectra<span class="w"> </span>figures<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="w">  </span>--input<span class="w"> </span>runs/experiment/result.json<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="w">  </span>--out<span class="w"> </span>figures/per-layer-svd<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="w">  </span>--only<span class="w"> </span>singular_values_depth,singular_value_ratio_depth
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="w">  </span>--only<span class="w"> </span>singular_values_depth,condition_number_depth
 </code></pre></div>
 <p>This writes endpoint and largest-to-smallest ratio plots per target, model, and
 sequence length, with median curves
@@ -1192,8 +1222,8 @@ of 256 and 1024 tokens; outputs keep singular values (<code>spectra</code> verbo
 <p><code>metric_depth</code> is drawn once per metric family (<code>viz.report.METRIC_FAMILIES</code>): <code>singular_values</code>
 (σ₁, σ₂, σ₁₀, σ₃₂), <code>conditioning</code> (κ, σ₁/σ_k), <code>rank</code> (stable, entropy, energy and numerical
 ranks), <code>norms</code> (spectral, Frobenius, nuclear, coherence), <code>decay</code> (power-law α, R²), <code>offset</code>
-(mean and bias diagnostics) and <code>centered</code> (column-centered spectrum). Paths a target does not
-store are left out of its panels; figures with no data are listed under "skipped" in the index.</p>
+(mean and bias diagnostics) and <code>centered_spectrum</code> (column-centered spectrum). Paths a target
+does not store are left out of its panels; figures with no data are listed under "skipped" in the index.</p>
 <p>Options: <code>--runs main,layer</code> selects runs, <code>--targets kv_cache.K queries.Q</code> restricts every
 run, <code>--pgf</code> also writes PGF figures, <code>--dpi</code> sets PNG resolution (150). Any <code>--dotted.path
 VALUE</code> override is applied to every run after the full-analysis settings (e.g.
