@@ -9,6 +9,13 @@ options, result fields, or import paths, and every such change is listed under *
 Result documents keep `schema_version` 2.0.0 since 0.3.0; new fields are optional, so documents
 written by an earlier 0.x version still load.
 
+## [Unreleased]
+
+### Added
+
+- A documentation gallery (`docs/gallery.md`) of example figures from a full analysis of
+  Qwen2.5-0.5B-Instruct, with the commands that draw them; `examples/gallery.sh` regenerates them.
+
 ## [0.9.0] - 2026-12-12
 
 ### Added
