@@ -204,8 +204,10 @@ error, so the curve (`frobenius_error`, `spectral_error`, `energy_retained`, `k_
 the weighted singular values. Whitening the cache needs `queries.Q` (and `kv_cache.K` for values)
 with post-RoPE queries and keys; configuration validation enforces it. Projection inputs are
 recorded by hooks during the forward pass of the sample that captures the weights; a run that
-selects only `weights.*` targets reads the first benchmark sample for that purpose. No weighted
-norm is defined for the other targets, which report `{"applied": false, "reason": ...}`.
+selects only `weights.*` targets reads the first benchmark sample for that purpose. The
+target-level `whitening` block names that sample in `calibration_sample`, so the weighted
+curves of weights, which sit under `model_level`, stay traceable to their input. No weighted
+norm is defined for the other targets, which report `{"enabled": false, "reason": ...}`.
 
 ## Attention-aware approximation and RoPE comparison
 
@@ -235,11 +237,14 @@ soft-capping (`softcap * tanh(logits / softcap)`, Gemma 2), and sliding-window m
 Mixtral, Phi-3, Starcoder2, the local layers of Gemma 2/3, Cohere2, GPT-OSS and of Qwen2/3 with
 `use_sliding_window`): query `i` then sees keys `i - W < j <= i`. These are read from each
 attention module (falling back to the model configuration), and the block records them under
-`attention_model` when a layer departs from plain causal `1/sqrt(d_head)` attention. Layers with
-an attention feature that is not reproduced (attention sinks, bidirectional or chunked attention)
-are refused with an error instead of reporting another attention's errors. Logit errors measure
-the raw scores `Q Kᵀ` over every query/key pair, before scaling, soft-capping and masking, so they
-do not depend on the attention model.
+`attention_model` when a layer departs from plain causal `1/sqrt(d_head)` attention. If a layer
+has an attention feature that is not reproduced (attention sinks, bidirectional or chunked
+attention), attention outputs are skipped for the whole block instead of reporting another
+attention's errors: their curves are `null` and `attention_output_reason` names the layer and
+the feature. Whitened `kv_cache.V` curves are skipped the same way (`whitening.enabled: false`
+with that reason). Logit errors measure the raw scores `Q Kᵀ` over every query/key pair, before
+scaling, soft-capping and masking, so they do not depend on the attention model and are always
+computed.
 
 Cost: logit errors use Gram matrices and never form the `[T, T]` logits. Attention outputs are
 computed in float64 for the exact keys/values and every approximation, by blocks of 512 query

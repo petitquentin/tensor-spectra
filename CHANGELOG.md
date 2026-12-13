@@ -23,9 +23,16 @@ import paths that changed here will not change again before 2.0.
 - `viz.data.rope_comparison_table`.
 - A documentation gallery (`docs/gallery.md`) of example figures from a full analysis of
   Qwen2.5-0.5B-Instruct, with the commands that draw them; `examples/gallery.sh` regenerates them.
+- `approximation.low_rank.whitening.calibration_sample` on whitened targets: the benchmark sample
+  (`sample_id`, `task`, `source_index`, `sequence_length`, `token_length_actual`) whose forward
+  pass provided the calibration data. Weight targets, stored under `model_level`, were not
+  traceable to the sample that calibrated them.
+- [Limitations](docs/limitations.md) page: what TensorSpectra refuses or approximates, and what
+  to do instead.
 
 ### Changed
 
+- PyPI classifier `Development Status :: 5 - Production/Stable` (was `3 - Alpha`).
 - Result documents use `schema_version` **3.0.0**. Readers accept every `3.x`; the major version
   changes only when fields are renamed or removed. The checkpoint format is 3: checkpoints
   written by 0.x are not resumed.
@@ -63,6 +70,14 @@ import paths that changed here will not change again before 2.0.
   from `tensor_spectra.pipeline`. `tensor_spectra.cli` exports `main` only.
 - `approx.compare_rope_spectra`: use `analysis.rope_comparison`, which compares one pre-RoPE
   capture with its rotation in a single run.
+
+### Fixed
+
+- A layer whose attention cannot be recomputed (attention sinks, bidirectional or chunked
+  attention) no longer fails the attention-aware analysis or, with whitening, the whole
+  `kv_cache.V` target: attention-output errors are `null` with `attention_output_reason`, logit
+  errors are still computed, and whitened `kv_cache.V` curves report `enabled: false` with the
+  reason.
 
 ## [0.9.0] - 2026-12-12
 

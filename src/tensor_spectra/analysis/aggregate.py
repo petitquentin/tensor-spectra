@@ -318,6 +318,11 @@ def _approximation(targets: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
                 if (model := functional[0].get("attention_model"))
                 else {}
             ),
+            **(
+                {"attention_output_reason": reason}
+                if (reason := functional[0].get("attention_output_reason"))
+                else {}
+            ),
             "low_rank": curve_stats([item["low_rank"] for item in functional], "ranks", metrics),
             "quantization": curve_stats(
                 [item["quantization"] for item in functional], "bits", metrics

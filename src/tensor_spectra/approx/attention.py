@@ -4,6 +4,7 @@ sliding-window masks (:class:`~tensor_spectra.extraction.AttentionSpec`)."""
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable, Mapping
 
 import torch
 
@@ -14,12 +15,30 @@ class UnsupportedAttentionError(ValueError):
     """Raised when a layer's attention has a feature that is not reproduced."""
 
 
+def unsupported_attention(
+    specs: Mapping[int, AttentionSpec] | None, layers: Iterable[int]
+) -> str | None:
+    """Why the attention of one of ``layers`` cannot be recomputed faithfully, or ``None``.
+
+    Analyses that recompute attention (attention outputs, value whitening) are skipped with
+    this reason rather than reporting another attention's errors.
+    """
+    for layer in sorted(set(layers)):
+        spec = (specs or {}).get(layer)
+        if spec is not None and spec.unsupported is not None:
+            return (
+                f"layer {layer} uses {spec.unsupported}, which attention recomputation does "
+                "not model"
+            )
+    return None
+
+
 def check_supported(spec: AttentionSpec | None, layer: int) -> None:
     """Refuse a layer whose attention cannot be recomputed faithfully."""
-    if spec is not None and spec.unsupported is not None:
+    reason = unsupported_attention({layer: spec} if spec is not None else None, [layer])
+    if reason is not None:
         raise UnsupportedAttentionError(
-            f"layer {layer} uses {spec.unsupported}, which attention recomputation does not "
-            "model: attention-aware errors and value whitening would not match the model"
+            f"{reason}: attention-aware errors and value whitening would not match the model"
         )
 
 

@@ -113,7 +113,8 @@ class AttentionSpec:
     ``sliding_window = W``, query ``i`` only sees keys ``j`` with ``i - W < j <= i`` (the Hugging
     Face convention). ``unsupported`` names an attention feature that this model does not
     capture (attention sinks, bidirectional or chunked attention): analyses that recompute
-    attention refuse such a layer instead of reporting a different attention.
+    attention (attention outputs, value whitening) are skipped with a reason instead of
+    reporting a different attention.
     """
 
     scaling: float | None = None

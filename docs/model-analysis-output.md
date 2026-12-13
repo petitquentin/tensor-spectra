@@ -383,6 +383,13 @@ With `approximation.low_rank.whiten`, target-level and per-record low-rank outpu
   weighted by the projection inputs).
 - `side`: `right` (columns weighted) or `left` (rows weighted).
 - `sample_count` (per record): number of calibration samples (rows of the weighting).
+- `calibration_sample` (target level, written by the `run` command): the benchmark sample whose
+  forward pass provided the calibration data, with the fields of a sample entry: `sample_id`, `task`,
+  `source_index`, `sequence_length`, `token_length_actual`. Activation targets are calibrated by
+  the sample that holds them. Weight targets (under `model_level`) are calibrated by the sample
+  that captured them: the first one, or the next one if their capture failed. In a run that
+  selects only weight targets, the sample is read for calibration only and `sample_id` is `null`.
+  Absent when the analysis API is called on bundles without a sample (`analysis.run`).
 - `frobenius_error`, `spectral_error`, `energy_retained`: curves in the weighted norm.
 - `k_0.95` (per record) / `k_0.95_mean` (target level): weighted 95% energy rank.
 
@@ -470,6 +477,9 @@ The block records:
 - `enabled`: whether the calculation ran.
 - `reason`: explanation when disabled.
 - `has_values`: whether value-cache matrices were available.
+- `attention_output_reason` (only when values were available but attention outputs were not
+  computed): why, naming the first layer whose attention cannot be recomputed and its feature
+  (e.g. attention sinks). Logit errors are still computed.
 - `key_space` (only with `key_space: pre`, value `pre`): keys were approximated before
   RoPE and rotated for the logits.
 - `centered` (only with `approximation.center: column`): KV matrices were
@@ -483,11 +493,12 @@ The block records:
 - `low_rank.ranks`: resolved low-rank curve ranks.
 - `low_rank.logit_error`: mean relative attention-logit error curve.
 - `low_rank.attention_output_error`: mean relative causal attention-output error
-  curve, or `null` values when `kv_cache.V` is absent.
+  curve, or `null` values when `kv_cache.V` is absent or `attention_output_reason` is set.
 - `quantization.bits`: tested quantization bit widths.
 - `quantization.logit_error`: mean relative attention-logit error curve.
 - `quantization.attention_output_error`: mean relative causal attention-output
-  error curve, or `null` values when `kv_cache.V` is absent.
+  error curve, or `null` values when `kv_cache.V` is absent or `attention_output_reason` is
+  set.
 - `records`: per-layer and per-query-head functional approximation records.
 
 Each attention-aware record contains `layer`, `query_unit`, `kv_unit`,

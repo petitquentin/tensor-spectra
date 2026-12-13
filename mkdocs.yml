@@ -27,6 +27,7 @@ nav:
       - Analyses: analysis.md
       - Figures and explorer: visualization.md
       - Examples: examples.md
+      - Limitations: limitations.md
   - Reference:
       - Result document: model-analysis-output.md
   - Development:

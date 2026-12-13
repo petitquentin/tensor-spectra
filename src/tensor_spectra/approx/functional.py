@@ -12,9 +12,9 @@ import torch
 from tensor_spectra.approx.attention import (
     attention_logits,
     attention_probabilities,
-    check_supported,
     first_visible_key,
     mask_outside_window_,
+    unsupported_attention,
 )
 from tensor_spectra.approx.low_rank import (
     _matrix,
@@ -284,9 +284,11 @@ def analyze_attention_aware(
     # Logit errors compare raw scores Q K^T and do not depend on how the model turns them into
     # probabilities; attention outputs do (scaling, soft-capping, sliding window).
     specs = key_bundle.attention or query_bundle.attention or {}
-    if values is not None:
-        for layer in sorted(queries):
-            check_supported(specs.get(layer), layer)
+    # Attention outputs recompute the softmax: a layer whose attention is not reproduced skips
+    # them for the whole block (logit errors are still measured), so means stay comparable.
+    output_reason = unsupported_attention(specs, queries) if values is not None else None
+    if output_reason is not None:
+        values = None
     d_head = query_bundle.records[0].matrix.shape[1]
     rank_ceiling = min(record.matrix.shape[1] for record in key_bundle.records)
     ranks = resolve_ranks(config.approximation.low_rank.ranks, (rank_ceiling, rank_ceiling))
@@ -412,6 +414,7 @@ def analyze_attention_aware(
         **({"key_space": "pre"} if pre_rope else {}),
         **({"attention_model": attention_model} if attention_model is not None else {}),
         "has_values": value_bundle is not None,
+        **({"attention_output_reason": output_reason} if output_reason is not None else {}),
         "low_rank": {
             "ranks": ranks,
             "logit_error": mean_curve("low_rank", "logit_error"),

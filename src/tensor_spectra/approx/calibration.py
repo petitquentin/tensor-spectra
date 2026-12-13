@@ -13,6 +13,10 @@ instead of the raw Frobenius norm (ASVD / SVD-LLM style):
   calibration inputs ``X`` that reached the projection during the forward pass (right/column
   weighting). The weights plugin captures them in ``TargetBundle.calibration``.
 
+All of them come from the forward pass of one benchmark sample; the provider carries its
+description (:class:`~tensor_spectra.results.CalibrationSample`) when the caller knows it, and
+whitening blocks report it as ``calibration_sample``.
+
 No input-weighted norm is defined for the other targets; they report why.
 """
 
@@ -25,9 +29,14 @@ from typing import Literal
 
 import torch
 
-from tensor_spectra.approx.attention import attention_probabilities, check_supported
+from tensor_spectra.approx.attention import (
+    attention_probabilities,
+    check_supported,
+    unsupported_attention,
+)
 from tensor_spectra.config import TensorSpectraConfig
 from tensor_spectra.extraction import AttentionSpec, MatrixRecord, TargetBundle
+from tensor_spectra.results import CalibrationSample
 
 Side = Literal["left", "right"]
 
@@ -105,11 +114,21 @@ def _readers(query_count: int, kv_count: int, kv_index: int) -> range:
 
 
 class CalibrationProvider:
-    """Resolve the whitening calibration of each record from one sample's bundles."""
+    """Resolve the whitening calibration of each record from one sample's bundles.
 
-    def __init__(self, bundles: Mapping[str, TargetBundle], config: TensorSpectraConfig):
+    ``sample`` describes the benchmark sample whose forward pass produced ``bundles``; it is
+    ``None`` when the caller does not know it (e.g. synthetic bundles).
+    """
+
+    def __init__(
+        self,
+        bundles: Mapping[str, TargetBundle],
+        config: TensorSpectraConfig,
+        sample: CalibrationSample | None = None,
+    ):
         self._bundles = dict(bundles)
         self._config = config
+        self.sample = sample
         query_bundle = self._bundles.get("queries.Q")
         key_bundle = self._bundles.get("kv_cache.K")
         self._queries = _by_layer(query_bundle) if query_bundle is not None else None
@@ -130,7 +149,9 @@ class CalibrationProvider:
         if target == "kv_cache.V":
             if self._queries is None or self._keys is None:
                 return "requires captured queries.Q and kv_cache.K"
-            return None
+            values = self._bundles.get(target)
+            layers = [] if values is None else [record.layer for record in values.records]
+            return unsupported_attention(self._attention, layers)
         if target.startswith("weights."):
             bundle = self._bundles.get(target)
             if bundle is None or not bundle.calibration:

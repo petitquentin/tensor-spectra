@@ -221,6 +221,8 @@ def analyze_bundle_approximation(
                 if (curve := _mean_curve(whitened, "whitening", key))
             },
         }
+        if provider.sample is not None:
+            low_rank_aggregate["whitening"]["calibration_sample"] = dict(provider.sample)
     elif skipped_whitening is not None:
         low_rank_aggregate["whitening"] = dict(skipped_whitening)
     quantization_aggregate = {

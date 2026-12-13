@@ -531,26 +531,48 @@ def test_recomputed_attention_matches_the_model_output(family: str) -> None:
     assert aggregated["attention_model"] == result["attention_model"]
 
 
-def test_unsupported_attention_is_refused_only_for_attention_outputs() -> None:
+def test_unsupported_attention_skips_only_what_recomputes_attention() -> None:
     from dataclasses import replace
 
-    from tensor_spectra.approx.attention import UnsupportedAttentionError
+    from tensor_spectra.analysis.aggregate import aggregate_target
     from tensor_spectra.extraction import AttentionSpec
 
     generator = torch.Generator().manual_seed(8)
-    matrices = [[torch.randn((8, 4), generator=generator)] for _ in range(1)]
-    sinks = {0: AttentionSpec(unsupported="attention sinks")}
+    matrices = [[torch.randn((8, 4), generator=generator)] for _ in range(2)]
+    sinks = {0: AttentionSpec(), 1: AttentionSpec(unsupported="attention sinks")}
     bundles = {
         "queries.Q": _bundle("queries.Q", matrices),
         "kv_cache.K": replace(_bundle("kv_cache.K", matrices), attention=sinks),
         "kv_cache.V": _bundle("kv_cache.V", matrices),
     }
     config = _functional_config()
-    with pytest.raises(UnsupportedAttentionError, match="attention sinks"):
-        analyze_attention_aware(bundles, config)
-    without_values = {name: bundles[name] for name in ("queries.Q", "kv_cache.K")}
-    result = analyze_attention_aware(without_values, config)
-    assert result["enabled"] is True and "attention_model" in result
+    config.approximation.low_rank.whiten = True
+    reason = "layer 1 uses attention sinks, which attention recomputation does not model"
+
+    # Attention outputs are skipped; logit errors, which do not recompute attention, are kept.
+    result = analyze_attention_aware(bundles, config)
+    without_values = analyze_attention_aware(
+        {name: bundles[name] for name in ("queries.Q", "kv_cache.K")}, config
+    )
+    assert result["enabled"] is True and result["has_values"] is True
+    assert result["attention_output_reason"] == reason
+    assert "attention_output_reason" not in without_values
+    for section in ("low_rank", "quantization"):
+        assert result[section]["logit_error"] == without_values[section]["logit_error"]
+        assert all(value is None for value in result[section]["attention_output_error"])
+
+    # Value whitening is skipped with the same reason; the rest of kv_cache.V is analyzed.
+    targets = run(bundles, config)["targets"]
+    values = targets["kv_cache.V"]
+    assert values["approximation"]["low_rank"]["whitening"] == {"enabled": False, "reason": reason}
+    assert all(
+        record["low_rank"]["whitening"] == {"enabled": False, "reason": reason}
+        for record in values["approximation"]["records"]
+    )
+    assert values["approximation"]["low_rank"]["frobenius_error"]
+    assert targets["kv_cache.K"]["approximation"]["low_rank"]["whitening"]["enabled"] is True
+    aggregated = aggregate_target([targets["kv_cache.K"]], config)["approximation"]
+    assert aggregated["attention_aware"]["attention_output_reason"] == reason
 
 
 def test_sliding_window_cache_is_refused_with_a_pointer_to_hooks() -> None:

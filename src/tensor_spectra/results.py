@@ -248,6 +248,20 @@ class LayerResult(_LayerResultRequired, total=False):
     """``per_unit`` granularity only."""
 
 
+class CalibrationSample(TypedDict):
+    """Benchmark sample whose forward pass provided whitening calibration data.
+
+    Written as ``approximation.low_rank.whitening.calibration_sample`` of whitened targets;
+    ``sample_id`` is ``None`` when the sample was read only for calibration (model-only runs).
+    """
+
+    sample_id: int | None
+    task: str
+    source_index: int
+    sequence_length: int
+    token_length_actual: int
+
+
 class _TargetResultRequired(TypedDict):
     static: bool
     axes: dict[str, str]

@@ -249,6 +249,71 @@ def test_static_target_failing_with_the_first_sample_is_retried_once(tmp_path, m
     ]
 
 
+def test_whitening_records_its_calibration_sample(tmp_path, monkeypatch) -> None:
+    from tensor_spectra.extraction.targets.weights import WeightsPlugin
+
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    original = WeightsPlugin.extract_static
+    calls: list[int] = []
+
+    def fail_first(self, *args, **kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("weights unavailable")
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(WeightsPlugin, "extract_static", fail_first)
+    config = _config(
+        str(tmp_path),
+        "run",
+        "--targets.selected",
+        "[kv_cache.K, queries.Q, weights.q_proj]",
+        "--approximation.low_rank.whiten",
+        "true",
+    )
+    document = read(pipeline_run.run_pipeline(config).output_path)
+
+    def described(sample):
+        keys = ("sample_id", "task", "source_index", "sequence_length", "token_length_actual")
+        return {key: sample[key] for key in keys}
+
+    # The weights failed with sample 0: their calibration inputs come from sample 1.
+    weights = document["model_level"]["targets"]["weights.q_proj"]
+    whitening = weights["approximation"]["low_rank"]["whitening"]
+    assert whitening["source"] == "inputs"
+    assert whitening["calibration_sample"] == described(document["samples"][1])
+    # Activation targets are calibrated by the sample that holds them.
+    for sample in document["samples"]:
+        key_whitening = sample["targets"]["kv_cache.K"]["approximation"]["low_rank"]["whitening"]
+        assert key_whitening["calibration_sample"] == described(sample)
+
+
+def test_model_only_whitening_records_the_sample_read_for_calibration(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    config = _config(
+        str(tmp_path),
+        "run",
+        "--targets.selected",
+        "[weights.q_proj]",
+        "--approximation.low_rank.whiten",
+        "true",
+    )
+    document = read(pipeline_run.run_pipeline(config).output_path)
+
+    assert document["samples"] == []
+    whitening = document["model_level"]["targets"]["weights.q_proj"]["approximation"]["low_rank"][
+        "whitening"
+    ]
+    calibration = whitening["calibration_sample"]
+    assert calibration["sample_id"] is None  # read for calibration only, not analyzed
+    assert calibration["task"] == "repeated-tokens"
+    assert calibration["sequence_length"] == 8
+    assert calibration["token_length_actual"] == 8
+    assert isinstance(calibration["source_index"], int)
+
+
 def test_failing_attention_aware_analysis_is_recorded_not_raised(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("HF_HUB_OFFLINE", "1")
 

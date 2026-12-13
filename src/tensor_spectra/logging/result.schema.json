@@ -783,7 +783,17 @@
           ],
           "properties": {
             "low_rank": {
-              "type": "object"
+              "type": "object",
+              "properties": {
+                "whitening": {
+                  "type": "object",
+                  "properties": {
+                    "calibration_sample": {
+                      "$ref": "#/$defs/calibrationSample"
+                    }
+                  }
+                }
+              }
             },
             "quantization": {
               "type": "object"
@@ -835,6 +845,42 @@
         },
         "_non_finite$": {
           "const": true
+        }
+      }
+    },
+    "calibrationSample": {
+      "type": "object",
+      "description": "Benchmark sample whose forward pass provided whitening calibration data; sample_id is null when the sample was read only for calibration (model-only runs).",
+      "required": [
+        "sample_id",
+        "task",
+        "source_index",
+        "sequence_length",
+        "token_length_actual"
+      ],
+      "properties": {
+        "sample_id": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "task": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_index": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sequence_length": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "token_length_actual": {
+          "type": "integer",
+          "minimum": 1
         }
       }
     }

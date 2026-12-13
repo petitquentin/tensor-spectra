@@ -65,6 +65,7 @@ print(outcome.output_path)
 | [Analyses](analysis.md) | Spectral engine, cross-layer similarity, approximation, result logging |
 | [Figures and explorer](visualization.md) | Static figure catalogue and the web explorer |
 | [Examples](examples.md) | Real-model example scripts and presets |
+| [Limitations](limitations.md) | What is refused or approximated, and what to do instead |
 | [Result document](model-analysis-output.md) | Field-by-field reference of the result document |
 | [Architecture](architecture.md) | Pipeline, module map, data model, and how to extend the library |
 | [Changelog](../CHANGELOG.md) | Changes in each release |

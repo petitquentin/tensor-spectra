@@ -25,6 +25,7 @@ from tensor_spectra.extraction import TargetBundle, capture_targets, default_reg
 from tensor_spectra.logging import LoggedSample, result_path, write_many
 from tensor_spectra.models import describe, input_device, load_model_and_tokenizer
 from tensor_spectra.pipeline.checkpoint import CheckpointStore, SampleCheckpoint
+from tensor_spectra.results import CalibrationSample
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,17 +111,29 @@ def _failure(sample_id: int | None, target: str | None, stage: str, error: str) 
     return {"sample_id": sample_id, "target": target, "stage": stage, "error": error}
 
 
+def _calibration_sample(sample: BenchmarkSample, sample_id: int | None) -> CalibrationSample:
+    """Describe the sample whose forward pass captured a set of bundles."""
+    return {
+        "sample_id": sample_id,
+        "task": sample.task,
+        "source_index": sample.source_index,
+        "sequence_length": sample.target_length,
+        "token_length_actual": sample.actual_length,
+    }
+
+
 def _analyze_bundles(
     bundles: dict[str, TargetBundle],
     config: TensorSpectraConfig,
     failures: list[dict[str, Any]],
     *,
     sample_id: int | None,
+    calibration_sample: CalibrationSample | None,
 ) -> tuple[dict[str, Any], int]:
     """Analyze each target in isolation (a failing target does not sink the sample)."""
     analyzed_targets: dict[str, Any] = {}
     matrix_count = 0
-    calibration = calibration_for(bundles, config)
+    calibration = calibration_for(bundles, config, calibration_sample)
     for target, bundle in bundles.items():
         try:
             analyzed_targets[target] = analyze_target(bundle, config, calibration)
@@ -175,15 +188,21 @@ def _analyze_and_checkpoint(
     *,
     sample_id: int | None,
     extraction_errors: dict[str, str],
+    calibration_sample: CalibrationSample | None,
 ) -> SampleCheckpoint:
     """Analyze one sample's bundles and checkpoint it unless some extraction failed.
 
     A sample with failed extractions is not checkpointed, so ``--resume`` captures it again.
+    ``calibration_sample`` describes the sample the bundles were captured from.
     """
     first_failure = len(failures)
     _extraction_failures(sample_id, extraction_errors, failures)
     analyzed_targets, matrix_count = _analyze_bundles(
-        bundles, config, failures, sample_id=sample_id
+        bundles,
+        config,
+        failures,
+        sample_id=sample_id,
+        calibration_sample=calibration_sample,
     )
     checkpoint = SampleCheckpoint(
         sample_id=sample_id,
@@ -197,10 +216,10 @@ def _analyze_and_checkpoint(
     return checkpoint
 
 
-def _calibration_input_ids(
-    config: TensorSpectraConfig, tokenizer: Any, device: torch.device
-) -> torch.Tensor | None:
-    """Token IDs whose forward pass records projection inputs for whitened weights.
+def _calibration_input_sample(
+    config: TensorSpectraConfig, tokenizer: Any
+) -> BenchmarkSample | None:
+    """Sample whose forward pass records projection inputs for whitened weights.
 
     Only model-only runs need this: activation runs capture weights, and their calibration
     inputs, with their first sample. The first sample of the first sequence length is used.
@@ -210,7 +229,7 @@ def _calibration_input_ids(
     adapter = build_benchmark_adapter(config, tokenizer)
     if adapter is None:
         return None
-    return adapter.samples(config.data.sequence_lengths[0])[0].input_ids.to(device)
+    return adapter.samples(config.data.sequence_lengths[0])[0]
 
 
 def run_pipeline(
@@ -277,8 +296,12 @@ def run_pipeline(
             record(restored, None)
         else:
             errors: dict[str, str] = {}
+            calibration_input: BenchmarkSample | None = None
             try:
-                calibration_ids = _calibration_input_ids(config, tokenizer, device)
+                calibration_input = _calibration_input_sample(config, tokenizer)
+                calibration_ids = (
+                    None if calibration_input is None else calibration_input.input_ids.to(device)
+                )
                 bundles = capture_targets(
                     model,
                     calibration_ids,
@@ -294,7 +317,15 @@ def run_pipeline(
                 bundles = {}
             record(
                 _analyze_and_checkpoint(
-                    bundles, config, failures, store, sample_id=None, extraction_errors=errors
+                    bundles,
+                    config,
+                    failures,
+                    store,
+                    sample_id=None,
+                    extraction_errors=errors,
+                    calibration_sample=None
+                    if calibration_input is None
+                    else _calibration_sample(calibration_input, None),
                 ),
                 None,
             )
@@ -326,6 +357,7 @@ def run_pipeline(
             if not _is_static(target) or target not in captured_static
         ]
         errors = {}
+        calibration_sample: CalibrationSample | None = None
         try:
             sample_input_ids = sample.input_ids.to(device)
             attention_mask = torch.ones_like(sample_input_ids, device=device)
@@ -337,6 +369,7 @@ def run_pipeline(
                 targets=attempted_targets,
                 failures=errors,
             )
+            calibration_sample = _calibration_sample(sample, sample_id)
         except Exception as exc:  # Errors common to every target (e.g. a malformed sample).
             error = f"{type(exc).__name__}: {exc}"
             errors = dict.fromkeys(attempted_targets, error)
@@ -344,7 +377,13 @@ def run_pipeline(
         captured_static.update(target for target in bundles if target in static_targets)
         record(
             _analyze_and_checkpoint(
-                bundles, config, failures, store, sample_id=sample_id, extraction_errors=errors
+                bundles,
+                config,
+                failures,
+                store,
+                sample_id=sample_id,
+                extraction_errors=errors,
+                calibration_sample=calibration_sample,
             ),
             sample,
         )
