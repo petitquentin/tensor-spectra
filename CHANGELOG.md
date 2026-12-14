@@ -32,6 +32,13 @@ figure names, and import paths that changed here will not change again before 2.
   traceable to the sample that calibrated them.
 - [Limitations](docs/limitations.md) page: what TensorSpectra refuses or approximates, and what
   to do instead.
+- `approximation.attention_aware.separate_kv`: also measures the attention-output error with only
+  the keys, then only the values, approximated (`attention_output_error_keys_only`,
+  `attention_output_error_values_only` under `low_rank` and `quantization`). The joint curve
+  could not tell their effects apart.
+- The `approximation` figure draws the whitened low-rank curve (dotted, labelled by what it
+  measures: logits, attention output with exact keys, or projection output) when
+  `approximation.low_rank.whiten` is on, and the keys-only / values-only output errors.
 
 ### Changed
 
@@ -62,6 +69,9 @@ figure names, and import paths that changed here will not change again before 2.
   `singular_value_depth_profiles`), named after their figures.
 - The figure `singular_value_ratio_depth` is `condition_number_depth`.
 - The TinyLlama example takes its figure options from its own arguments.
+- The `approximation` figure draws the Pareto and attention-aware panels only when the run
+  computed them, instead of an empty Pareto panel without `approximation.combined` and a
+  placeholder without `approximation.attention_aware`.
 
 ### Removed
 

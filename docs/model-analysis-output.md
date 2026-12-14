@@ -499,6 +499,10 @@ The block records:
 - `quantization.attention_output_error`: mean relative causal attention-output
   error curve, or `null` values when `kv_cache.V` is absent or `attention_output_reason` is
   set.
+- `low_rank.attention_output_error_keys_only`, `low_rank.attention_output_error_values_only`,
+  and the same two curves under `quantization` (only with `attention_aware.separate_kv: true`):
+  attention-output error with only the keys, or only the values, approximated and the other
+  kept exact; `null` values in the same cases as `attention_output_error`.
 - `records`: per-layer and per-query-head functional approximation records.
 
 Each attention-aware record contains `layer`, `query_unit`, `kv_unit`,

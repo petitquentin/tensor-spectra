@@ -226,6 +226,19 @@ Low-rank and quantization functional curves are matched by `(layer, head)`, incl
 GQA/MQA query-to-KV head mapping. Full rank and the explicit 32-bit quantization point are exact
 zero-error baselines.
 
+The attention-output error approximates keys and values together, at the same rank or width.
+To tell their effects apart, `separate_kv` also measures it with only the keys approximated
+(exact values), then only the values (exact keys), as `attention_output_error_keys_only` and
+`attention_output_error_values_only`. It needs `kv_cache.V` and triples the cost of the
+attention outputs:
+
+```yaml
+approximation:
+  attention_aware:
+    enabled: true
+    separate_kv: true
+```
+
 Every point is the error measured at that rank or bit width; curves are never smoothed. Low-rank
 logit error is non-increasing in the rank by construction, but attention-output error and
 quantization errors can rise from one point to the next, and such steps are reported as measured.

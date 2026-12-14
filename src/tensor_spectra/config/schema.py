@@ -281,6 +281,9 @@ class AttentionAwareConfig(ConfigModel):
     # Where keys are approximated: on the post-RoPE cache (post), or before RoPE and then
     # rotated to compute the logits (pre; needs targets.kv_cache.rope: pre).
     key_space: Literal["post", "pre"] = "post"
+    # Also measure attention-output errors with only the keys, then only the values
+    # approximated (needs kv_cache.V; each adds the cost of the joint output errors).
+    separate_kv: bool = False
 
 
 class ApproximationConfig(ConfigModel):
@@ -384,6 +387,11 @@ class TensorSpectraConfig(ConfigModel):
             if not selected.intersection({"kv_cache.K", "kv_cache.V"}):
                 raise ValueError(
                     "approximation.attention_aware requires a KV-cache target in targets.selected"
+                )
+            if self.approximation.attention_aware.separate_kv and "kv_cache.V" not in selected:
+                raise ValueError(
+                    "approximation.attention_aware.separate_kv measures attention outputs, "
+                    "which need 'kv_cache.V' in targets.selected"
                 )
 
         if self.analysis.rope_comparison:

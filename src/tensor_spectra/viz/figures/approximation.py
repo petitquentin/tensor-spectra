@@ -1,9 +1,12 @@
-"""Low-rank, quantization, and combined approximation error curves; occupied levels."""
+"""Approximation error curves (low rank, whitened, quantized, Pareto, attention), levels."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from typing import Any
 
+import numpy as np
+from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.ticker import MaxNLocator
 
@@ -17,41 +20,46 @@ from tensor_spectra.viz.data import (
 )
 from tensor_spectra.viz.style import plt
 
+# Downstream quantity measured by the whitened curve, by calibration source.
+_WHITENED_LABELS = {
+    "queries.Q": "logit error · whitened",
+    "attention_probabilities": "output error (exact keys) · whitened",
+    "inputs": "projection-output error · whitened",
+}
 
-def approximation_figure(
-    target: str,
-    occurrences: Sequence[TargetOccurrence],
-    size: tuple[float, float],
-) -> Figure | None:
-    data = approximation_data(occurrences)
-    if data is None:
-        return None
-    figure, axes = plt.subplots(2, 2, figsize=(max(size[0], 11), max(size[1], 7)))
+
+def _low_rank_panel(axis: Axes, data: dict[str, Any]) -> None:
     low_rank = data.get("low_rank", {})
     ranks = low_rank.get("ranks", [])
     for key in ("frobenius_error", "spectral_error", "energy_retained"):
         if key in low_rank:
-            axes[0, 0].plot(ranks, low_rank[key], marker="o", label=key.replace("_", " "))
-    axes[0, 0].set_xlabel("Retained rank")
-    axes[0, 0].set_ylabel("Relative error / energy")
-    axes[0, 0].set_ylim(bottom=0)
-    axes[0, 0].set_title("Low-rank reconstruction")
-    axes[0, 0].legend(fontsize=7)
+            axis.plot(ranks, low_rank[key], marker="o", label=key.replace("_", " "))
+    whitening = low_rank.get("whitening")
+    if isinstance(whitening, dict) and whitening.get("frobenius_error"):
+        axis.plot(
+            whitening.get("ranks", ranks),
+            whitening["frobenius_error"],
+            marker="^",
+            linestyle=":",
+            label=_WHITENED_LABELS.get(whitening.get("source"), "whitened error"),
+        )
+    axis.set_xlabel("Retained rank")
+    axis.set_ylabel("Relative error / energy")
+    axis.set_ylim(bottom=0)
+    axis.set_title("Low-rank reconstruction")
+    axis.legend(fontsize=7)
 
+
+def _quantization_panel(axis: Axes, data: dict[str, Any]) -> None:
     quantization = data.get("quantization", {})
     bits = quantization.get("bits", [])
     if quantization.get("frobenius_error"):
-        axes[0, 1].plot(
-            bits,
-            quantization["frobenius_error"],
-            marker="o",
-            label="Frobenius error",
-        )
-    axes[0, 1].set_xlabel("Quantization bits")
-    axes[0, 1].set_ylabel("Relative Frobenius error")
-    axes[0, 1].set_title(f"Quantization ({quantization.get('granularity', '')})")
+        axis.plot(bits, quantization["frobenius_error"], marker="o", label="Frobenius error")
+    axis.set_xlabel("Quantization bits")
+    axis.set_ylabel("Relative Frobenius error")
+    axis.set_title(f"Quantization ({quantization.get('granularity', '')})")
     if quantization.get("sqnr_db"):
-        sqnr_axis = axes[0, 1].twinx()
+        sqnr_axis = axis.twinx()
         sqnr_axis.plot(
             bits,
             quantization["sqnr_db"],
@@ -62,12 +70,15 @@ def approximation_figure(
         )
         sqnr_axis.set_ylabel("SQNR (dB)")
 
-    records = data.get("records", [])
-    pareto_series = [record.get("combined", {}).get("pareto", []) for record in records]
-    for index, pareto in enumerate(pareto_series):
-        if not pareto:
-            continue
-        axes[1, 0].plot(
+
+def _pareto_fronts(data: dict[str, Any]) -> list[list[dict[str, Any]]]:
+    fronts = [(record.get("combined") or {}).get("pareto") for record in data.get("records", [])]
+    return [front for front in fronts if front]
+
+
+def _pareto_panel(axis: Axes, data: dict[str, Any]) -> None:
+    for index, pareto in enumerate(_pareto_fronts(data)):
+        axis.plot(
             [point["bits_per_value"] for point in pareto],
             [point["frobenius_error"] for point in pareto],
             color="#999999",
@@ -77,7 +88,7 @@ def approximation_figure(
         )
     combined = data.get("combined", {})
     if combined.get("best_error"):
-        axes[1, 0].plot(
+        axis.plot(
             combined.get("budgets_bits_per_value", []),
             combined["best_error"],
             color="#0072B2",
@@ -85,54 +96,68 @@ def approximation_figure(
             linewidth=2,
             label="mean budget optimum",
         )
-    axes[1, 0].set_xlabel("Bits per original value")
-    axes[1, 0].set_ylabel("Relative Frobenius error")
-    axes[1, 0].set_title("Low-rank + quantization Pareto")
-    axes[1, 0].legend(fontsize=7)
+    axis.set_xlabel("Bits per original value")
+    axis.set_ylabel("Relative Frobenius error")
+    axis.set_title("Low-rank + quantization Pareto")
+    axis.legend(fontsize=7)
 
+
+# Attention-output curves of the attention-aware block: what is approximated in each.
+_OUTPUT_CURVES = (
+    ("attention_output_error", "output error"),
+    ("attention_output_error_keys_only", "output error, keys only"),
+    ("attention_output_error_values_only", "output error, values only"),
+)
+
+
+def _attention_aware_panel(axis: Axes, data: dict[str, Any]) -> None:
     functional = data.get("attention_aware", {})
-    if functional.get("enabled"):
-        functional_low_rank = functional.get("low_rank", {})
-        for key, label in (
-            ("logit_error", "logit error · low rank"),
-            ("attention_output_error", "output error · low rank"),
-        ):
-            values = functional_low_rank.get(key)
-            if values:
-                axes[1, 1].plot(
-                    functional_low_rank.get("ranks", []),
-                    values,
-                    marker="o",
-                    label=label,
+    for section, marker, linestyle, suffix in (
+        ("low_rank", "o", "-", "low rank"),
+        ("quantization", "s", "--", "quantized"),
+    ):
+        curves = functional.get(section, {})
+        x_values = curves.get("ranks" if section == "low_rank" else "bits", [])
+        for key, label in (("logit_error", "logit error"), *_OUTPUT_CURVES):
+            values = curves.get(key)
+            if values and any(value is not None for value in values):
+                axis.plot(
+                    x_values,
+                    [np.nan if value is None else value for value in values],
+                    marker=marker,
+                    linestyle=linestyle,
+                    label=f"{label} · {suffix}",
                 )
-        functional_quant = functional.get("quantization", {})
-        for key, label in (
-            ("logit_error", "logit error · quantized"),
-            ("attention_output_error", "output error · quantized"),
-        ):
-            values = functional_quant.get(key)
-            if values:
-                axes[1, 1].plot(
-                    functional_quant.get("bits", []),
-                    values,
-                    marker="s",
-                    linestyle="--",
-                    label=label,
-                )
-        axes[1, 1].set_xlabel("Retained rank (solid) / bits (dashed)")
-        axes[1, 1].set_ylabel("Relative functional error")
-        axes[1, 1].set_title("Attention-aware sensitivity")
-        axes[1, 1].legend(fontsize=6)
-    else:
-        axes[1, 1].text(
-            0.5,
-            0.5,
-            "Enable attention-aware analysis\nto measure logit/output error",
-            ha="center",
-            va="center",
-            transform=axes[1, 1].transAxes,
-        )
-        axes[1, 1].set_axis_off()
+    axis.set_xlabel("Retained rank (solid) / bits (dashed)")
+    axis.set_ylabel("Relative functional error")
+    axis.set_title("Attention-aware sensitivity")
+    axis.legend(fontsize=6)
+
+
+def approximation_figure(
+    target: str,
+    occurrences: Sequence[TargetOccurrence],
+    size: tuple[float, float],
+) -> Figure | None:
+    """Low-rank (with the whitened curve when computed) and quantization error curves, then the
+    combined Pareto fronts and the attention-aware errors when the run computed them."""
+    data = approximation_data(occurrences)
+    if data is None:
+        return None
+    panels: list[Callable[[Axes, dict[str, Any]], None]] = [_low_rank_panel, _quantization_panel]
+    if _pareto_fronts(data) or data.get("combined", {}).get("best_error"):
+        panels.append(_pareto_panel)
+    if data.get("attention_aware", {}).get("enabled"):
+        panels.append(_attention_aware_panel)
+    rows, columns = (2, 2) if len(panels) == 4 else (1, len(panels))
+    figure, axes = plt.subplots(
+        rows,
+        columns,
+        squeeze=False,
+        figsize=(max(size[0], 5.5 * columns), max(size[1], 3.5 * rows)),
+    )
+    for panel, axis in zip(panels, axes.flat, strict=True):
+        panel(axis, data)
     figure.suptitle(f"{target}: approximation fidelity — {data.get('selection', '')}")
     return figure
 

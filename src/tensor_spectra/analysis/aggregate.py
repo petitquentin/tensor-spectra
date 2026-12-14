@@ -308,7 +308,13 @@ def _approximation(targets: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         and block["attention_aware"].get("enabled")
     ]
     if functional:
-        metrics = ("logit_error", "attention_output_error")
+        # The keys-only / values-only curves exist only with attention_aware.separate_kv.
+        metrics = (
+            "logit_error",
+            "attention_output_error",
+            "attention_output_error_keys_only",
+            "attention_output_error_values_only",
+        )
         result["attention_aware"] = {
             "enabled": True,
             **({"centered": True} if functional[0].get("centered") else {}),

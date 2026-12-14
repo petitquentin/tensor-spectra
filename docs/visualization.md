@@ -21,7 +21,10 @@ For generation commands, panel-by-panel definitions, interpretation guidance, an
 - row/column norm tails and outlier-channel fractions;
 - CKA, principal-angle, and spectral-divergence matrices with adjacent-layer curves, a dendrogram,
   and depth-cluster labels;
-- reconstruction, quantization, memory-Pareto, and attention-aware functional-error panels;
+- reconstruction (with the whitened curve when `approximation.low_rank.whiten` is on),
+  quantization, memory-Pareto, and attention-aware functional-error panels; the last two are
+  drawn only when the run computed them (`approximation.combined`,
+  `approximation.attention_aware`);
 - occupied quantization levels and code entropy per direction of the combined low-rank factors
   (`occupied_levels`), also as a pgfplots data table;
 - pre- vs post-RoPE spectral metrics of keys and queries against depth (`rope_comparison`), also

@@ -973,6 +973,78 @@ def test_occupied_levels_figure_and_table(tmp_path: Path) -> None:
     assert list(table["left_b4_count"]) == [8, 8, 8]
 
 
+def _approximation_result(tmp_path: Path, *, combined: bool) -> Path:
+    from tensor_spectra.testing import synthetic_bundles
+
+    config = load_config(CONFIG_PATH)
+    config.model.hf_id = "test/approximation"
+    config.targets.selected = ["queries.Q", "kv_cache.K", "kv_cache.V"]
+    config.output.save_sidecar_npz = False
+    config.cross_layer.enabled = False
+    config.approximation.low_rank.ranks = [1, 2, 4]
+    config.approximation.low_rank.whiten = True
+    config.approximation.combined.enabled = combined
+    config.approximation.attention_aware.enabled = not combined
+    config.approximation.attention_aware.separate_kv = not combined
+    bundles = synthetic_bundles("golden", targets=config.targets.selected, seed=config.seed)
+    return write(
+        run(list(bundles.values()), config),
+        config,
+        output_path=tmp_path / f"approximation-{combined}" / "result.json",
+        sample={
+            "sample_id": 0,
+            "task": "viz",
+            "target_length": 12,
+            "actual_length": 12,
+            "source_index": 0,
+            "metadata": {},
+        },
+        environment=STABLE_ENVIRONMENT,
+        written_at="fixed",
+    )
+
+
+def _legend_labels(axis: Any) -> list[str]:
+    legend = axis.get_legend()
+    return [text.get_text() for text in legend.get_texts()] if legend is not None else []
+
+
+def test_approximation_figure_draws_whitened_curve_and_only_computed_panels(
+    tmp_path: Path,
+) -> None:
+    runs = load_results([_approximation_result(tmp_path, combined=False)])
+    occurrences = select_targets(runs)
+    figure = build_figure("approximation", "kv_cache.K", occurrences["kv_cache.K"])
+    assert figure is not None
+    titles = [axis.get_title() for axis in figure.axes if axis.get_title()]
+    # No combined block: no empty Pareto panel.
+    assert titles == [
+        "Low-rank reconstruction",
+        "Quantization (per_col)",
+        "Attention-aware sensitivity",
+    ]
+    assert "logit error · whitened" in _legend_labels(figure.axes[0])
+    whitened = next(line for line in figure.axes[0].lines if line.get_label().endswith("whitened"))
+    expected = occurrences["kv_cache.K"][0].result["approximation"]["low_rank"]["whitening"]
+    np.testing.assert_allclose(whitened.get_ydata(), expected["frobenius_error"])
+    values = build_figure("approximation", "kv_cache.V", occurrences["kv_cache.V"])
+    assert "output error (exact keys) · whitened" in _legend_labels(values.axes[0])
+    functional = _legend_labels(
+        next(axis for axis in figure.axes if axis.get_title() == "Attention-aware sensitivity")
+    )
+    assert "output error, keys only · low rank" in functional
+    assert "output error, values only · quantized" in functional
+
+    runs = load_results([_approximation_result(tmp_path, combined=True)])
+    figure = build_figure("approximation", "kv_cache.K", select_targets(runs)["kv_cache.K"])
+    titles = [axis.get_title() for axis in figure.axes if axis.get_title()]
+    assert titles == [
+        "Low-rank reconstruction",
+        "Quantization (per_col)",
+        "Low-rank + quantization Pareto",
+    ]
+
+
 def _rope_bundle(n_layers: int, seed: int) -> TargetBundle:
     """Pre-RoPE keys [12 tokens, 4 channels] per head, with a toy RoPE per layer."""
     generator = torch.Generator().manual_seed(seed)

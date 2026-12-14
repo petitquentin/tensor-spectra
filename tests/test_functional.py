@@ -125,6 +125,85 @@ def test_attention_aware_errors_are_raw_measurements_and_zero_at_full_fidelity()
         assert attached["low_rank"] == result["low_rank"]
 
 
+def test_separate_kv_measures_output_errors_with_one_operand_approximated(monkeypatch) -> None:
+    from tensor_spectra.analysis.aggregate import aggregate_target
+    from tensor_spectra.approx import functional
+
+    # One approximation per batch: the exact operand (a stack of one) is shared by every batch.
+    monkeypatch.setattr(functional, "_ATTENTION_BATCH_BYTES", 1)
+    generator = torch.Generator().manual_seed(53)
+    queries = [[torch.randn((8, 4), generator=generator) for _ in range(4)]]
+    keys = [[torch.randn((8, 4), generator=generator) for _ in range(2)]]
+    values = [[torch.randn((8, 4), generator=generator) for _ in range(2)]]
+    bundles = {
+        "queries.Q": _bundle("queries.Q", queries),
+        "kv_cache.K": _bundle("kv_cache.K", keys),
+        "kv_cache.V": _bundle("kv_cache.V", values),
+    }
+    config = _functional_config()
+    config.approximation.attention_aware.separate_kv = True
+    result = analyze_attention_aware(bundles, config)
+
+    options = {
+        "scheme": config.approximation.quantization.scheme,
+        "granularity": config.approximation.quantization.granularity,
+    }
+    for record in result["records"]:
+        q = queries[0][record["query_unit"]].double()
+        k = keys[0][record["kv_unit"]].double()
+        v = values[0][record["kv_unit"]].double()
+        approximations = {
+            "low_rank": [
+                (truncated_svd(k, rank), truncated_svd(v, rank))
+                for rank in record["low_rank"]["ranks"]
+            ],
+            "quantization": [
+                (
+                    quantize_dequantize(k, bits, **options).value,
+                    quantize_dequantize(v, bits, **options).value,
+                )
+                for bits in record["quantization"]["bits"]
+            ],
+        }
+        for section, pairs in approximations.items():
+            curves = record[section]
+            for index, (approx_k, approx_v) in enumerate(pairs):
+                for name, operands in (
+                    ("attention_output_error", (approx_k, approx_v)),
+                    ("attention_output_error_keys_only", (approx_k, v)),
+                    ("attention_output_error_values_only", (k, approx_v)),
+                ):
+                    _, expected = _direct_errors(q, k, v, *operands)
+                    assert curves[name][index] == pytest.approx(expected, abs=1e-9)
+
+    default = analyze_attention_aware(bundles, _functional_config())
+    for section in ("low_rank", "quantization"):
+        assert "attention_output_error_keys_only" not in default[section]
+        assert result[section]["attention_output_error"] == pytest.approx(
+            default[section]["attention_output_error"], abs=1e-12
+        )
+    analyzed = run(list(bundles.values()), config)["targets"]["kv_cache.V"]
+    aggregated = aggregate_target([analyzed], config)["approximation"]["attention_aware"]
+    assert aggregated["low_rank"]["attention_output_error_values_only"]["mean"] == pytest.approx(
+        result["low_rank"]["attention_output_error_values_only"]
+    )
+
+
+def test_separate_kv_requires_the_values() -> None:
+    with pytest.raises(ConfigError, match=r"separate_kv measures attention outputs"):
+        load_config(
+            CONFIG_PATH,
+            [
+                "--targets.selected",
+                "[queries.Q, kv_cache.K]",
+                "--approximation.attention_aware.enabled",
+                "true",
+                "--approximation.attention_aware.separate_kv",
+                "true",
+            ],
+        )
+
+
 def test_attention_aware_maps_gqa_query_heads_to_distinct_kv_heads() -> None:
     generator = torch.Generator().manual_seed(61)
     queries = [[torch.randn((6, 4), generator=generator) for _ in range(4)]]

@@ -39,6 +39,15 @@ def _average_curve_section(
     return result
 
 
+# Attention-aware curves; the keys-only / values-only ones exist with attention_aware.separate_kv.
+FUNCTIONAL_CURVES = (
+    "logit_error",
+    "attention_output_error",
+    "attention_output_error_keys_only",
+    "attention_output_error_values_only",
+)
+
+
 def approximation_data(occurrences: Sequence[TargetOccurrence]) -> dict[str, Any] | None:
     selected = representative_occurrences(occurrences)
     blocks = [
@@ -80,11 +89,11 @@ def approximation_data(occurrences: Sequence[TargetOccurrence]) -> dict[str, Any
         functional = dict(functional_sections[0])
         functional["low_rank"] = _average_curve_section(
             [section.get("low_rank", {}) for section in functional_sections],
-            ("logit_error", "attention_output_error"),
+            FUNCTIONAL_CURVES,
         )
         functional["quantization"] = _average_curve_section(
             [section.get("quantization", {}) for section in functional_sections],
-            ("logit_error", "attention_output_error"),
+            FUNCTIONAL_CURVES,
         )
         result["attention_aware"] = functional
     result["records"] = [record for block in blocks for record in block.get("records", [])]
