@@ -17,6 +17,8 @@ figure names, and import paths that changed here will not change again before 2.
 
 ### Added
 
+- `CITATION.cff` with the citation metadata of the software (author, ORCID, affiliation,
+  licence), used by GitHub's "Cite this repository" button and by the Zenodo archive.
 - `flags.qk_norm_applied` on every record (`true`/`false` for projections the model normalizes,
   Qwen3 `q_norm`/`k_norm`; `null` otherwise).
 - `logging.upgrade_document`: `read` and the explorer upgrade result documents written by 0.x
