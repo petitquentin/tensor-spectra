@@ -1023,7 +1023,10 @@ scientific comparisons rather than individual matrix traces:</p>
 <li>row/column norm tails and outlier-channel fractions;</li>
 <li>CKA, principal-angle, and spectral-divergence matrices with adjacent-layer curves, a dendrogram,
   and depth-cluster labels;</li>
-<li>reconstruction, quantization, memory-Pareto, and attention-aware functional-error panels;</li>
+<li>reconstruction (with the whitened curve when <code>approximation.low_rank.whiten</code> is on),
+  quantization, memory-Pareto, and attention-aware functional-error panels; the last two are
+  drawn only when the run computed them (<code>approximation.combined</code>,
+  <code>approximation.attention_aware</code>);</li>
 <li>occupied quantization levels and code entropy per direction of the combined low-rank factors
   (<code>occupied_levels</code>), also as a pgfplots data table;</li>
 <li>pre- vs post-RoPE spectral metrics of keys and queries against depth (<code>rope_comparison</code>), also

@@ -1597,6 +1597,10 @@ attention-output error metrics.</p>
 <li><code>quantization.attention_output_error</code>: mean relative causal attention-output
   error curve, or <code>null</code> values when <code>kv_cache.V</code> is absent or <code>attention_output_reason</code> is
   set.</li>
+<li><code>low_rank.attention_output_error_keys_only</code>, <code>low_rank.attention_output_error_values_only</code>,
+  and the same two curves under <code>quantization</code> (only with <code>attention_aware.separate_kv: true</code>):
+  attention-output error with only the keys, or only the values, approximated and the other
+  kept exact; <code>null</code> values in the same cases as <code>attention_output_error</code>.</li>
 <li><code>records</code>: per-layer and per-query-head functional approximation records.</li>
 </ul>
 <p>Each attention-aware record contains <code>layer</code>, <code>query_unit</code>, <code>kv_unit</code>,
