@@ -118,12 +118,14 @@ def _attention_aware_panel(axis: Axes, data: dict[str, Any]) -> None:
     ):
         curves = functional.get(section, {})
         x_values = curves.get("ranks" if section == "low_rank" else "bits", [])
-        for key, label in (("logit_error", "logit error"), *_OUTPUT_CURVES):
+        # One color per quantity, shared by its low-rank (solid) and quantized (dashed) curves.
+        for index, (key, label) in enumerate((("logit_error", "logit error"), *_OUTPUT_CURVES)):
             values = curves.get(key)
             if values and any(value is not None for value in values):
                 axis.plot(
                     x_values,
                     [np.nan if value is None else value for value in values],
+                    color=f"C{index}",
                     marker=marker,
                     linestyle=linestyle,
                     label=f"{label} · {suffix}",
