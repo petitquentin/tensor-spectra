@@ -175,6 +175,28 @@ def test_json_contains_no_non_finite_numbers_and_records_flags(tmp_path: Path) -
     assert summary["unstable_metric_non_finite"] is True
 
 
+def test_infinite_sigma_ratio_is_flagged_and_validates(tmp_path: Path) -> None:
+    # sigma_1 / sigma_k is infinite when sigma_k is exactly zero (rank-deficient layer).
+    analysis, config = mixed_analysis()
+    record = analysis["targets"]["kv_cache.K"]["layers"][0]["units"][0]
+    record["sigma_ratios"] = {"2": 3.0, "128": float("inf")}
+    output_path = write(
+        analysis,
+        config,
+        output_path=tmp_path / "result.json",
+        environment=STABLE_ENVIRONMENT,
+        written_at="fixed",
+    )
+    document = read(output_path)
+
+    jsonschema.validate(document, load_schema())
+    assert unit(document, static=False)["sigma_ratios"] == {
+        "2": 3.0,
+        "128": None,
+        "128_non_finite": True,
+    }
+
+
 def test_sidecar_references_resolve_to_original_arrays(tmp_path: Path) -> None:
     analysis, config = mixed_analysis()
     output_path = write(

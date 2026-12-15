@@ -596,6 +596,11 @@
         },
         "sigma_ratios": {
           "type": "object",
+          "patternProperties": {
+            "_non_finite$": {
+              "const": true
+            }
+          },
           "additionalProperties": {
             "$ref": "#/$defs/number"
           }

@@ -91,6 +91,9 @@ figure names, and import paths that changed here will not change again before 2.
   `kv_cache.V` target: attention-output errors are `null` with `attention_output_reason`, logit
   errors are still computed, and whitened `kv_cache.V` curves report `enabled: false` with the
   reason.
+- An infinite `sigma_ratios` entry (`sigma_k` exactly zero) no longer makes the result fail
+  schema validation: the result schema now accepts the documented `"<k>_non_finite": true` flag
+  beside the `null` value.
 
 ## [0.9.0] - 2026-12-12
 
