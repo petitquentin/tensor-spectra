@@ -89,13 +89,14 @@ clustering of the layers, and the depth phases it yields.
 
 ### Low rank, quantization, and their combination
 
-Relative error of a truncated SVD against the retained rank, of a per-column quantization against
-the bit width, of low rank combined with quantization against the bits per original value (Pareto
-front), and the errors those approximations cause in the attention logits and output.
+Relative error of a truncated SVD against the retained rank (with the logit error of the whitened
+truncation), of a per-column quantization against the bit width, of low rank combined with
+quantization against the bits per original value (Pareto front), and the errors those
+approximations cause in the attention logits and output.
 
 `--only approximation` · run `main` · target `kv_cache.K`
 
-![Low-rank, quantization, combined and attention-aware approximation errors of the keys](assets/gallery/approximation.png)
+![Low-rank (plain and whitened), quantization, combined and attention-aware approximation errors of the keys](assets/gallery/approximation.png)
 
 ### Occupied quantization levels
 
