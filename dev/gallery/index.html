@@ -1157,11 +1157,12 @@ clustering of the layers, and the depth phases it yields.</p>
 <p><img alt="Cross-layer similarity matrices, adjacent-layer curves, dendrogram and depth phases of the keys" src="../assets/gallery/inter_layer.png" /></p>
 <h2 id="approximation">Approximation<a class="headerlink" href="#approximation" title="Permanent link">&para;</a></h2>
 <h3 id="low-rank-quantization-and-their-combination">Low rank, quantization, and their combination<a class="headerlink" href="#low-rank-quantization-and-their-combination" title="Permanent link">&para;</a></h3>
-<p>Relative error of a truncated SVD against the retained rank, of a per-column quantization against
-the bit width, of low rank combined with quantization against the bits per original value (Pareto
-front), and the errors those approximations cause in the attention logits and output.</p>
+<p>Relative error of a truncated SVD against the retained rank (with the logit error of the whitened
+truncation), of a per-column quantization against the bit width, of low rank combined with
+quantization against the bits per original value (Pareto front), and the errors those
+approximations cause in the attention logits and output.</p>
 <p><code>--only approximation</code> · run <code>main</code> · target <code>kv_cache.K</code></p>
-<p><img alt="Low-rank, quantization, combined and attention-aware approximation errors of the keys" src="../assets/gallery/approximation.png" /></p>
+<p><img alt="Low-rank (plain and whitened), quantization, combined and attention-aware approximation errors of the keys" src="../assets/gallery/approximation.png" /></p>
 <h3 id="occupied-quantization-levels">Occupied quantization levels<a class="headerlink" href="#occupied-quantization-levels" title="Permanent link">&para;</a></h3>
 <p>For the low-rank factors quantized at 2, 3, 4, and 8 bits, the number of quantization levels each
 direction actually uses and the entropy of its codes.</p>
