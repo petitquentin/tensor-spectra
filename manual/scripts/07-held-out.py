@@ -17,12 +17,14 @@ on the evaluation data itself (the in-sample optimum that the run reports).
 Run from the repository root, after the run of 07-whitening.yaml (GPU, about 6.5 minutes; the
 mean curves are also written to runs/manual/ch07-whitening/held-out.json):
     uv run python manual/scripts/07-held-out.py
+Arguments override the configuration, e.g. --model.device_map mps or cpu.
 """
 
 from __future__ import annotations
 
 import json
 import math
+import sys
 from collections import defaultdict
 from pathlib import Path
 
@@ -89,7 +91,7 @@ def cpu64(value: torch.Tensor) -> torch.Tensor:
     return value.detach().to("cpu", torch.float64)
 
 
-config = load_config(CONFIG)
+config = load_config(CONFIG, sys.argv[1:])
 model, tokenizer = load_model_and_tokenizer(config)
 samples = load_benchmark_samples(config, tokenizer)
 device = input_device(model)

@@ -4,13 +4,14 @@
 #   bash manual/scripts/05-cross-layer.sh
 # The CKA check without the first token is a separate script (GPU, ~1 min):
 #   uv run python manual/scripts/05-massive-token.py
+# Arguments go to the run, e.g. --model.device_map mps or cpu (the configurations set cuda).
 set -euo pipefail
 
 RESULT=runs/manual/ch05-cross-layer/result.json
 OUT=manual/figures/05-cross-layer
 
 if [[ -z "${SKIP_RUN:-}" ]]; then
-  uv run python -m tensor_spectra run --config manual/configs/05-cross-layer.yaml
+  uv run python -m tensor_spectra run --config manual/configs/05-cross-layer.yaml "$@"
 fi
 
 rm -rf "$OUT"

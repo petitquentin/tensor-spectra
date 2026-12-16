@@ -16,9 +16,15 @@ produced. Run every command from the repository root; results go to `runs/manual
 Chapters 1 and 2 use the default run and the result of chapter 3. Each `.sh` script runs the
 analysis and renders the figures into `figures/<chapter>/`; set `SKIP_RUN=1` to only render
 from an existing result. The configurations set `model.device_map: cuda`; on another device,
-override it, for example `--model.device_map cpu` or `--model.device_map mps` (chapter 1 of the
-manual compares them). The run times given in the manual were measured on an NVIDIA RTX 5000
-Ada laptop GPU (16 GB).
+give the override to the script, which passes its arguments on to the runs (and
+`05-massive-token.py` and `07-held-out.py` accept it too):
+
+```bash
+bash manual/scripts/03-spectra.sh --model.device_map mps    # or cpu
+```
+
+The run times given in the manual were measured on an NVIDIA RTX 5000 Ada laptop GPU (16 GB);
+chapter 1 of the manual compares them with Apple M5 and M5 Max machines, on MPS and CPU.
 
 The figures are outputs of `python -m tensor_spectra figures --format pgf` (PGF with their
 raster images) and `--format dat` (pgfplots tables). The documentation is at
