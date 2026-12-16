@@ -39,6 +39,8 @@ figure names, and import paths that changed here will not change again before 2.
 - The `approximation` figure draws the whitened low-rank curve (dotted, labelled by what it
   measures: logits, attention output with exact keys, or projection output) when
   `approximation.low_rank.whiten` is on, and the keys-only / values-only output errors.
+- `manual/`: the configurations, scripts and figures of the user manual (a PDF of worked
+  examples on Qwen2.5-0.5B-Instruct, distributed separately), to reproduce each of its runs.
 
 ### Changed
 

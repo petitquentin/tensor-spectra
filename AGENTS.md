@@ -59,6 +59,7 @@ tests/           one test module per package; golden/ data + harness
 benchmarks/      stage timings and committed baselines
 examples/        real-model scripts; improved/run.sh <preset>, presets in presets.sh
 docs/            user docs; history/ holds the original SPECS.md and past audits
+manual/          configs, scripts and figures of the PDF user manual (its LaTeX is not tracked)
 ```
 
 ## Conventions

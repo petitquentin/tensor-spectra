@@ -227,3 +227,19 @@ docs/image.png
 
 # macOS Finder metadata
 .DS_Store
+
+# User manual: only its configurations, scripts and figures are tracked (manual/README.md);
+# its LaTeX sources, bibliography, build files and PDF stay out of the repository.
+/manual/**/*.tex
+/manual/**/*.bib
+/manual/**/*.pdf
+/manual/Makefile
+/manual/**/*.aux
+/manual/**/*.bbl
+/manual/**/*.blg
+/manual/**/*.fdb_latexmk
+/manual/**/*.fls
+/manual/**/*.log
+/manual/**/*.out
+/manual/**/*.toc
+/manual/**/*.synctex.gz
