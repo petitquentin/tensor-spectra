@@ -78,7 +78,7 @@ print(outcome.output_path)
 
 ## Documentation
 
-The user manual is published at <https://petitquentin.github.io/tensor-spectra/>, with one
+The documentation is published at <https://petitquentin.github.io/tensor-spectra/>, with one
 version per release and a `dev` version for the unreleased code. Its sources are the Markdown
 files below:
 
