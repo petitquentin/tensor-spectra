@@ -31,7 +31,7 @@ model = AutoModelForCausalLM.from_pretrained(
 ids = tokenizer(text, return_tensors="pt").input_ids.to(model.device)
 with torch.no_grad():
     hidden = model(ids, output_hidden_states=True).hidden_states  # 25 entries
-hidden = [h[0].double().cpu() for h in hidden]
+hidden = [h[0].cpu().double() for h in hidden]
 print("tokens", ids.shape[1])
 
 for layer in (3, 12, 20):

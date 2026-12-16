@@ -96,6 +96,9 @@ figure names, and import paths that changed here will not change again before 2.
 - An infinite `sigma_ratios` entry (`sigma_k` exactly zero) no longer makes the result fail
   schema validation: the result schema now accepts the documented `"<k>_non_finite": true` flag
   beside the `null` value.
+- On Apple MPS, the pre-RoPE attention-aware analysis (`attention_aware.key_space: pre`) no
+  longer fails with "Cannot convert a MPS Tensor to float64": the RoPE angles captured on the
+  device leave it before the float64 cast.
 
 ## [0.9.0] - 2026-12-12
 

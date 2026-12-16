@@ -281,9 +281,11 @@ def rotation_for(
     cos, sin = (item.detach() for item in position_embeddings)
 
     def rotate(matrix: torch.Tensor) -> torch.Tensor:
+        # Device first: MPS cannot cast to float64, so a float64 CPU matrix needs the angles
+        # moved off the accelerator before the cast.
         angles = (
-            cos.to(device=matrix.device, dtype=matrix.dtype),
-            sin.to(device=matrix.device, dtype=matrix.dtype),
+            cos.to(device=matrix.device).to(dtype=matrix.dtype),
+            sin.to(device=matrix.device).to(dtype=matrix.dtype),
         )
         return apply_rotary(matrix.unsqueeze(0).unsqueeze(0), angles, attention)[0, 0]
 

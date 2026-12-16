@@ -88,7 +88,7 @@ def report(title: str, curves: dict[str, list[list[float]]]) -> None:
 
 
 def cpu64(value: torch.Tensor) -> torch.Tensor:
-    return value.detach().to("cpu", torch.float64)
+    return value.detach().to("cpu").to(torch.float64)  # MPS cannot cast to float64
 
 
 config = load_config(CONFIG, sys.argv[1:])

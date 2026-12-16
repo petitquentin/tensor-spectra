@@ -590,6 +590,28 @@ def test_stored_rotations_map_pre_rope_captures_to_post_rope(family: str) -> Non
     assert capture_targets(model, input_ids, config)["kv_cache.K"].rotations is not None
 
 
+@pytest.mark.skipif(_accelerator() is None, reason="needs a CUDA or MPS device")
+def test_rotations_captured_on_an_accelerator_apply_to_float64_cpu_matrices() -> None:
+    # Pre-RoPE attention-aware approximation rotates float64 CPU keys with angles captured on
+    # the model's device; MPS cannot cast to float64 before leaving the device.
+    device = _accelerator()
+    model = _normed_model("llama").to(device)
+    config = _config()
+    config.targets.selected = ["kv_cache.K"]
+    config.targets.kv_cache.source = "hooks"
+    config.targets.kv_cache.rope = "pre"
+    input_ids = torch.tensor([[1, 2, 3, 4, 5, 6]], device=device)
+    bundle = capture_targets(model, input_ids, config)["kv_cache.K"]
+    assert bundle.rotations is not None
+    record = bundle.records[0]
+    on_cpu = record.matrix.detach().cpu().double()
+    rotated = bundle.rotations[record.layer](on_cpu)
+    assert rotated.device.type == "cpu" and rotated.dtype == torch.float64
+    torch.testing.assert_close(
+        rotated.float(), bundle.rotations[record.layer](record.matrix).cpu(), rtol=1e-5, atol=1e-5
+    )
+
+
 @pytest.mark.parametrize("compose", ["unit", "layer"])
 def test_rope_comparison_rotates_the_pre_rope_capture_in_one_run(compose: str) -> None:
     model = _model()
