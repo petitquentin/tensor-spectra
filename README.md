@@ -1,17 +1,13 @@
 # TensorSpectra
 
-![Author](https://img.shields.io/badge/author-petitquentin-orange)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25321354.svg)](https://doi.org/10.5281/zenodo.25321354)
 
 [![PyPI Downloads](https://static.pepy.tech/personalized-badge/tensor-spectra?period=total&units=INTERNATIONAL_SYSTEM&left_color=BLACK&right_color=GREEN&left_text=downloads)](https://pepy.tech/projects/tensor-spectra)
-
-![Last commit](https://img.shields.io/github/last-commit/petitquentin/tensor-spectra)
-![Repo size](https://img.shields.io/github/repo-size/petitquentin/tensor-spectra)
 
 ![PyPI](https://img.shields.io/pypi/v/tensor-spectra)
 ![Python versions](https://img.shields.io/pypi/pyversions/tensor-spectra)
 ![Wheel](https://img.shields.io/pypi/wheel/tensor-spectra)
 ![License](https://img.shields.io/pypi/l/tensor-spectra)
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25321354.svg)](https://doi.org/10.5281/zenodo.25321354)
 
 TensorSpectra is a reproducible Python framework for extracting user-selected tensor
 populations from Hugging Face Transformer models and computing numerical and spectral
