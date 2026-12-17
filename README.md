@@ -11,6 +11,7 @@
 ![Python versions](https://img.shields.io/pypi/pyversions/tensor-spectra)
 ![Wheel](https://img.shields.io/pypi/wheel/tensor-spectra)
 ![License](https://img.shields.io/pypi/l/tensor-spectra)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25321354.svg)](https://doi.org/10.5281/zenodo.25321354)
 
 TensorSpectra is a reproducible Python framework for extracting user-selected tensor
 populations from Hugging Face Transformer models and computing numerical and spectral
@@ -140,6 +141,23 @@ Contributor and AI-agent orientation (commands, layout, conventions) is in [AGEN
   these checks and the CI to pass.
 - Record user-visible changes in [CHANGELOG.md](CHANGELOG.md) and date the new version's section
   in the same pull request.
+
+## Citation
+
+If you use TensorSpectra in your research, please cite the software archived on Zenodo,
+[doi:10.5281/zenodo.25321354](https://doi.org/10.5281/zenodo.25321354). This DOI always resolves to the latest version; each release also has its
+own DOI, listed on the Zenodo page. GitHub's "Cite this repository" button gives the same
+reference in APA and BibTeX from [CITATION.cff](CITATION.cff).
+
+```bibtex
+@software{petit_tensorspectra,
+  author    = {Petit, Quentin},
+  title     = {TensorSpectra: reproducible spectral analysis of tensors from Transformer models},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.25321354},
+  url       = {https://doi.org/10.5281/zenodo.25321354}
+}
+```
 
 ## License
 

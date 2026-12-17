@@ -70,4 +70,20 @@ print(outcome.output_path)
 | [Architecture](architecture.md) | Pipeline, module map, data model, and how to extend the library |
 | [Changelog](../CHANGELOG.md) | Changes in each release |
 
+## Citation
+
+If you use TensorSpectra in your research, please cite it as
+[doi:10.5281/zenodo.25321354](https://doi.org/10.5281/zenodo.25321354) (Zenodo; this DOI resolves to the latest version, and each release has its
+own DOI on the Zenodo page). The full metadata are in [CITATION.cff](../CITATION.cff).
+
+```bibtex
+@software{petit_tensorspectra,
+  author    = {Petit, Quentin},
+  title     = {TensorSpectra: reproducible spectral analysis of tensors from Transformer models},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.25321354},
+  url       = {https://doi.org/10.5281/zenodo.25321354}
+}
+```
+
 TensorSpectra is released under the MIT License.

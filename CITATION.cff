@@ -15,6 +15,7 @@ authors:
     orcid: "https://orcid.org/0009-0006-8764-9081"
     affiliation: "Centre de Recherche en Informatique, Mines Paris, PSL University"
 license: MIT
+doi: "10.5281/zenodo.25321354"
 repository-code: "https://github.com/petitquentin/tensor-spectra"
 url: "https://petitquentin.github.io/tensor-spectra/"
 keywords:

@@ -18,7 +18,9 @@ figure names, and import paths that changed here will not change again before 2.
 ### Added
 
 - `CITATION.cff` with the citation metadata of the software (author, ORCID, affiliation,
-  licence), used by GitHub's "Cite this repository" button and by the Zenodo archive.
+  licence, Zenodo DOI), used by GitHub's "Cite this repository" button and by the Zenodo archive.
+- A Zenodo DOI, [10.5281/zenodo.25321354](https://doi.org/10.5281/zenodo.25321354), which resolves to the latest version; the README and the
+  documentation home page show how to cite it.
 - `flags.qk_norm_applied` on every record (`true`/`false` for projections the model normalizes,
   Qwen3 `q_norm`/`k_norm`; `null` otherwise).
 - `logging.upgrade_document`: `read` and the explorer upgrade result documents written by 0.x
