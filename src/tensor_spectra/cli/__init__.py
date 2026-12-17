@@ -1,5 +1,5 @@
-"""Command-line entry points for end-to-end TensorSpectra runs."""
+"""Command-line entry point (`python -m tensor_spectra`); runs live in `tensor_spectra.pipeline`."""
 
-from tensor_spectra.cli.runner import RunOutcome, dry_run_plan, main, run_pipeline
+from tensor_spectra.cli.runner import main
 
-__all__ = ["RunOutcome", "dry_run_plan", "main", "run_pipeline"]
+__all__ = ["main"]

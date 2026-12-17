@@ -1,0 +1,31 @@
+# Chapter 4: keys and queries of Qwen2.5-0.5B-Instruct before and after RoPE.
+seed: 7
+run_name: ch04-rope
+model:
+  hf_id: Qwen/Qwen2.5-0.5B-Instruct
+  revision: 7ae557604adf67be50417f59c2c2f167def9a775
+  dtype: float32
+  device_map: cuda
+targets:
+  selected: [kv_cache.K, queries.Q]
+  kv_cache:
+    source: hooks      # capture inside the attention module...
+    rope: pre          # ...before the rotation
+  queries:
+    rope: pre
+data:
+  benchmark: ruler
+  task: [qa_1, qa_2]
+  truncation: middle
+  sequence_lengths: [4096, 8192]
+  n_samples: 2
+analysis:
+  rope_comparison: true   # also rotate the capture and analyze both sides
+  sigma_ratios: [2, 10]
+cross_layer:
+  enabled: false
+approximation:
+  enabled: false
+output:
+  dir: runs/manual
+  verbosity: spectra

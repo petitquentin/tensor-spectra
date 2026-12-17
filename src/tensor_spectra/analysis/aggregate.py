@@ -290,11 +290,11 @@ def _approximation(targets: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
             whitened = [
                 {x_key: item.get(x_key), **item["whitening"]}
                 for item in sections
-                if isinstance(item.get("whitening"), Mapping) and item["whitening"].get("applied")
+                if isinstance(item.get("whitening"), Mapping) and item["whitening"].get("enabled")
             ]
             if whitened:
                 aggregated["whitening"] = {
-                    "applied": True,
+                    "enabled": True,
                     "source": whitened[0].get("source"),
                     "side": whitened[0].get("side"),
                     "k_0.95_mean": scalar_stats(item.get("k_0.95_mean") for item in whitened),
@@ -308,7 +308,13 @@ def _approximation(targets: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         and block["attention_aware"].get("enabled")
     ]
     if functional:
-        metrics = ("logit_error", "attention_output_error")
+        # The keys-only / values-only curves exist only with attention_aware.separate_kv.
+        metrics = (
+            "logit_error",
+            "attention_output_error",
+            "attention_output_error_keys_only",
+            "attention_output_error_values_only",
+        )
         result["attention_aware"] = {
             "enabled": True,
             **({"centered": True} if functional[0].get("centered") else {}),
@@ -316,6 +322,11 @@ def _approximation(targets: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
             **(
                 {"attention_model": model}
                 if (model := functional[0].get("attention_model"))
+                else {}
+            ),
+            **(
+                {"attention_output_reason": reason}
+                if (reason := functional[0].get("attention_output_reason"))
                 else {}
             ),
             "low_rank": curve_stats([item["low_rank"] for item in functional], "ranks", metrics),

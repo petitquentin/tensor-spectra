@@ -1,0 +1,33 @@
+# Chapter 5: similarity between the layers of Qwen2.5-0.5B-Instruct, and depth clusters.
+seed: 7
+run_name: ch05-cross-layer
+model:
+  hf_id: Qwen/Qwen2.5-0.5B-Instruct
+  revision: 7ae557604adf67be50417f59c2c2f167def9a775
+  dtype: float32
+  device_map: cuda
+targets:
+  selected: [kv_cache.K, kv_cache.V, queries.Q, hidden_states]
+  hidden_states:
+    include_embeddings: false   # same 24 layers as K, V and Q
+data:
+  benchmark: ruler
+  task: [qa_1, qa_2]
+  truncation: middle
+  sequence_lengths: [4096, 8192]
+  n_samples: 2
+cross_layer:
+  enabled: true
+  measures: [cka, principal_angles, spectral_divergence]
+  granularity: per_layer        # the heads of a layer side by side
+  top_k_subspace: 16            # principal angles between 16-dimensional subspaces
+  clustering:
+    method: agglomerative
+    metric: cka
+    linkage: average
+    select_k: silhouette        # the cluster count with the best silhouette
+approximation:
+  enabled: false
+output:
+  dir: runs/manual
+  verbosity: summary

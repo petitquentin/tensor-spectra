@@ -19,14 +19,15 @@ from tensor_spectra.viz.data import (
     TargetOccurrence,
     ViewFilters,
     VisualizationWarning,
+    layer_spectra_profiles,
     layer_spectra_table,
-    layer_spectrum_profiles,
     metric_depth_profiles,
     metric_depth_table,
-    occupied_level_profiles,
+    occupied_levels_profiles,
     occupied_levels_table,
     representative_occurrences,
     rope_comparison_profiles,
+    rope_comparison_table,
     select_targets,
 )
 from tensor_spectra.viz.data.depth import BANDS, DEPTH_AXES
@@ -43,7 +44,7 @@ from tensor_spectra.viz.figures.norms import norms_figure
 from tensor_spectra.viz.figures.ranks import rank_depth_figure, rank_length_figure
 from tensor_spectra.viz.figures.rope import rope_comparison_figure
 from tensor_spectra.viz.figures.spectra import (
-    singular_value_ratio_depth_figure,
+    condition_number_depth_figure,
     singular_values_depth_figure,
     spectra_figure,
 )
@@ -54,7 +55,7 @@ _PER_TARGET_FIGURE_NAMES = tuple(name for name in FIGURE_NAMES if name != "targe
 # Drawn once per model/length condition rather than once per target.
 _PER_CONDITION_FIGURE_NAMES = {
     "singular_values_depth",
-    "singular_value_ratio_depth",
+    "condition_number_depth",
     "layer_spectra",
     "occupied_levels",
     "rope_comparison",
@@ -64,7 +65,7 @@ _PER_CONDITION_FIGURE_NAMES = {
 _BUILDERS = {
     "spectra": spectra_figure,
     "singular_values_depth": singular_values_depth_figure,
-    "singular_value_ratio_depth": singular_value_ratio_depth_figure,
+    "condition_number_depth": condition_number_depth_figure,
     "metric_depth": metric_depth_figure,
     "layer_spectra": layer_spectra_figure,
     "rank_depth": rank_depth_figure,
@@ -115,7 +116,7 @@ def build_figure(
         "spectra",
         "layer_spectra",
         "singular_values_depth",
-        "singular_value_ratio_depth",
+        "condition_number_depth",
         "rank_depth",
         "heatmap",
         "norms",
@@ -296,7 +297,7 @@ def _write_tables(
                 header.append(f"metrics: {' '.join(profiles)}")
                 files.append((name, metric_depth_table(profiles, header)))
         elif name == "occupied_levels":
-            rows = occupied_level_profiles(representative_occurrences(condition), filters)
+            rows = occupied_levels_profiles(representative_occurrences(condition), filters)
             if rows:
                 header.append(f"rank: {rows[0]['rank']}")
                 files.append((name, occupied_levels_table(rows, header)))
@@ -304,10 +305,10 @@ def _write_tables(
             profiles = rope_comparison_profiles(condition, filters)
             if profiles:
                 header.append(f"metrics: {' '.join(profiles)}")
-                files.append((name, metric_depth_table(profiles, header)))
+                files.append((name, rope_comparison_table(profiles, header)))
         else:
             for kind, centered in (("layer_spectra", False), ("layer_spectra_centered", True)):
-                rows = layer_spectrum_profiles(condition, filters, centered=centered)
+                rows = layer_spectra_profiles(condition, filters, centered=centered)
                 if rows:
                     files.append((kind, layer_spectra_table(rows, header)))
         if not files:

@@ -34,9 +34,9 @@ def metric_value(unit: dict[str, Any], metric: str, result_path: Path) -> float 
     """The finite scalar at dotted path ``metric`` of one unit result, or ``None``.
 
     ``singular_values.<k>`` is ``sigma_k`` (1-based) of the unit's spectrum and
-    ``centered.singular_values.<k>`` that of its column-centered spectrum; every other path
+    ``centered_spectrum.singular_values.<k>`` that of its column-centered spectrum; every other path
     names a stored scalar, e.g. ``sigma_ratios.10``, ``offset.cos_u1_ones``,
-    ``offset.bias.to_sigma1``, ``centered.energy_rank.0.95`` or ``rank.effective_entropy``.
+    ``offset.bias.to_sigma1``, ``centered_spectrum.energy_rank.0.95`` or ``rank.effective_entropy``.
     """
     parts = metric.split(".")
     if len(parts) >= 2 and parts[-2] == "singular_values" and parts[-1].isdigit():
@@ -185,7 +185,7 @@ def metric_depth_profiles(
     return rows
 
 
-def layer_spectrum_profiles(
+def layer_spectra_profiles(
     occurrences: Sequence[TargetOccurrence],
     filters: ViewFilters | None = None,
     *,
@@ -207,7 +207,7 @@ def layer_spectrum_profiles(
         for layer, unit in iter_units(occurrence, active):
             if unit.get("valid") is False:
                 continue
-            container = unit.get("centered") if centered else unit
+            container = unit.get("centered_spectrum") if centered else unit
             if not isinstance(container, dict) or container.get("valid") is False:
                 continue
             values = array_value(container, "singular_values", occurrence.run.path)

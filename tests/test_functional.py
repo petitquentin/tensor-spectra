@@ -11,7 +11,6 @@ from tensor_spectra.analysis import run
 from tensor_spectra.approx import (
     analyze_attention_aware,
     causal_attention,
-    compare_rope_spectra,
     quantize_dequantize,
     truncated_svd,
 )
@@ -126,6 +125,85 @@ def test_attention_aware_errors_are_raw_measurements_and_zero_at_full_fidelity()
         assert attached["low_rank"] == result["low_rank"]
 
 
+def test_separate_kv_measures_output_errors_with_one_operand_approximated(monkeypatch) -> None:
+    from tensor_spectra.analysis.aggregate import aggregate_target
+    from tensor_spectra.approx import functional
+
+    # One approximation per batch: the exact operand (a stack of one) is shared by every batch.
+    monkeypatch.setattr(functional, "_ATTENTION_BATCH_BYTES", 1)
+    generator = torch.Generator().manual_seed(53)
+    queries = [[torch.randn((8, 4), generator=generator) for _ in range(4)]]
+    keys = [[torch.randn((8, 4), generator=generator) for _ in range(2)]]
+    values = [[torch.randn((8, 4), generator=generator) for _ in range(2)]]
+    bundles = {
+        "queries.Q": _bundle("queries.Q", queries),
+        "kv_cache.K": _bundle("kv_cache.K", keys),
+        "kv_cache.V": _bundle("kv_cache.V", values),
+    }
+    config = _functional_config()
+    config.approximation.attention_aware.separate_kv = True
+    result = analyze_attention_aware(bundles, config)
+
+    options = {
+        "scheme": config.approximation.quantization.scheme,
+        "granularity": config.approximation.quantization.granularity,
+    }
+    for record in result["records"]:
+        q = queries[0][record["query_unit"]].double()
+        k = keys[0][record["kv_unit"]].double()
+        v = values[0][record["kv_unit"]].double()
+        approximations = {
+            "low_rank": [
+                (truncated_svd(k, rank), truncated_svd(v, rank))
+                for rank in record["low_rank"]["ranks"]
+            ],
+            "quantization": [
+                (
+                    quantize_dequantize(k, bits, **options).value,
+                    quantize_dequantize(v, bits, **options).value,
+                )
+                for bits in record["quantization"]["bits"]
+            ],
+        }
+        for section, pairs in approximations.items():
+            curves = record[section]
+            for index, (approx_k, approx_v) in enumerate(pairs):
+                for name, operands in (
+                    ("attention_output_error", (approx_k, approx_v)),
+                    ("attention_output_error_keys_only", (approx_k, v)),
+                    ("attention_output_error_values_only", (k, approx_v)),
+                ):
+                    _, expected = _direct_errors(q, k, v, *operands)
+                    assert curves[name][index] == pytest.approx(expected, abs=1e-9)
+
+    default = analyze_attention_aware(bundles, _functional_config())
+    for section in ("low_rank", "quantization"):
+        assert "attention_output_error_keys_only" not in default[section]
+        assert result[section]["attention_output_error"] == pytest.approx(
+            default[section]["attention_output_error"], abs=1e-12
+        )
+    analyzed = run(list(bundles.values()), config)["targets"]["kv_cache.V"]
+    aggregated = aggregate_target([analyzed], config)["approximation"]["attention_aware"]
+    assert aggregated["low_rank"]["attention_output_error_values_only"]["mean"] == pytest.approx(
+        result["low_rank"]["attention_output_error_values_only"]
+    )
+
+
+def test_separate_kv_requires_the_values() -> None:
+    with pytest.raises(ConfigError, match=r"separate_kv measures attention outputs"):
+        load_config(
+            CONFIG_PATH,
+            [
+                "--targets.selected",
+                "[queries.Q, kv_cache.K]",
+                "--approximation.attention_aware.enabled",
+                "true",
+                "--approximation.attention_aware.separate_kv",
+                "true",
+            ],
+        )
+
+
 def test_attention_aware_maps_gqa_query_heads_to_distinct_kv_heads() -> None:
     generator = torch.Generator().manual_seed(61)
     queries = [[torch.randn((6, 4), generator=generator) for _ in range(4)]]
@@ -176,13 +254,18 @@ def test_pre_and_post_rope_hook_captures_report_different_spectra() -> None:
     pre_rope = capture_targets(model, input_ids, config)["kv_cache.K"]
     config.targets.kv_cache.rope = "post"
     post_rope = capture_targets(model, input_ids, config)["kv_cache.K"]
-    comparison = compare_rope_spectra(pre_rope, post_rope)
 
     assert all(record.flags["rope_applied"] is False for record in pre_rope.records)
     assert all(record.flags["rope_applied"] is True for record in post_rope.records)
-    assert comparison["enabled"] is True
-    assert comparison["spectra_differ"] is True
-    assert any(record["spectra_differ"] for record in comparison["records"])
+    assert any(
+        not torch.allclose(
+            torch.linalg.svdvals(before.matrix.double()),
+            torch.linalg.svdvals(after.matrix.double()),
+            rtol=1e-7,
+            atol=1e-9,
+        )
+        for before, after in zip(pre_rope.records, post_rope.records, strict=True)
+    )
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="requires a CUDA device")
@@ -315,12 +398,12 @@ def test_pre_rope_key_approximation_is_rotated_before_the_logits() -> None:
     config.targets.kv_cache.source = "hooks"
     config.targets.kv_cache.rope = "pre"
     config.targets.queries.rope = "pre"
-    config.approximation.attention_aware.key_space = "pre_rope"
+    config.approximation.attention_aware.key_space = "pre"
     config.approximation.center = "column"
     input_ids = torch.tensor([[3, 1, 4, 1, 5, 9, 2, 6]])
     bundles = capture_targets(model, input_ids, config)
     result = analyze_attention_aware(bundles, config)
-    assert result["key_space"] == "pre_rope" and result["centered"] is True
+    assert result["key_space"] == "pre" and result["centered"] is True
 
     rotate = bundles["kv_cache.K"].rotations[0]
     for record in result["records"]:
@@ -351,7 +434,7 @@ def test_pre_rope_key_approximation_is_rotated_before_the_logits() -> None:
 
     analyzed = run(bundles, config)["targets"]["kv_cache.K"]
     aggregated = aggregate_target([analyzed], config)["approximation"]["attention_aware"]
-    assert aggregated["key_space"] == "pre_rope" and aggregated["centered"] is True
+    assert aggregated["key_space"] == "pre" and aggregated["centered"] is True
 
 
 def test_key_space_must_match_the_captured_rope_side() -> None:
@@ -362,9 +445,7 @@ def test_key_space_must_match_the_captured_rope_side() -> None:
         "true",
     ]
     with pytest.raises(ConfigError, match=r"set targets\.kv_cache\.rope to 'pre'"):
-        load_config(
-            CONFIG_PATH, [*attention, "--approximation.attention_aware.key_space", "pre_rope"]
-        )
+        load_config(CONFIG_PATH, [*attention, "--approximation.attention_aware.key_space", "pre"])
     with pytest.raises(ConfigError, match="need post-RoPE queries and keys"):
         load_config(
             CONFIG_PATH,
@@ -529,26 +610,48 @@ def test_recomputed_attention_matches_the_model_output(family: str) -> None:
     assert aggregated["attention_model"] == result["attention_model"]
 
 
-def test_unsupported_attention_is_refused_only_for_attention_outputs() -> None:
+def test_unsupported_attention_skips_only_what_recomputes_attention() -> None:
     from dataclasses import replace
 
-    from tensor_spectra.approx.attention import UnsupportedAttentionError
+    from tensor_spectra.analysis.aggregate import aggregate_target
     from tensor_spectra.extraction import AttentionSpec
 
     generator = torch.Generator().manual_seed(8)
-    matrices = [[torch.randn((8, 4), generator=generator)] for _ in range(1)]
-    sinks = {0: AttentionSpec(unsupported="attention sinks")}
+    matrices = [[torch.randn((8, 4), generator=generator)] for _ in range(2)]
+    sinks = {0: AttentionSpec(), 1: AttentionSpec(unsupported="attention sinks")}
     bundles = {
         "queries.Q": _bundle("queries.Q", matrices),
         "kv_cache.K": replace(_bundle("kv_cache.K", matrices), attention=sinks),
         "kv_cache.V": _bundle("kv_cache.V", matrices),
     }
     config = _functional_config()
-    with pytest.raises(UnsupportedAttentionError, match="attention sinks"):
-        analyze_attention_aware(bundles, config)
-    without_values = {name: bundles[name] for name in ("queries.Q", "kv_cache.K")}
-    result = analyze_attention_aware(without_values, config)
-    assert result["enabled"] is True and "attention_model" in result
+    config.approximation.low_rank.whiten = True
+    reason = "layer 1 uses attention sinks, which attention recomputation does not model"
+
+    # Attention outputs are skipped; logit errors, which do not recompute attention, are kept.
+    result = analyze_attention_aware(bundles, config)
+    without_values = analyze_attention_aware(
+        {name: bundles[name] for name in ("queries.Q", "kv_cache.K")}, config
+    )
+    assert result["enabled"] is True and result["has_values"] is True
+    assert result["attention_output_reason"] == reason
+    assert "attention_output_reason" not in without_values
+    for section in ("low_rank", "quantization"):
+        assert result[section]["logit_error"] == without_values[section]["logit_error"]
+        assert all(value is None for value in result[section]["attention_output_error"])
+
+    # Value whitening is skipped with the same reason; the rest of kv_cache.V is analyzed.
+    targets = run(bundles, config)["targets"]
+    values = targets["kv_cache.V"]
+    assert values["approximation"]["low_rank"]["whitening"] == {"enabled": False, "reason": reason}
+    assert all(
+        record["low_rank"]["whitening"] == {"enabled": False, "reason": reason}
+        for record in values["approximation"]["records"]
+    )
+    assert values["approximation"]["low_rank"]["frobenius_error"]
+    assert targets["kv_cache.K"]["approximation"]["low_rank"]["whitening"]["enabled"] is True
+    aggregated = aggregate_target([targets["kv_cache.K"]], config)["approximation"]
+    assert aggregated["attention_aware"]["attention_output_reason"] == reason
 
 
 def test_sliding_window_cache_is_refused_with_a_pointer_to_hooks() -> None:

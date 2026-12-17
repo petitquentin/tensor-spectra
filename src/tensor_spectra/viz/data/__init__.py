@@ -4,17 +4,18 @@ Shared by the static figures (``viz.figures``) and the web explorer (``web``).
 ``results`` loads/selects runs and target occurrences; ``common`` holds condition grouping
 and summary helpers; the remaining modules mirror the figure families (``spectra``,
 ``depth``, ``ranks``, ``heatmap``, ``norms``, ``inter_layer``, ``approximation``, ``rope``), and
-``tables`` formats depth profiles, layer spectra and occupied levels as pgfplots data tables.
+``tables`` formats depth profiles, layer spectra, occupied levels and RoPE comparisons as
+pgfplots data tables.
 """
 
-from tensor_spectra.viz.data.approximation import approximation_data, occupied_level_profiles
+from tensor_spectra.viz.data.approximation import approximation_data, occupied_levels_profiles
 from tensor_spectra.viz.data.common import condition_label, representative_occurrences
 from tensor_spectra.viz.data.depth import (
     BANDS,
     DEPTH_AXES,
     depth_axis_label,
     layer_positions,
-    layer_spectrum_profiles,
+    layer_spectra_profiles,
     metric_depth_profiles,
     metric_value,
 )
@@ -41,7 +42,7 @@ from tensor_spectra.viz.data.results import (
 )
 from tensor_spectra.viz.data.rope import ROPE_TARGETS, rope_comparison_profiles
 from tensor_spectra.viz.data.spectra import (
-    singular_value_depth_profiles,
+    singular_values_depth_profiles,
     spectral_envelopes,
     spectrum_series,
 )
@@ -50,6 +51,7 @@ from tensor_spectra.viz.data.tables import (
     layer_spectra_table,
     metric_depth_table,
     occupied_levels_table,
+    rope_comparison_table,
 )
 
 __all__ = [
@@ -71,15 +73,15 @@ __all__ = [
     "inter_layer_data",
     "iter_units",
     "layer_positions",
+    "layer_spectra_profiles",
     "layer_spectra_table",
-    "layer_spectrum_profiles",
     "load_results",
     "metric_depth_profiles",
     "metric_depth_table",
     "metric_value",
     "norm_depth_profiles",
     "norm_series",
-    "occupied_level_profiles",
+    "occupied_levels_profiles",
     "occupied_levels_table",
     "rank_depth_profiles",
     "rank_depth_series",
@@ -87,8 +89,9 @@ __all__ = [
     "rank_length_series",
     "representative_occurrences",
     "rope_comparison_profiles",
+    "rope_comparison_table",
     "select_targets",
-    "singular_value_depth_profiles",
+    "singular_values_depth_profiles",
     "spectral_envelopes",
     "spectrum_series",
     "target_axes",

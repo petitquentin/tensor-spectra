@@ -9181,7 +9181,7 @@
      "silhouette": 0.24751480749268825
     },
     "enabled": true,
-    "granularity": "layer",
+    "granularity": "per_layer",
     "layers": [
      0,
      1,
@@ -10654,6 +10654,7 @@
        },
        "flags": {
         "hook_point": "eager_attention_probs",
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -10819,6 +10820,7 @@
        },
        "flags": {
         "hook_point": "eager_attention_probs",
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -10984,6 +10986,7 @@
        },
        "flags": {
         "hook_point": "eager_attention_probs",
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -11149,6 +11152,7 @@
        },
        "flags": {
         "hook_point": "eager_attention_probs",
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -11495,6 +11499,7 @@
        },
        "flags": {
         "hook_point": "eager_attention_probs",
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -11660,6 +11665,7 @@
        },
        "flags": {
         "hook_point": "eager_attention_probs",
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -11825,6 +11831,7 @@
        },
        "flags": {
         "hook_point": "eager_attention_probs",
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -11990,6 +11997,7 @@
        },
        "flags": {
         "hook_point": "eager_attention_probs",
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -12336,6 +12344,7 @@
        },
        "flags": {
         "hook_point": "eager_attention_probs",
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -12501,6 +12510,7 @@
        },
        "flags": {
         "hook_point": "eager_attention_probs",
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -12666,6 +12676,7 @@
        },
        "flags": {
         "hook_point": "eager_attention_probs",
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -12831,6 +12842,7 @@
        },
        "flags": {
         "hook_point": "eager_attention_probs",
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -13177,6 +13189,7 @@
        },
        "flags": {
         "hook_point": "eager_attention_probs",
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -13342,6 +13355,7 @@
        },
        "flags": {
         "hook_point": "eager_attention_probs",
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -13507,6 +13521,7 @@
        },
        "flags": {
         "hook_point": "eager_attention_probs",
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -13672,6 +13687,7 @@
        },
        "flags": {
         "hook_point": "eager_attention_probs",
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -14018,6 +14034,7 @@
        },
        "flags": {
         "hook_point": "eager_attention_probs",
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -14183,6 +14200,7 @@
        },
        "flags": {
         "hook_point": "eager_attention_probs",
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -14348,6 +14366,7 @@
        },
        "flags": {
         "hook_point": "eager_attention_probs",
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -14513,6 +14532,7 @@
        },
        "flags": {
         "hook_point": "eager_attention_probs",
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -14859,6 +14879,7 @@
        },
        "flags": {
         "hook_point": "eager_attention_probs",
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -15024,6 +15045,7 @@
        },
        "flags": {
         "hook_point": "eager_attention_probs",
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -15189,6 +15211,7 @@
        },
        "flags": {
         "hook_point": "eager_attention_probs",
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -15354,6 +15377,7 @@
        },
        "flags": {
         "hook_point": "eager_attention_probs",
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -18600,7 +18624,7 @@
      "silhouette": 0.7460071419342594
     },
     "enabled": true,
-    "granularity": "layer",
+    "granularity": "per_layer",
     "layers": [
      0,
      1,
@@ -20481,6 +20505,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -20830,6 +20855,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -21179,6 +21205,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -21528,6 +21555,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -21877,6 +21905,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -22226,6 +22255,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -22575,6 +22605,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -28537,7 +28568,7 @@
      "silhouette": 0.7379128865001777
     },
     "enabled": true,
-    "granularity": "layer",
+    "granularity": "per_layer",
     "layers": [
      0,
      1,
@@ -29978,6 +30009,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -30082,6 +30114,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -30367,6 +30400,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -30471,6 +30505,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -30756,6 +30791,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -30860,6 +30896,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -31145,6 +31182,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -31249,6 +31287,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -31534,6 +31573,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -31638,6 +31678,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -31923,6 +31964,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -32027,6 +32069,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -37973,7 +38016,7 @@
      "silhouette": 0.8039689091150205
     },
     "enabled": true,
-    "granularity": "layer",
+    "granularity": "per_layer",
     "layers": [
      0,
      1,
@@ -39414,6 +39457,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": false
        },
        "issues": [],
@@ -39518,6 +39562,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": false
        },
        "issues": [],
@@ -39803,6 +39848,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": false
        },
        "issues": [],
@@ -39907,6 +39953,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": false
        },
        "issues": [],
@@ -40192,6 +40239,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": false
        },
        "issues": [],
@@ -40296,6 +40344,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": false
        },
        "issues": [],
@@ -40581,6 +40630,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": false
        },
        "issues": [],
@@ -40685,6 +40735,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": false
        },
        "issues": [],
@@ -40970,6 +41021,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": false
        },
        "issues": [],
@@ -41074,6 +41126,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": false
        },
        "issues": [],
@@ -41359,6 +41412,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": false
        },
        "issues": [],
@@ -41463,6 +41517,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": false
        },
        "issues": [],
@@ -50770,7 +50825,7 @@
      "silhouette": 0.8611760583968228
     },
     "enabled": true,
-    "granularity": "layer",
+    "granularity": "per_layer",
     "layers": [
      0,
      1,
@@ -52211,6 +52266,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -52315,6 +52371,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -52419,6 +52476,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -52523,6 +52581,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -52808,6 +52867,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -52912,6 +52972,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -53016,6 +53077,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -53120,6 +53182,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -53405,6 +53468,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -53509,6 +53573,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -53613,6 +53678,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -53717,6 +53783,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -54002,6 +54069,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -54106,6 +54174,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -54210,6 +54279,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -54314,6 +54384,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -54599,6 +54670,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -54703,6 +54775,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -54807,6 +54880,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -54911,6 +54985,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -55196,6 +55271,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -55300,6 +55376,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -55404,6 +55481,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -55508,6 +55586,7 @@
        },
        "flags": {
         "hook_point": null,
+        "qk_norm_applied": null,
         "rope_applied": true
        },
        "issues": [],
@@ -58337,7 +58416,7 @@
      "silhouette": 0.020128986769752562
     },
     "enabled": true,
-    "granularity": "layer",
+    "granularity": "per_layer",
     "layers": [
      0,
      1,
@@ -59711,6 +59790,7 @@
        },
        "flags": {
         "hook_point": "state_dict.weights.up_proj.weight",
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -60068,6 +60148,7 @@
        },
        "flags": {
         "hook_point": "state_dict.weights.up_proj.weight",
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -60425,6 +60506,7 @@
        },
        "flags": {
         "hook_point": "state_dict.weights.up_proj.weight",
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -60782,6 +60864,7 @@
        },
        "flags": {
         "hook_point": "state_dict.weights.up_proj.weight",
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -61139,6 +61222,7 @@
        },
        "flags": {
         "hook_point": "state_dict.weights.up_proj.weight",
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],
@@ -61496,6 +61580,7 @@
        },
        "flags": {
         "hook_point": "state_dict.weights.up_proj.weight",
+        "qk_norm_applied": null,
         "rope_applied": null
        },
        "issues": [],

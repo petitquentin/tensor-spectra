@@ -57,13 +57,13 @@ deviation, and quartiles.
 
 ### Whole-layer and layer-group matrices
 
-Extraction yields one matrix per head (`[tokens, d_head]`). `analysis.compose` chooses which
-matrices are analyzed for targets whose rows are tokens (`kv_cache.*`, `queries.Q`,
-`hidden_states`, `mlp_activations`):
+Extraction yields one matrix per unit: a head (`[tokens, d_head]`), or the whole layer for
+`hidden_states` and `mlp_activations`. `analysis.compose` chooses which matrices are analyzed for
+targets whose rows are tokens (`kv_cache.*`, `queries.Q`, `hidden_states`, `mlp_activations`):
 
 | `compose` | Matrix per record | Record `layer` |
 |---|---|---|
-| `head` (default) | one head, `[T, d_head]` | decoder layer |
+| `unit` (default) | one unit (head), `[T, d_head]` | decoder layer |
 | `layer` | all heads of a layer side by side, `[T, units * d_head]` | decoder layer |
 | `layer_group` | `layer_group_size` consecutive layers, `[T, G * units * d_head]` | group index |
 
@@ -196,16 +196,18 @@ calibration data:
 | Target | Weighted error | Calibration (`source`) |
 |---|---|---|
 | `kv_cache.K` | `‖Q (K − K̂)ᵀ‖_F / ‖Q Kᵀ‖_F`: attention-logit error | the queries of every head reading this KV head (`queries.Q`) |
-| `kv_cache.V` | `‖A (V − V̂)‖_F / ‖A V‖_F`: attention-output error | their causal attention probabilities `A` (`attention probabilities`) |
-| `weights.*` | `‖(W − Ŵ) Xᵀ‖_F / ‖W Xᵀ‖_F`: projection-output error | the inputs `X` that reached the projection (`<name> inputs`) |
+| `kv_cache.V` | `‖A (V − V̂)‖_F / ‖A V‖_F`: attention-output error | their causal attention probabilities `A` (`attention_probabilities`) |
+| `weights.*` | `‖(W − Ŵ) Xᵀ‖_F / ‖W Xᵀ‖_F`: projection-output error | the inputs `X` that reached the projection (`inputs`) |
 
 The best rank-k approximation in such a norm leaves the SVD tail of the weighted matrix as its
 error, so the curve (`frobenius_error`, `spectral_error`, `energy_retained`, `k_0.95`) comes from
 the weighted singular values. Whitening the cache needs `queries.Q` (and `kv_cache.K` for values)
 with post-RoPE queries and keys; configuration validation enforces it. Projection inputs are
 recorded by hooks during the forward pass of the sample that captures the weights; a run that
-selects only `weights.*` targets reads the first benchmark sample for that purpose. No weighted
-norm is defined for the other targets, which report `{"applied": false, "reason": ...}`.
+selects only `weights.*` targets reads the first benchmark sample for that purpose. The
+target-level `whitening` block names that sample in `calibration_sample`, so the weighted
+curves of weights, which sit under `model_level`, stay traceable to their input. No weighted
+norm is defined for the other targets, which report `{"enabled": false, "reason": ...}`.
 
 ## Attention-aware approximation and RoPE comparison
 
@@ -224,6 +226,19 @@ Low-rank and quantization functional curves are matched by `(layer, head)`, incl
 GQA/MQA query-to-KV head mapping. Full rank and the explicit 32-bit quantization point are exact
 zero-error baselines.
 
+The attention-output error approximates keys and values together, at the same rank or width.
+To tell their effects apart, `separate_kv` also measures it with only the keys approximated
+(exact values), then only the values (exact keys), as `attention_output_error_keys_only` and
+`attention_output_error_values_only`. It needs `kv_cache.V` and triples the cost of the
+attention outputs:
+
+```yaml
+approximation:
+  attention_aware:
+    enabled: true
+    separate_kv: true
+```
+
 Every point is the error measured at that rank or bit width; curves are never smoothed. Low-rank
 logit error is non-increasing in the rank by construction, but attention-output error and
 quantization errors can rise from one point to the next, and such steps are reported as measured.
@@ -235,11 +250,14 @@ soft-capping (`softcap * tanh(logits / softcap)`, Gemma 2), and sliding-window m
 Mixtral, Phi-3, Starcoder2, the local layers of Gemma 2/3, Cohere2, GPT-OSS and of Qwen2/3 with
 `use_sliding_window`): query `i` then sees keys `i - W < j <= i`. These are read from each
 attention module (falling back to the model configuration), and the block records them under
-`attention_model` when a layer departs from plain causal `1/sqrt(d_head)` attention. Layers with
-an attention feature that is not reproduced (attention sinks, bidirectional or chunked attention)
-are refused with an error instead of reporting another attention's errors. Logit errors measure
-the raw scores `Q Kᵀ` over every query/key pair, before scaling, soft-capping and masking, so they
-do not depend on the attention model.
+`attention_model` when a layer departs from plain causal `1/sqrt(d_head)` attention. If a layer
+has an attention feature that is not reproduced (attention sinks, bidirectional or chunked
+attention), attention outputs are skipped for the whole block instead of reporting another
+attention's errors: their curves are `null` and `attention_output_reason` names the layer and
+the feature. Whitened `kv_cache.V` curves are skipped the same way (`whitening.enabled: false`
+with that reason). Logit errors measure the raw scores `Q Kᵀ` over every query/key pair, before
+scaling, soft-capping and masking, so they do not depend on the attention model and are always
+computed.
 
 Cost: logit errors use Gram matrices and never form the `[T, T]` logits. Attention outputs are
 computed in float64 for the exact keys/values and every approximation, by blocks of 512 query
@@ -259,15 +277,15 @@ approximation:
   center: column                  # optional: approximate K - 1 muᵀ, add mu back
   attention_aware:
     enabled: true
-    key_space: pre_rope
+    key_space: pre
 ```
 
 The hooks keep the rotation of each layer (the forward's `cos`/`sin` with the model's own
 `apply_rotary_pos_emb`, so interleaved and partial RoPE are handled); the exact keys and every
 approximation are rotated in float64 before the logit and output errors (in float32 for models
 whose rotation casts to float32 itself, such as Cohere: a relative rounding of about 1e-7). Values are never
-rotated. `key_space: pre_rope` requires `targets.kv_cache.rope: pre`, and the default
-`post_rope` requires post-RoPE queries and keys: logits mixing pre- and post-RoPE operands are
+rotated. `key_space: pre` requires `targets.kv_cache.rope: pre`, and the default
+`post` requires post-RoPE queries and keys: logits mixing pre- and post-RoPE operands are
 refused. The reconstruction curves of `kv_cache.K` are then those of the pre-RoPE keys.
 
 Pre- and post-RoPE spectra are compared in one run: the pre-RoPE capture is also rotated by
@@ -285,8 +303,7 @@ analysis:
 
 It applies to `kv_cache.K` and `queries.Q` captured with `rope: pre` (at least one is
 required). RoPE rotates each token row, so Frobenius norms match; the spectrum, stable and
-effective ranks are what changes. Two separate captures can still be compared with
-`tensor_spectra.approx.compare_rope_spectra(pre, post)`.
+effective ranks are what changes.
 
 ## JSON and NPZ result logging
 
@@ -300,7 +317,10 @@ output_path = write(result, config, sample=sample)
 reloaded = read(output_path)
 ```
 
-Documents use schema version `2.0.0` and validate against the JSON Schema bundled with the package.
+Documents use schema version `3.0.0` and validate against the JSON Schema bundled with the package.
+The major version changes when fields are renamed or removed, the minor version when optional
+fields are added; readers accept every minor version of their major version, and `read` upgrades
+documents written by TensorSpectra 0.x (schema `2.x`) on load (`logging.upgrade_document`).
 The logger records the resolved config and hash, environment, timestamp, selected targets, sample
 identity, optional model metadata, aggregates, and failures. NumPy/PyTorch values are converted
 safely; non-finite JSON numbers become `null` with a neighboring `*_non_finite` flag.

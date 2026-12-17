@@ -370,7 +370,7 @@ def test_compose_concatenates_heads_then_layers_and_drops_the_remainder() -> Non
     heads = _heads("kv_cache.K", n_layers=5, n_units=2, seed=3)
     matrix = {(item.layer, item.unit): item.matrix for item in heads.records}
 
-    unchanged, description = compose_bundle(heads, "head")
+    unchanged, description = compose_bundle(heads, "unit")
     assert unchanged is heads and description is None
 
     layers, description = compose_bundle(heads, "layer")
@@ -433,7 +433,7 @@ def test_composed_run_analyzes_whole_layers_and_keeps_other_targets_per_head() -
     assert [item["layer"] for item in composed["approximation"]["records"]] == [0, 1, 2]
 
     per_head = result["targets"]["attention_probs"]
-    assert per_head["composition"]["mode"] == "head"
+    assert per_head["composition"]["mode"] == "unit"
     assert "query_tokens" in per_head["composition"]["reason"]
     assert len(per_head["layers"][0]["units"]) == 2
 
@@ -551,7 +551,7 @@ def test_offset_run_reports_bias_centered_spectrum_and_sigma_ratios() -> None:
     assert units[0]["sigma_ratios"]["10"] is None  # only 8 singular values
     centered = first.double() - first.double().mean(dim=0)
     np.testing.assert_allclose(
-        units[0]["centered"]["singular_values"],
+        units[0]["centered_spectrum"]["singular_values"],
         torch.linalg.svdvals(centered).numpy(),
         rtol=1e-4,
     )

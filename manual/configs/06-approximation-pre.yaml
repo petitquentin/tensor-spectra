@@ -1,0 +1,39 @@
+# Chapter 6: low rank, quantization and attention-aware errors of the KV cache of
+# Qwen2.5-0.5B-Instruct, keys approximated before RoPE and rotated for the attention.
+seed: 7
+run_name: ch06-approximation-pre
+model:
+  hf_id: Qwen/Qwen2.5-0.5B-Instruct
+  revision: 7ae557604adf67be50417f59c2c2f167def9a775
+  dtype: float32
+  device_map: cuda
+targets:
+  selected: [queries.Q, kv_cache.K, kv_cache.V]
+  kv_cache: {source: hooks, rope: pre}
+  queries: {rope: pre}
+data:
+  benchmark: ruler
+  task: [qa_1, qa_2]
+  truncation: middle
+  sequence_lengths: [8192]      # attention outputs cost T^2 per query head
+  n_samples: 2
+cross_layer:
+  enabled: false
+approximation:
+  enabled: true
+  targets: [kv_cache.K, kv_cache.V]   # the queries read the cache; they are not compressed
+  low_rank:
+    ranks: [1, 2, 4, 8, 16, 24, 32, 48]
+  quantization:
+    bits: [2, 3, 4, 8]
+    scheme: affine
+    granularity: per_col        # one scale and zero point per channel
+  combined:
+    budgets_bits_per_value: [1, 2, 4]
+  attention_aware:
+    enabled: true               # logit and attention-output errors
+    separate_kv: true           # also keys alone, then values alone approximated
+    key_space: pre              # approximate the keys before RoPE, then rotate them
+output:
+  dir: runs/manual
+  verbosity: summary

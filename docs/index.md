@@ -59,13 +59,31 @@ print(outcome.output_path)
 
 | Page | Contents |
 |---|---|
+| [Gallery](gallery.md) | Example figures from a full analysis of Qwen2.5-0.5B-Instruct |
 | [Configuration and CLI](configuration.md) | Reproducibility, YAML configuration and overrides, model loading, `run` CLI options |
 | [Extraction targets](targets.md) | KV cache, queries, hidden states, MLP, attention, weights, and benchmark data |
 | [Analyses](analysis.md) | Spectral engine, cross-layer similarity, approximation, result logging |
 | [Figures and explorer](visualization.md) | Static figure catalogue and the web explorer |
 | [Examples](examples.md) | Real-model example scripts and presets |
+| [Limitations](limitations.md) | What is refused or approximated, and what to do instead |
 | [Result document](model-analysis-output.md) | Field-by-field reference of the result document |
 | [Architecture](architecture.md) | Pipeline, module map, data model, and how to extend the library |
 | [Changelog](../CHANGELOG.md) | Changes in each release |
+
+## Citation
+
+If you use TensorSpectra in your research, please cite it as
+[doi:10.5281/zenodo.25321354](https://doi.org/10.5281/zenodo.25321354) (Zenodo; this DOI resolves to the latest version, and each release has its
+own DOI on the Zenodo page). The full metadata are in [CITATION.cff](../CITATION.cff).
+
+```bibtex
+@software{petit_tensorspectra,
+  author    = {Petit, Quentin},
+  title     = {TensorSpectra: reproducible spectral analysis of tensors from Transformer models},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.25321354},
+  url       = {https://doi.org/10.5281/zenodo.25321354}
+}
+```
 
 TensorSpectra is released under the MIT License.

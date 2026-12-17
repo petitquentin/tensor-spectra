@@ -79,7 +79,7 @@ def test_end_to_end_reproducibility_override_and_skip_existing(tmp_path, monkeyp
         "load_model_and_tokenizer",
         lambda _config: (_ for _ in ()).throw(AssertionError("model must not load")),
     )
-    outcome = runner.run_pipeline(config, skip_existing=True)
+    outcome = pipeline_run.run_pipeline(config, skip_existing=True)
     assert outcome.skipped is True
 
 
@@ -102,13 +102,13 @@ def test_end_to_end_rope_comparison_reaches_samples_and_aggregates(tmp_path, mon
     targets = document["samples"][0]["targets"]
     comparison = targets["kv_cache.K"]["rope_comparison"]
     assert comparison["enabled"] is True
-    assert comparison["records"][0]["pre"]["frobenius_norm"] == pytest.approx(
-        comparison["records"][0]["post"]["frobenius_norm"], rel=1e-5
+    assert comparison["records"][0]["pre"]["norms"]["frobenius"] == pytest.approx(
+        comparison["records"][0]["post"]["norms"]["frobenius"], rel=1e-5
     )
     assert "rope_comparison" not in targets["kv_cache.V"]
     aggregate = document["aggregates"]["per_target"]["kv_cache.K"]["rope_comparison"]
     assert aggregate["sample_count"] == 1
-    assert aggregate["post"]["stable_rank"]["count"] == 1
+    assert aggregate["post"]["rank.stable"]["count"] == 1
 
 
 def test_malformed_sample_is_recorded_and_run_continues(tmp_path, monkeypatch) -> None:
@@ -127,7 +127,7 @@ def test_malformed_sample_is_recorded_and_run_continues(tmp_path, monkeypatch) -
     malformed = SimpleNamespace(input_ids="not-a-tensor")
     monkeypatch.setattr(pipeline_run, "load_benchmark_samples", lambda *_args: [malformed, valid])
 
-    outcome = runner.run_pipeline(config)
+    outcome = pipeline_run.run_pipeline(config)
     document = read(outcome.output_path)
 
     assert outcome.successful_sample_count == 1
@@ -150,7 +150,7 @@ def test_dry_run_reports_grid_and_does_not_load_data_or_analyze(monkeypatch) -> 
     monkeypatch.setattr(pipeline_run, "capture_targets", forbidden)
     monkeypatch.setattr(pipeline_run, "analyze_target", forbidden)
 
-    plan = runner.dry_run_plan(config)
+    plan = pipeline_run.dry_run_plan(config)
 
     expected_count = (
         len(config.targets.selected) * len(config.data.sequence_lengths) * config.data.n_samples

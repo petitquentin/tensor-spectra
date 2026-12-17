@@ -444,7 +444,7 @@ def _endpoint_occurrence(
 
 
 def test_singular_value_profiles_preserve_conditions_replicates_and_filters() -> None:
-    from tensor_spectra.viz.data import singular_value_depth_profiles
+    from tensor_spectra.viz.data import singular_values_depth_profiles
 
     occurrences = [
         _endpoint_occurrence("a", 4, [[10, 1], [20, 3]]),
@@ -452,27 +452,27 @@ def test_singular_value_profiles_preserve_conditions_replicates_and_filters() ->
         _endpoint_occurrence("a", 8, [[100, 9]]),
         _endpoint_occurrence("b", 4, [[200, 0]]),
     ]
-    rows = singular_value_depth_profiles(occurrences)
+    rows = singular_values_depth_profiles(occurrences)
     assert len(rows) == 3
     assert rows[0]["largest"]["median"] == 20
     assert rows[0]["smallest"]["values"] == [1, 3, 5]
     assert rows[1]["largest"]["median"] == 100
     assert rows[2]["smallest"]["median"] == 0
-    filtered = singular_value_depth_profiles(
+    filtered = singular_values_depth_profiles(
         occurrences,
         ViewFilters(models=frozenset({"a"}), sequence_lengths=frozenset({4}), units=frozenset({1})),
     )
     assert len(filtered) == 1
     assert filtered[0]["largest"]["values"] == [20]
-    assert singular_value_depth_profiles(occurrences, ViewFilters(layers=frozenset({0}))) == []
+    assert singular_values_depth_profiles(occurrences, ViewFilters(layers=frozenset({0}))) == []
 
 
 def test_singular_value_profiles_do_not_use_top_k_tail_as_minimum() -> None:
-    from tensor_spectra.viz.data import singular_value_depth_profiles
+    from tensor_spectra.viz.data import singular_values_depth_profiles
 
     occurrence = _endpoint_occurrence("a", 4, [[10]], truncated=True)
     with pytest.warns(VisualizationWarning, match="truncated"):
-        rows = singular_value_depth_profiles([occurrence])
+        rows = singular_values_depth_profiles([occurrence])
     assert rows[0]["largest"]["median"] == 10
     assert rows[0]["smallest"] is None
 
@@ -525,11 +525,11 @@ def test_singular_value_depth_renders_all_lengths_and_models(tmp_path: Path) -> 
 
 
 def test_singular_value_depth_resolves_sidecars(tmp_path: Path) -> None:
-    from tensor_spectra.viz.data import singular_value_depth_profiles
+    from tensor_spectra.viz.data import singular_values_depth_profiles
 
     runs = load_results([_result_fixture(tmp_path)])
     occurrences = select_targets(runs)["kv_cache.K"]
-    rows = singular_value_depth_profiles(occurrences)
+    rows = singular_values_depth_profiles(occurrences)
     spectra = spectrum_series(occurrences)
     assert len(rows) == 2
     for row, spectrum in zip(rows, spectra, strict=True):
@@ -538,14 +538,14 @@ def test_singular_value_depth_resolves_sidecars(tmp_path: Path) -> None:
 
 
 def test_ratio_is_computed_per_matrix_before_aggregation() -> None:
-    from tensor_spectra.viz.data import singular_value_depth_profiles
+    from tensor_spectra.viz.data import singular_values_depth_profiles
     from tensor_spectra.viz.style import plt
 
     occurrence = _endpoint_occurrence("a", 4, [[100, 10], [20, 1], [30, 10]])
-    rows = singular_value_depth_profiles([occurrence])
+    rows = singular_values_depth_profiles([occurrence])
     assert rows[0]["ratio"]["values"] == [10, 20, 3]
     assert rows[0]["ratio"]["median"] == 10
-    figure = build_figure("singular_value_ratio_depth", "kv_cache.K", [occurrence])
+    figure = build_figure("condition_number_depth", "kv_cache.K", [occurrence])
     assert figure is not None
     assert figure.axes[0].get_yscale() == "log"
     np.testing.assert_allclose(figure.axes[0].lines[0].get_ydata(), [10])
@@ -553,14 +553,14 @@ def test_ratio_is_computed_per_matrix_before_aggregation() -> None:
 
 
 def test_ratio_retains_infinity_and_excludes_truncated_spectra() -> None:
-    from tensor_spectra.viz.data import singular_value_depth_profiles
+    from tensor_spectra.viz.data import singular_values_depth_profiles
     from tensor_spectra.viz.style import plt
 
     occurrence = _endpoint_occurrence("a", 4, [[10, 0], [0, 0], [20, 1]])
-    row = singular_value_depth_profiles([occurrence])[0]
+    row = singular_values_depth_profiles([occurrence])[0]
     assert row["ratio"]["values"] == [float("inf"), float("inf"), 20]
     assert np.isinf(row["ratio"]["median"])
-    figure = build_figure("singular_value_ratio_depth", "kv_cache.K", [occurrence])
+    figure = build_figure("condition_number_depth", "kv_cache.K", [occurrence])
     assert figure is not None
     assert np.isnan(figure.axes[0].lines[0].get_ydata()[0])
     assert any(
@@ -570,7 +570,7 @@ def test_ratio_retains_infinity_and_excludes_truncated_spectra() -> None:
     with pytest.warns(VisualizationWarning, match="truncated"):
         assert (
             build_figure(
-                "singular_value_ratio_depth",
+                "condition_number_depth",
                 "kv_cache.K",
                 [_endpoint_occurrence("a", 4, [[10]], truncated=True)],
             )
@@ -662,7 +662,7 @@ def test_metric_value_resolves_paths_spectra_and_dotted_keys() -> None:
         "sigma_ratios": {"2": 3.0},
         "condition_number": float("inf"),
         "offset": {"cos_u1_ones": 0.99, "bias": None},
-        "centered": {"singular_values": [2.0, 1.0], "energy_rank": {"0.9": 1}},
+        "centered_spectrum": {"singular_values": [2.0, 1.0], "energy_rank": {"0.9": 1}},
         "valid": True,
     }
     path = Path("result.json")
@@ -670,9 +670,9 @@ def test_metric_value_resolves_paths_spectra_and_dotted_keys() -> None:
     assert metric_value(unit, "singular_values.3", path) == 1.0
     assert metric_value(unit, "singular_values.4", path) is None
     assert metric_value(unit, "singular_values.0", path) is None
-    assert metric_value(unit, "centered.singular_values.2", path) == 1.0
+    assert metric_value(unit, "centered_spectrum.singular_values.2", path) == 1.0
     assert metric_value(unit, "energy_rank.0.95", path) == 2.0
-    assert metric_value(unit, "centered.energy_rank.0.9", path) == 1.0
+    assert metric_value(unit, "centered_spectrum.energy_rank.0.9", path) == 1.0
     assert metric_value(unit, "sigma_ratios.2", path) == 3.0
     assert metric_value(unit, "offset.cos_u1_ones", path) == 0.99
     assert metric_value(unit, "offset.bias.to_sigma1", path) is None
@@ -705,7 +705,7 @@ def test_metric_depth_profiles_follow_layer_groups_across_samples(tmp_path: Path
 
     ratio = metric_depth_profiles(occurrences, "sigma_ratios.2")
     cosine = metric_depth_profiles(occurrences, "offset.cos_u1_ones")
-    centered = metric_depth_profiles(occurrences, "centered.singular_values.1")
+    centered = metric_depth_profiles(occurrences, "centered_spectrum.singular_values.1")
     assert all(row["min"] >= 1 for row in ratio)
     assert all(0.9 < row["mean"] <= 1 for row in cosine)
     # Removing the column mean removes the dominant direction.
@@ -713,14 +713,14 @@ def test_metric_depth_profiles_follow_layer_groups_across_samples(tmp_path: Path
     assert metric_depth_profiles(occurrences, "no.such.metric") == []
 
 
-def test_layer_spectrum_profiles_summarize_raw_and_centered(tmp_path: Path) -> None:
-    from tensor_spectra.viz.data import layer_spectrum_profiles
+def test_layer_spectra_profiles_summarize_raw_and_centered(tmp_path: Path) -> None:
+    from tensor_spectra.viz.data import layer_spectra_profiles
 
     occurrences = select_targets(load_results([_composed_result(tmp_path, "test/m", 4)]))[
         "kv_cache.K"
     ]
-    raw = layer_spectrum_profiles(occurrences)
-    centered = layer_spectrum_profiles(occurrences, centered=True)
+    raw = layer_spectra_profiles(occurrences)
+    centered = layer_spectra_profiles(occurrences, centered=True)
     assert [row["layer"] for row in raw] == [0, 1]
     assert [row["count"] for row in raw] == [3, 3]
     first = np.asarray(
@@ -741,7 +741,7 @@ def _read_table(path: Path) -> np.ndarray:
 
 
 def test_dat_tables_hold_depth_profiles_and_layer_spectra(tmp_path: Path) -> None:
-    from tensor_spectra.viz.data import layer_spectrum_profiles, metric_depth_profiles
+    from tensor_spectra.viz.data import layer_spectra_profiles, metric_depth_profiles
 
     results = tmp_path / "results"
     paths = [
@@ -779,7 +779,7 @@ def test_dat_tables_hold_depth_profiles_and_layer_spectra(tmp_path: Path) -> Non
     assert "energy_rank_0_95_mean" in table.dtype.names
 
     spectra = _read_table(output / "kv_cache.K__layer_spectra__test_deep__s12.dat")
-    profiles = layer_spectrum_profiles(occurrences)
+    profiles = layer_spectra_profiles(occurrences)
     assert list(spectra["index"]) == list(range(1, 13))
     np.testing.assert_allclose(spectra["l3_mean"], profiles[3]["mean"], rtol=1e-8)
 
@@ -910,12 +910,12 @@ def _occupied_levels_result(tmp_path: Path) -> Path:
     )
 
 
-def test_occupied_level_profiles_summarize_each_direction(tmp_path: Path) -> None:
-    from tensor_spectra.viz.data import occupied_level_profiles
+def test_occupied_levels_profiles_summarize_each_direction(tmp_path: Path) -> None:
+    from tensor_spectra.viz.data import occupied_levels_profiles
 
     runs = load_results([_occupied_levels_result(tmp_path)])
     occurrences = select_targets(runs)["kv_cache.K"]
-    rows = occupied_level_profiles(occurrences)
+    rows = occupied_levels_profiles(occurrences)
     assert [(row["side"], row["bits"]) for row in rows] == [
         ("left", 2),
         ("left", 4),
@@ -942,11 +942,11 @@ def test_occupied_level_profiles_summarize_each_direction(tmp_path: Path) -> Non
     assert np.all(left4["levels"]["max"] <= 16)
     assert np.all(left4["entropy"]["max"] <= 4 + 1e-12)
 
-    first_layer = occupied_level_profiles(occurrences, ViewFilters(layers=frozenset({0})))
+    first_layer = occupied_levels_profiles(occurrences, ViewFilters(layers=frozenset({0})))
     assert all(row["count"] == 4 for row in first_layer)
-    assert occupied_level_profiles(occurrences, rank=1)[0]["direction"].tolist() == [1]
+    assert occupied_levels_profiles(occurrences, rank=1)[0]["direction"].tolist() == [1]
     assert (
-        occupied_level_profiles(
+        occupied_levels_profiles(
             select_targets(load_results([_result_fixture(tmp_path)]))["kv_cache.K"]
         )
         == []
@@ -954,7 +954,7 @@ def test_occupied_level_profiles_summarize_each_direction(tmp_path: Path) -> Non
 
 
 def test_occupied_levels_figure_and_table(tmp_path: Path) -> None:
-    from tensor_spectra.viz.data import occupied_level_profiles
+    from tensor_spectra.viz.data import occupied_levels_profiles
 
     runs = load_results([_occupied_levels_result(tmp_path)])
     written = render_figures(runs, tmp_path / "png", only=["occupied_levels"])
@@ -966,11 +966,83 @@ def test_occupied_levels_figure_and_table(tmp_path: Path) -> None:
     assert [path.name for path in tables] == ["kv_cache.K__occupied_levels__test_levels__s12.dat"]
     assert "% rank: 3" in tables[0].read_text()
     table = _read_table(tables[0])
-    rows = occupied_level_profiles(select_targets(runs)["kv_cache.K"])
+    rows = occupied_levels_profiles(select_targets(runs)["kv_cache.K"])
     assert list(table["direction"]) == [1, 2, 3]
     np.testing.assert_allclose(table["right_b2_entropy_mean"], rows[3]["entropy"]["mean"])
     np.testing.assert_allclose(table["left_b8_levels_min"], rows[2]["levels"]["min"])
     assert list(table["left_b4_count"]) == [8, 8, 8]
+
+
+def _approximation_result(tmp_path: Path, *, combined: bool) -> Path:
+    from tensor_spectra.testing import synthetic_bundles
+
+    config = load_config(CONFIG_PATH)
+    config.model.hf_id = "test/approximation"
+    config.targets.selected = ["queries.Q", "kv_cache.K", "kv_cache.V"]
+    config.output.save_sidecar_npz = False
+    config.cross_layer.enabled = False
+    config.approximation.low_rank.ranks = [1, 2, 4]
+    config.approximation.low_rank.whiten = True
+    config.approximation.combined.enabled = combined
+    config.approximation.attention_aware.enabled = not combined
+    config.approximation.attention_aware.separate_kv = not combined
+    bundles = synthetic_bundles("golden", targets=config.targets.selected, seed=config.seed)
+    return write(
+        run(list(bundles.values()), config),
+        config,
+        output_path=tmp_path / f"approximation-{combined}" / "result.json",
+        sample={
+            "sample_id": 0,
+            "task": "viz",
+            "target_length": 12,
+            "actual_length": 12,
+            "source_index": 0,
+            "metadata": {},
+        },
+        environment=STABLE_ENVIRONMENT,
+        written_at="fixed",
+    )
+
+
+def _legend_labels(axis: Any) -> list[str]:
+    legend = axis.get_legend()
+    return [text.get_text() for text in legend.get_texts()] if legend is not None else []
+
+
+def test_approximation_figure_draws_whitened_curve_and_only_computed_panels(
+    tmp_path: Path,
+) -> None:
+    runs = load_results([_approximation_result(tmp_path, combined=False)])
+    occurrences = select_targets(runs)
+    figure = build_figure("approximation", "kv_cache.K", occurrences["kv_cache.K"])
+    assert figure is not None
+    titles = [axis.get_title() for axis in figure.axes if axis.get_title()]
+    # No combined block: no empty Pareto panel.
+    assert titles == [
+        "Low-rank reconstruction",
+        "Quantization (per_col)",
+        "Attention-aware sensitivity",
+    ]
+    assert "logit error · whitened" in _legend_labels(figure.axes[0])
+    whitened = next(line for line in figure.axes[0].lines if line.get_label().endswith("whitened"))
+    expected = occurrences["kv_cache.K"][0].result["approximation"]["low_rank"]["whitening"]
+    np.testing.assert_allclose(whitened.get_ydata(), expected["frobenius_error"])
+    values = build_figure("approximation", "kv_cache.V", occurrences["kv_cache.V"])
+    assert "output error (exact keys) · whitened" in _legend_labels(values.axes[0])
+    functional = _legend_labels(
+        next(axis for axis in figure.axes if axis.get_title() == "Attention-aware sensitivity")
+    )
+    assert "output error, keys only · low rank" in functional
+    assert "output error, values only · quantized" in functional
+
+    runs = load_results([_approximation_result(tmp_path, combined=True)])
+    figure = build_figure("approximation", "kv_cache.K", select_targets(runs)["kv_cache.K"])
+    titles = [axis.get_title() for axis in figure.axes if axis.get_title()]
+    assert titles == [
+        "Low-rank reconstruction",
+        "Quantization (per_col)",
+        "Low-rank + quantization Pareto",
+    ]
 
 
 def _rope_bundle(n_layers: int, seed: int) -> TargetBundle:
@@ -1059,23 +1131,23 @@ def test_rope_comparison_profiles_pair_pre_and_post_per_layer(tmp_path: Path) ->
     occurrences = select_targets(load_results([_rope_result(tmp_path)]))["kv_cache.K"]
     profiles = rope_comparison_profiles(occurrences)
     assert list(profiles)[:4] == [
-        "pre.spectral_norm",
-        "post.spectral_norm",
-        "pre.stable_rank",
-        "post.stable_rank",
+        "pre.norms.spectral",
+        "post.norms.spectral",
+        "pre.rank.stable",
+        "post.rank.stable",
     ]
     assert list(profiles)[-3:] == [
         "pre.sigma_ratios.2",
         "post.sigma_ratios.2",
         "spectrum_relative_change",
     ]
-    assert "pre.frobenius_norm" not in profiles  # RoPE preserves it: not drawn
+    assert "pre.norms.frobenius" not in profiles  # RoPE preserves it: not drawn
     # 2 samples x 2 heads per layer.
-    rows = profiles["post.stable_rank"]
+    rows = profiles["post.rank.stable"]
     assert [row["layer"] for row in rows] == [0, 1, 2]
     assert all(row["count"] == 4 for row in rows)
     expected = [
-        record["post"]["stable_rank"]
+        record["post"]["rank"]["stable"]
         for occurrence in occurrences
         for record in occurrence.result["rope_comparison"]["records"]
         if record["layer"] == 1
@@ -1087,7 +1159,7 @@ def test_rope_comparison_profiles_pair_pre_and_post_per_layer(tmp_path: Path) ->
     filtered = rope_comparison_profiles(
         occurrences, ViewFilters(layers=frozenset({2}), units=frozenset({0}))
     )
-    assert [(row["layer"], row["count"]) for row in filtered["pre.spectral_norm"]] == [(2, 2)]
+    assert [(row["layer"], row["count"]) for row in filtered["pre.norms.spectral"]] == [(2, 2)]
     plain = select_targets(load_results([_result_fixture(tmp_path)]))["kv_cache.K"]
     assert rope_comparison_profiles(plain) == {}
 
@@ -1110,7 +1182,7 @@ def test_rope_comparison_figure_and_table(tmp_path: Path) -> None:
     profiles = rope_comparison_profiles(select_targets(runs)["kv_cache.K"])
     assert list(table["layer"]) == [0, 1, 2]
     np.testing.assert_allclose(
-        table["post_stable_rank_mean"], [row["mean"] for row in profiles["post.stable_rank"]]
+        table["post_rank_stable_mean"], [row["mean"] for row in profiles["post.rank.stable"]]
     )
     np.testing.assert_allclose(
         table["spectrum_relative_change_max"],

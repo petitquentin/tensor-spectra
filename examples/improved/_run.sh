@@ -13,7 +13,7 @@ DEVICE_MAP="${DEVICE_MAP:-auto}"
 DTYPE="${DTYPE:-bfloat16}"
 ATTN_IMPLEMENTATION="${ATTN_IMPLEMENTATION:-sdpa}"
 TARGETS="${TARGETS:-kv_cache.K,kv_cache.V,queries.Q,hidden_states}"
-FIGURES="${FIGURES:-spectra,singular_values_depth,singular_value_ratio_depth,rank_depth,rank_length,heatmap,norms,inter_layer,target_comparison}"
+FIGURES="${FIGURES:-spectra,singular_values_depth,condition_number_depth,rank_depth,rank_length,heatmap,norms,inter_layer,target_comparison}"
 export UV_CACHE_DIR="${UV_CACHE_DIR:-/tmp/uv-cache}"
 
 cmd=(

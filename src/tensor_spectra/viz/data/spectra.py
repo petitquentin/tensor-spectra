@@ -58,7 +58,7 @@ def spectrum_series(
     return series
 
 
-def singular_value_depth_profiles(
+def singular_values_depth_profiles(
     occurrences: Sequence[TargetOccurrence], filters: ViewFilters | None = None
 ) -> list[dict[str, Any]]:
     """Summarize raw spectral endpoints per model, length and layer.

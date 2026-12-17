@@ -12,9 +12,9 @@ import torch
 from tensor_spectra.approx.attention import (
     attention_logits,
     attention_probabilities,
-    check_supported,
     first_visible_key,
     mask_outside_window_,
+    unsupported_attention,
 )
 from tensor_spectra.approx.low_rank import (
     _matrix,
@@ -154,6 +154,9 @@ def _causal_outputs(
 ) -> torch.Tensor:
     """Causal attention outputs for a batch ``[n, T, d]`` of keys/values (float64).
 
+    Either batch may have size 1 and is then broadcast against the other (exact keys with
+    approximated values, or the reverse).
+
     Query rows are processed in blocks of ``mask.shape[0]``: a block ending at row ``e`` only
     forms logits against the keys before ``e`` that it can see (with a sliding window, from
     the first key in the window of its first row) and masks its own diagonal square with
@@ -163,7 +166,8 @@ def _causal_outputs(
     """
     tokens = queries.shape[0]
     block = mask.shape[0]
-    outputs = values.new_empty((values.shape[0], tokens, values.shape[-1]))
+    batch = max(keys.shape[0], values.shape[0])
+    outputs = values.new_empty((batch, tokens, values.shape[-1]))
     for start in range(0, tokens, block):
         end = min(start + block, tokens)
         low = first_visible_key(start, spec)
@@ -184,17 +188,23 @@ def _output_errors(
 ) -> list[float | None]:
     """Relative attention-output errors for stacked ``[n, T, d]`` approximations.
 
-    Approximations are processed in batches bounded by ``_ATTENTION_BATCH_BYTES``.
+    One of the two stacks may have size 1 (an exact operand shared by every approximation of
+    the other). Approximations are processed in batches bounded by ``_ATTENTION_BATCH_BYTES``.
     """
     tokens = queries.shape[0]
     chunk = max(1, _ATTENTION_BATCH_BYTES // max(mask.shape[0] * tokens * 8, 1))
     denominator = torch.linalg.matrix_norm(baseline_output)
+    count = max(len(approximated_keys), len(approximated_values))
+
+    def batch(stack: torch.Tensor, start: int) -> torch.Tensor:
+        return stack if len(stack) == 1 else stack[start : start + chunk]
+
     errors: list[float | None] = []
-    for start in range(0, len(approximated_keys), chunk):
+    for start in range(0, count, chunk):
         outputs = _causal_outputs(
             queries,
-            approximated_keys[start : start + chunk],
-            approximated_values[start : start + chunk],
+            batch(approximated_keys, start),
+            batch(approximated_values, start),
             mask,
             spec,
         )
@@ -214,8 +224,14 @@ def _attention_output_errors(
     device: torch.device,
     masks: dict[tuple[int, str], torch.Tensor],
     spec: AttentionSpec | None = None,
-) -> tuple[list[float | None], list[float | None]]:
-    """Low-rank and quantized output errors, on ``device`` with a CPU fallback on OOM."""
+    separate: bool = False,
+) -> dict[str, dict[str, list[float | None]]]:
+    """Low-rank and quantized output errors, on ``device`` (the caller falls back to the CPU
+    on OOM): ``{"low_rank" | "quantization": {curve name: errors}}``.
+
+    Keys and values are approximated together (``attention_output_error``); ``separate`` adds
+    the errors with only the keys or only the values approximated, the other kept exact.
+    """
     block = min(query.shape[0], _QUERY_BLOCK)
     mask_key = (block, str(device))
     if mask_key not in masks:
@@ -224,27 +240,35 @@ def _attention_output_errors(
         )
     mask = masks[mask_key]
     q = query.to(device)
-    baseline = _causal_outputs(
-        q,
-        key["exact"].to(device).unsqueeze(0),
-        value["exact"].to(device).unsqueeze(0),
-        mask,
-        spec,
-    )[0]
-    return (
-        _output_errors(
-            q, baseline, key["low_rank_on"](device), value["low_rank_on"](device), mask, spec
-        ),
-        _output_errors(
-            q, baseline, key["quantized_on"](device), value["quantized_on"](device), mask, spec
-        ),
-    )
+    exact_key = key["exact"].to(device).unsqueeze(0)
+    exact_value = value["exact"].to(device).unsqueeze(0)
+    baseline = _causal_outputs(q, exact_key, exact_value, mask, spec)[0]
+    errors: dict[str, dict[str, list[float | None]]] = {}
+    for section, stack in (("low_rank", "low_rank_on"), ("quantization", "quantized_on")):
+        keys, values = key[stack](device), value[stack](device)
+        operands = {"attention_output_error": (keys, values)}
+        if separate:
+            operands[KEYS_ONLY] = (keys, exact_value)
+            operands[VALUES_ONLY] = (exact_key, values)
+        errors[section] = {
+            name: _output_errors(q, baseline, approximated_keys, approximated_values, mask, spec)
+            for name, (approximated_keys, approximated_values) in operands.items()
+        }
+    return errors
+
+
+# Output-error curves with one operand approximated (attention_aware.separate_kv).
+KEYS_ONLY = "attention_output_error_keys_only"
+VALUES_ONLY = "attention_output_error_values_only"
 
 
 def analyze_attention_aware(
     bundles: dict[str, TargetBundle], config: TensorSpectraConfig
 ) -> dict[str, Any]:
     """Measure logit/output error when K and optionally V are approximated.
+
+    Output errors approximate keys and values together; with ``separate_kv``, they are also
+    measured with only the keys, then only the values approximated (the other kept exact).
 
     Every reported value is the error measured at that rank or bit width. Low-rank logit
     errors are non-increasing in the rank by construction (the residual of a truncated SVD
@@ -261,7 +285,7 @@ def analyze_attention_aware(
             "enabled": False,
             "reason": "attention-aware analysis requires captured queries.Q and kv_cache.K",
         }
-    pre_rope = config.approximation.attention_aware.key_space == "pre_rope"
+    pre_rope = config.approximation.attention_aware.key_space == "pre"
     if pre_rope and key_bundle.rotations is None:
         raise FunctionalApproximationError(
             "pre-RoPE key approximation needs the RoPE of each layer, which the key hooks did "
@@ -274,7 +298,7 @@ def analyze_attention_aware(
     ):
         raise FunctionalApproximationError(
             "attention logits need post-RoPE queries: capture them post-RoPE, or pre-RoPE "
-            "with key_space='pre_rope' so that they are rotated"
+            "with key_space='pre' so that they are rotated"
         )
     queries = _by_layer(query_bundle)
     keys = _by_layer(key_bundle)
@@ -284,14 +308,18 @@ def analyze_attention_aware(
     # Logit errors compare raw scores Q K^T and do not depend on how the model turns them into
     # probabilities; attention outputs do (scaling, soft-capping, sliding window).
     specs = key_bundle.attention or query_bundle.attention or {}
-    if values is not None:
-        for layer in sorted(queries):
-            check_supported(specs.get(layer), layer)
+    # Attention outputs recompute the softmax: a layer whose attention is not reproduced skips
+    # them for the whole block (logit errors are still measured), so means stay comparable.
+    output_reason = unsupported_attention(specs, queries) if values is not None else None
+    if output_reason is not None:
+        values = None
     d_head = query_bundle.records[0].matrix.shape[1]
     rank_ceiling = min(record.matrix.shape[1] for record in key_bundle.records)
     ranks = resolve_ranks(config.approximation.low_rank.ranks, (rank_ceiling, rank_ceiling))
     bits = sorted(set(config.approximation.quantization.bits))
     center = config.approximation.center == "column"
+    separate = config.approximation.attention_aware.separate_kv
+    output_curves = ["attention_output_error", *([KEYS_ONLY, VALUES_ONLY] if separate else [])]
     records: list[dict[str, Any]] = []
     # KV heads are shared by several query heads under GQA: approximate each KV matrix once,
     # together with the Gram matrices of its approximation errors (for logit errors).
@@ -362,16 +390,16 @@ def analyze_attention_aware(
                     device = torch.device("cpu")
                 spec = specs.get(layer)
                 try:
-                    low_rank_outputs, quantized_outputs = _attention_output_errors(
-                        q, key, value, device, masks, spec
-                    )
+                    outputs = _attention_output_errors(q, key, value, device, masks, spec, separate)
                 except torch.OutOfMemoryError:
-                    low_rank_outputs, quantized_outputs = _attention_output_errors(
-                        q, key, value, torch.device("cpu"), masks, spec
+                    outputs = _attention_output_errors(
+                        q, key, value, torch.device("cpu"), masks, spec, separate
                     )
             else:
-                low_rank_outputs = [None] * len(ranks)
-                quantized_outputs = [None] * len(bits)
+                outputs = {
+                    "low_rank": {name: [None] * len(ranks) for name in output_curves},
+                    "quantization": {name: [None] * len(bits) for name in output_curves},
+                }
             records.append(
                 {
                     "layer": layer,
@@ -380,12 +408,12 @@ def analyze_attention_aware(
                     "low_rank": {
                         "ranks": ranks,
                         "logit_error": low_rank_logits,
-                        "attention_output_error": low_rank_outputs,
+                        **outputs["low_rank"],
                     },
                     "quantization": {
                         "bits": bits,
                         "logit_error": quantized_logits,
-                        "attention_output_error": quantized_outputs,
+                        **outputs["quantization"],
                     },
                 }
             )
@@ -409,45 +437,19 @@ def analyze_attention_aware(
     return {
         "enabled": True,
         **({"centered": True} if center else {}),
-        **({"key_space": "pre_rope"} if pre_rope else {}),
+        **({"key_space": "pre"} if pre_rope else {}),
         **({"attention_model": attention_model} if attention_model is not None else {}),
         "has_values": value_bundle is not None,
+        **({"attention_output_reason": output_reason} if output_reason is not None else {}),
         "low_rank": {
             "ranks": ranks,
             "logit_error": mean_curve("low_rank", "logit_error"),
-            "attention_output_error": mean_curve("low_rank", "attention_output_error"),
+            **{name: mean_curve("low_rank", name) for name in output_curves},
         },
         "quantization": {
             "bits": bits,
             "logit_error": mean_curve("quantization", "logit_error"),
-            "attention_output_error": mean_curve("quantization", "attention_output_error"),
+            **{name: mean_curve("quantization", name) for name in output_curves},
         },
         "records": records,
     }
-
-
-def compare_rope_spectra(pre_rope: TargetBundle, post_rope: TargetBundle) -> dict[str, Any]:
-    """Report paired pre/post-RoPE key spectra from two end-to-end captures."""
-    if pre_rope.target != "kv_cache.K" or post_rope.target != "kv_cache.K":
-        raise FunctionalApproximationError("RoPE comparison requires two kv_cache.K bundles")
-    pre = {(record.layer, record.unit): record for record in pre_rope.records}
-    post = {(record.layer, record.unit): record for record in post_rope.records}
-    if set(pre) != set(post):
-        raise FunctionalApproximationError("pre/post-RoPE bundles have different coordinates")
-    records = []
-    changed = False
-    for coordinate in sorted(pre):
-        before = torch.linalg.svdvals(pre[coordinate].matrix.cpu().double())
-        after = torch.linalg.svdvals(post[coordinate].matrix.cpu().double())
-        differs = not torch.allclose(before, after, rtol=1e-7, atol=1e-9)
-        changed = changed or differs
-        records.append(
-            {
-                "layer": coordinate[0],
-                "unit": coordinate[1],
-                "pre_rope_singular_values": before.tolist(),
-                "post_rope_singular_values": after.tolist(),
-                "spectra_differ": differs,
-            }
-        )
-    return {"enabled": True, "spectra_differ": changed, "records": records}

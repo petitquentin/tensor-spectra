@@ -165,7 +165,7 @@ def attach_offset_diagnostics(
     options: SpectralOptions,
     decompositions: DecompositionCache,
 ) -> None:
-    """Add ``offset`` (and ``centered``) blocks to the spectral metrics of each record.
+    """Add ``offset`` (and ``centered_spectrum``) blocks to the spectral metrics of each record.
 
     Targets whose rows are tokens get the column-mean diagnostics; weight targets (rows are
     output dimensions) get their output-bias diagnostics; attention probabilities get none.
@@ -196,4 +196,4 @@ def attach_offset_diagnostics(
             _centered_spectra(records, options, config.output.verbosity),
             strict=True,
         ):
-            metrics["centered"] = centered
+            metrics["centered_spectrum"] = centered

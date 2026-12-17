@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "tensor-spectra"
-version = "0.9.0"
+version = "1.0.0"
 description = "Reproducible spectral analysis of tensors from Transformer models"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -13,7 +13,7 @@ license-files = ["LICENSE"]
 authors = [{ name = "Quentin Petit" }]
 keywords = ["transformers", "spectral-analysis", "kv-cache", "pytorch"]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Science/Research",
     "Programming Language :: Python :: 3",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
@@ -70,7 +70,7 @@ url = "https://download.pytorch.org/whl/cu126"
 explicit = true
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/tensor_spectra", "src/tensorspectra"]
+packages = ["src/tensor_spectra"]
 
 [tool.hatch.build.targets.sdist]
 include = [
@@ -84,6 +84,8 @@ include = [
     "/pyproject.toml",
     "/uv.lock",
 ]
+# The gallery images are only needed by the documentation site.
+exclude = ["/docs/assets"]
 
 [tool.pytest.ini_options]
 addopts = "--strict-markers --strict-config -m 'not slow'"

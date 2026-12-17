@@ -25,7 +25,7 @@ To add a model, append one line to `presets.sh`.
 
 Defaults include largest/smallest singular values versus Layer ID
 (`singular_values_depth`) and the largest-to-smallest ratio
-(`singular_value_ratio_depth`), alongside the other spectral figures. Spectra
+(`condition_number_depth`), alongside the other spectral figures. Spectra
 are saved at per-unit granularity. Every available sequence length gets its own
 endpoint and ratio figures.
 

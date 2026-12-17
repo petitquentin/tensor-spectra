@@ -12,7 +12,7 @@ from tensor_spectra.viz.data import (
     TargetOccurrence,
     ViewFilters,
     depth_axis_label,
-    layer_spectrum_profiles,
+    layer_spectra_profiles,
     metric_depth_profiles,
     representative_occurrences,
 )
@@ -29,10 +29,10 @@ def metric_label(metric: str) -> str:
     """Readable axis label of a metric path (``singular_values.10`` -> ``$\\sigma_{10}$``)."""
     parts = metric.split(".")
     if len(parts) >= 2 and parts[-2] == "singular_values" and parts[-1].isdigit():
-        prefix = "centered " if parts[0] == "centered" else ""
+        prefix = "centered " if parts[0] == "centered_spectrum" else ""
         return rf"{prefix}$\sigma_{{{parts[-1]}}}$"
     if len(parts) >= 2 and parts[-2] == "sigma_ratios" and parts[-1].isdigit():
-        prefix = "centered " if parts[0] == "centered" else ""
+        prefix = "centered " if parts[0] == "centered_spectrum" else ""
         return rf"{prefix}$\sigma_1/\sigma_{{{parts[-1]}}}$"
     return metric
 
@@ -124,10 +124,10 @@ def layer_spectra_figure(
     panels = [
         (title, rows)
         for title, rows in (
-            ("Singular values", layer_spectrum_profiles(occurrences, filters)),
+            ("Singular values", layer_spectra_profiles(occurrences, filters)),
             (
                 "Column-centered singular values",
-                layer_spectrum_profiles(occurrences, filters, centered=True),
+                layer_spectra_profiles(occurrences, filters, centered=True),
             ),
         )
         if rows

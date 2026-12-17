@@ -12,7 +12,7 @@ from tensor_spectra.viz.data.results import TargetOccurrence, ViewFilters
 ROPE_TARGETS = ("kv_cache.K", "queries.Q")
 # Scalars of each side, in panel order; energy ranks and sigma ratios follow, then the change.
 # The Frobenius norm is left out: RoPE rotates each token row, so it is the same on both sides.
-_SCALARS = ("spectral_norm", "stable_rank", "effective_rank", "condition_number")
+_SCALARS = ("norms.spectral", "rank.stable", "rank.effective_entropy", "condition_number")
 SPECTRUM_CHANGE = "spectrum_relative_change"
 
 
@@ -35,9 +35,11 @@ def _number(value: Any) -> float | None:
 def _side_values(side: dict[str, Any]) -> dict[str, float]:
     """Finite scalars of one side, keyed by metric path (``energy_rank.0.9``)."""
     values: dict[str, float] = {}
-    for key in _SCALARS:
-        if (number := _number(side.get(key))) is not None:
-            values[key] = number
+    for path in _SCALARS:
+        group, _, key = path.rpartition(".")
+        container = side.get(group) if group else side
+        if isinstance(container, dict) and (number := _number(container.get(key))) is not None:
+            values[path] = number
     for group in ("energy_rank", "sigma_ratios"):
         entries = side.get(group)
         if isinstance(entries, dict):
@@ -68,8 +70,9 @@ def rope_comparison_profiles(
 ) -> dict[str, list[dict[str, Any]]]:
     """Per model, length and layer: each ``rope_comparison`` metric over units and samples.
 
-    Keys are ``pre.<metric>`` and ``post.<metric>`` (``spectral_norm``, ``stable_rank``,
-    ``effective_rank``, ``condition_number``, ``energy_rank.<t>``, ``sigma_ratios.<k>``) and
+    Keys are ``pre.<metric>`` and ``post.<metric>`` (``norms.spectral``, ``rank.stable``,
+    ``rank.effective_entropy``, ``condition_number``, ``energy_rank.<t>``, ``sigma_ratios.<k>``,
+    the paths of the spectral metrics) and
     ``spectrum_relative_change``, in panel order; rows have the layout of
     :func:`~tensor_spectra.viz.data.metric_depth_profiles`. Invalid sides and non-finite
     values are left out; occurrences without an enabled comparison contribute nothing.

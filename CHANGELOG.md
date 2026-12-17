@@ -1,13 +1,106 @@
 # Changelog
 
 All notable changes to TensorSpectra are listed here. Versions follow
-[semantic versioning](https://semver.org/); before 1.0, a minor version may change configuration
-options, result fields, or import paths, and every such change is listed under **Changed** or
-**Removed**. Each version is published to [PyPI](https://pypi.org/project/tensor-spectra/) when
-`dev` is merged into `main`.
+[semantic versioning](https://semver.org/): since 1.0, configuration options, result fields, CLI
+and figure names, and public import paths are renamed or removed only in a major version; minor
+versions add, patch versions fix. Before 1.0, a minor version could change them, and every such
+change is listed under **Changed** or **Removed**. Each version is published to
+[PyPI](https://pypi.org/project/tensor-spectra/) when `dev` is merged into `main`.
 
-Result documents keep `schema_version` 2.0.0 since 0.3.0; new fields are optional, so documents
-written by an earlier 0.x version still load.
+Result documents use `schema_version` 3.0.0 since 1.0.0, and readers accept every 3.x: new fields
+are optional. Documents written by 0.x (schema 2.0.0) are upgraded on read.
+
+## [1.0.0] - 2026-12-13
+
+First stable release. Public names are frozen: configuration options, result fields, CLI and
+figure names, and import paths that changed here will not change again before 2.0.
+
+### Added
+
+- `CITATION.cff` with the citation metadata of the software (author, ORCID, affiliation,
+  licence, Zenodo DOI), used by GitHub's "Cite this repository" button and by the Zenodo archive.
+- A Zenodo DOI, [10.5281/zenodo.25321354](https://doi.org/10.5281/zenodo.25321354), which resolves to the latest version; the README and the
+  documentation home page show how to cite it.
+- `flags.qk_norm_applied` on every record (`true`/`false` for projections the model normalizes,
+  Qwen3 `q_norm`/`k_norm`; `null` otherwise).
+- `logging.upgrade_document`: `read` and the explorer upgrade result documents written by 0.x
+  (schema `2.0.0`) to schema `3.0.0`, so existing results still load.
+- `viz.data.rope_comparison_table`.
+- A documentation gallery (`docs/gallery.md`) of example figures from a full analysis of
+  Qwen2.5-0.5B-Instruct, with the commands that draw them; `examples/gallery.sh` regenerates them.
+- `approximation.low_rank.whitening.calibration_sample` on whitened targets: the benchmark sample
+  (`sample_id`, `task`, `source_index`, `sequence_length`, `token_length_actual`) whose forward
+  pass provided the calibration data. Weight targets, stored under `model_level`, were not
+  traceable to the sample that calibrated them.
+- [Limitations](docs/limitations.md) page: what TensorSpectra refuses or approximates, and what
+  to do instead.
+- `approximation.attention_aware.separate_kv`: also measures the attention-output error with only
+  the keys, then only the values, approximated (`attention_output_error_keys_only`,
+  `attention_output_error_values_only` under `low_rank` and `quantization`). The joint curve
+  could not tell their effects apart.
+- The `approximation` figure draws the whitened low-rank curve (dotted, labelled by what it
+  measures: logits, attention output with exact keys, or projection output) when
+  `approximation.low_rank.whiten` is on, and the keys-only / values-only output errors.
+- `manual/`: the configurations, scripts and figures of the user manual (a PDF of worked
+  examples on Qwen2.5-0.5B-Instruct, distributed separately), to reproduce each of its runs.
+
+### Changed
+
+- PyPI classifier `Development Status :: 5 - Production/Stable` (was `3 - Alpha`).
+- Result documents use `schema_version` **3.0.0**. Readers accept every `3.x`; the major version
+  changes only when fields are renamed or removed. The checkpoint format is 3: checkpoints
+  written by 0.x are not resumed.
+- The spectral block of the column-centered matrix is `centered_spectrum` (was `centered`, which
+  also named the boolean of centered approximation blocks); `metric_depth` paths follow
+  (`centered_spectrum.energy_rank.0.95`), and so does the full-report family.
+- `rope_comparison` records use the paths of the spectral metrics: `norms.spectral`,
+  `norms.frobenius`, `rank.stable`, `rank.effective_entropy` (were `spectral_norm`,
+  `frobenius_norm`, `stable_rank`, `effective_rank`); summaries and run-level aggregates are keyed
+  by these dotted paths, and pgfplots columns follow (`pre_rank_stable_mean`).
+- `approximation.attention_aware.key_space` takes `pre` or `post` (was `pre_rope` or
+  `post_rope`), like `targets.*.rope`.
+- `qk_norm: skip` is recorded by `flags.qk_norm_applied: false`; `hook_point` no longer gets a
+  `_without_qk_norm` suffix.
+- `analysis.compose` takes `unit` (default), `layer` or `layer_group` (was `head`), and
+  `composition.mode` reports `unit` for targets that are not composed.
+- `cross_layer.granularity` takes `per_layer` (default) or `per_unit` (was `layer`).
+- The `whitening` block reports `enabled` (was `applied`), and its `source` is `queries.Q`,
+  `attention_probabilities` or `inputs` (was free text, e.g. `o_proj inputs`).
+- Full-analysis API: `FULL_RUNS`, `FullRun`, `runs=` and `FullAnalysisOutcome.runs` (were
+  `FULL_VARIANTS`, `FullVariant`, `variants=`, `.variants`), matching `--runs` and `summary.json`.
+- `viz.data`: `occupied_levels_profiles`, `layer_spectra_profiles` and
+  `singular_values_depth_profiles` (were `occupied_level_profiles`, `layer_spectrum_profiles`,
+  `singular_value_depth_profiles`), named after their figures.
+- The figure `singular_value_ratio_depth` is `condition_number_depth`.
+- The TinyLlama example takes its figure options from its own arguments.
+- The `approximation` figure draws the Pareto and attention-aware panels only when the run
+  computed them, instead of an empty Pareto panel without `approximation.combined` and a
+  placeholder without `approximation.attention_aware`.
+
+### Removed
+
+- The `figures` configuration section and `extraction.analysis_dtype`: they were never read.
+  Configurations that still set them get an error naming the replacement (`python -m
+  tensor_spectra figures` options).
+- The deprecated `tensorspectra` import alias.
+- `tensor_spectra.cli` re-exports `run_pipeline`, `dry_run_plan` and `RunOutcome`: import them
+  from `tensor_spectra.pipeline`. `tensor_spectra.cli` exports `main` only.
+- `approx.compare_rope_spectra`: use `analysis.rope_comparison`, which compares one pre-RoPE
+  capture with its rotation in a single run.
+
+### Fixed
+
+- A layer whose attention cannot be recomputed (attention sinks, bidirectional or chunked
+  attention) no longer fails the attention-aware analysis or, with whitening, the whole
+  `kv_cache.V` target: attention-output errors are `null` with `attention_output_reason`, logit
+  errors are still computed, and whitened `kv_cache.V` curves report `enabled: false` with the
+  reason.
+- An infinite `sigma_ratios` entry (`sigma_k` exactly zero) no longer makes the result fail
+  schema validation: the result schema now accepts the documented `"<k>_non_finite": true` flag
+  beside the `null` value.
+- On Apple MPS, the pre-RoPE attention-aware analysis (`attention_aware.key_space: pre`) no
+  longer fails with "Cannot convert a MPS Tensor to float64": the RoPE angles captured on the
+  device leave it before the float64 cast.
 
 ## [0.9.0] - 2026-12-12
 
@@ -200,6 +293,7 @@ spectral engine, cross-layer similarity and clustering, low-rank and quantizatio
 errors, attention-aware errors, schema-versioned JSON results with NPZ sidecars, static figures
 and a web explorer.
 
+[1.0.0]: https://github.com/petitquentin/tensor-spectra/compare/v0.9.0...v1.0.0
 [0.9.0]: https://github.com/petitquentin/tensor-spectra/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/petitquentin/tensor-spectra/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/petitquentin/tensor-spectra/compare/v0.6.0...v0.7.0

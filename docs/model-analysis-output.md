@@ -7,7 +7,9 @@ sidecar when `output.save_sidecar_npz` is enabled.
 
 ## Result Document
 
-Top-level result files use `schema_version: "2.0.0"` and contain these sections:
+Top-level result files use `schema_version: "3.0.0"` and contain these sections (documents
+written by TensorSpectra 0.x use `2.0.0` and are upgraded when read, see
+[Analyses](analysis.md#json-and-npz-result-logging)):
 
 - `run`: reproducibility metadata for the full run.
 - `model_level.targets`: analysis results for static model targets such as
@@ -78,10 +80,10 @@ Every target result contains:
 - `meta`: extraction metadata.
 - `granularity`: retained analysis granularity: `per_unit`, `per_layer`, or
   `per_model`.
-- `composition` (only when `analysis.compose` is not `head`): `mode` (`layer` or
+- `composition` (only when `analysis.compose` is not `unit`): `mode` (`layer` or
   `layer_group`), `group_size`, `units_per_layer`, `groups` (source decoder layers of each
   record, whose `layer` is the group index) and `dropped_layers`. A target that cannot be
-  composed reports `mode: head`, the `requested` mode and a `reason`. Its `meta` then describes
+  composed reports `mode: unit`, the `requested` mode and a `reason`. Its `meta` then describes
   the composed matrices (`n_units: 1`, `n_layers` groups, `C` columns). The run-level
   `aggregates.per_target` entries repeat it.
 - `model_summary`: aggregate statistics across all matrices in the target.
@@ -97,10 +99,12 @@ Every target result contains:
 - `rope_comparison` (`kv_cache.K` and `queries.Q` with `analysis.rope_comparison`): the
   pre-RoPE capture against the same matrices rotated by the model's RoPE, composed like the
   target and analyzed by the same fp32 engine. `records` hold, per `layer`/`unit`, `pre` and
-  `post` (`spectral_norm`, `frobenius_norm`, `stable_rank`, `effective_rank`,
-  `energy_rank`, `condition_number`, and `sigma_ratios` when configured) and
-  `spectrum_relative_change` (`||s_post - s_pre|| / ||s_pre||`); `summary` holds the mean of
-  each `pre` / `post` metric over the records and the mean and max spectrum change;
+  `post` (a subset of the spectral metrics under the same paths: `norms.spectral`,
+  `norms.frobenius`, `rank.stable`, `rank.effective_entropy`, `energy_rank`,
+  `condition_number`, and `sigma_ratios` when configured) and `spectrum_relative_change`
+  (`||s_post - s_pre|| / ||s_pre||`); `summary` holds the mean of each `pre` / `post` metric
+  over the records, keyed by dotted path (`rank.stable`, `energy_rank.0.9`), and the mean and
+  max spectrum change;
   `composition` repeats the target's. A target captured after RoPE reports
   `enabled: false` and a `reason`.
 
@@ -121,7 +125,10 @@ For each matrix retained at `per_unit` granularity, TensorSpectra calculates:
 - `axes`: row and column semantics for the matrix.
 - `flags.rope_applied`: whether RoPE has been applied when known.
 - `flags.hook_point`: extraction hook point when relevant (`self_attn.pre_rope`,
-  `self_attn.post_rope`, with a `_without_qk_norm` suffix when `qk_norm: skip`).
+  `self_attn.post_rope`).
+- `flags.qk_norm_applied`: whether the model's normalization of the query/key projection
+  (Qwen3 `q_norm`/`k_norm`) was applied (`false` with `qk_norm: skip`); `null` for targets and
+  models without one.
 - `shape`: matrix shape as `[rows, columns]`.
 - `analysis_dtype`: precision of the decomposition the spectrum comes from: `float32` (the
   engine's own SVD), or `float64` when a run reused the float64 decomposition shared with
@@ -172,7 +179,7 @@ For each matrix retained at `per_unit` granularity, TensorSpectra calculates:
   `"<k>_non_finite": true` in JSON. Absent when `analysis.sigma_ratios` is empty.
 - `offset`: offset diagnostics when `analysis.offset.enabled`: column mean and bias for targets
   whose rows are tokens, output bias for weight targets (see below).
-- `centered`: spectrum-derived metrics (`singular_values`, `norms`, `rank`, `energy_rank`,
+- `centered_spectrum`: spectrum-derived metrics (`singular_values`, `norms`, `rank`, `energy_rank`,
   `condition_number`, `rank_deficient`, `decay`, `sigma_ratios`) of the column-centered matrix `A - 1 mu^T`, with
   `analysis.offset.centered_spectrum` (on by default with `offset`).
 
@@ -207,7 +214,7 @@ a per-head `o_proj` block, whose heads share one output bias):
 
 Cosines are absolute values (singular vectors have no sign); ratios are `null` when their
 denominator is zero. Every scalar is summarized like the other metrics (`offset.mean_to_sigma1`,
-`offset.bias.to_sigma1`, `centered.rank.stable`, `sigma_ratios.10`, ...).
+`offset.bias.to_sigma1`, `centered_spectrum.rank.stable`, `sigma_ratios.10`, ...).
 
 The `decay` block records:
 
@@ -294,7 +301,7 @@ sines rather than `acos` of the cosines, which is inaccurate near zero.
 enabled, it records:
 
 - `enabled`: whether cross-layer analysis ran.
-- `granularity`: `layer` or `per_unit`.
+- `granularity`: `per_layer` or `per_unit`.
 - `measures`: one result per configured measure.
 - `clustering`: clustering over a selected similarity measure.
 - `measure`, `layers`, `matrix`, and `adjacent_curve`: convenience copy of the
@@ -370,10 +377,19 @@ Per-record low-rank output also records `k_0.95` and, when enabled,
 With `approximation.low_rank.whiten`, target-level and per-record low-rank output also hold a
 `whitening` block (see [analysis.md](analysis.md#whitened-activation-aware-low-rank)):
 
-- `applied`: whether a whitened curve was computed; when `false`, `reason` says why.
-- `source`: calibration data (`queries.Q`, `attention probabilities`, `<projection> inputs`).
+- `enabled`: whether a whitened curve was computed; when `false`, `reason` says why.
+- `source`: calibration data: `queries.Q` (keys, weighted by the queries that read them),
+  `attention_probabilities` (values, weighted by their causal attention) or `inputs` (weights,
+  weighted by the projection inputs).
 - `side`: `right` (columns weighted) or `left` (rows weighted).
 - `sample_count` (per record): number of calibration samples (rows of the weighting).
+- `calibration_sample` (target level, written by the `run` command): the benchmark sample whose
+  forward pass provided the calibration data, with the fields of a sample entry: `sample_id`, `task`,
+  `source_index`, `sequence_length`, `token_length_actual`. Activation targets are calibrated by
+  the sample that holds them. Weight targets (under `model_level`) are calibrated by the sample
+  that captured them: the first one, or the next one if their capture failed. In a run that
+  selects only weight targets, the sample is read for calibration only and `sample_id` is `null`.
+  Absent when the analysis API is called on bundles without a sample (`analysis.run`).
 - `frobenius_error`, `spectral_error`, `energy_retained`: curves in the weighted norm.
 - `k_0.95` (per record) / `k_0.95_mean` (target level): weighted 95% energy rank.
 
@@ -461,7 +477,10 @@ The block records:
 - `enabled`: whether the calculation ran.
 - `reason`: explanation when disabled.
 - `has_values`: whether value-cache matrices were available.
-- `key_space` (only with `key_space: pre_rope`): keys were approximated before
+- `attention_output_reason` (only when values were available but attention outputs were not
+  computed): why, naming the first layer whose attention cannot be recomputed and its feature
+  (e.g. attention sinks). Logit errors are still computed.
+- `key_space` (only with `key_space: pre`, value `pre`): keys were approximated before
   RoPE and rotated for the logits.
 - `centered` (only with `approximation.center: column`): KV matrices were
   approximated around their column mean.
@@ -474,11 +493,16 @@ The block records:
 - `low_rank.ranks`: resolved low-rank curve ranks.
 - `low_rank.logit_error`: mean relative attention-logit error curve.
 - `low_rank.attention_output_error`: mean relative causal attention-output error
-  curve, or `null` values when `kv_cache.V` is absent.
+  curve, or `null` values when `kv_cache.V` is absent or `attention_output_reason` is set.
 - `quantization.bits`: tested quantization bit widths.
 - `quantization.logit_error`: mean relative attention-logit error curve.
 - `quantization.attention_output_error`: mean relative causal attention-output
-  error curve, or `null` values when `kv_cache.V` is absent.
+  error curve, or `null` values when `kv_cache.V` is absent or `attention_output_reason` is
+  set.
+- `low_rank.attention_output_error_keys_only`, `low_rank.attention_output_error_values_only`,
+  and the same two curves under `quantization` (only with `attention_aware.separate_kv: true`):
+  attention-output error with only the keys, or only the values, approximated and the other
+  kept exact; `null` values in the same cases as `attention_output_error`.
 - `records`: per-layer and per-query-head functional approximation records.
 
 Each attention-aware record contains `layer`, `query_unit`, `kv_unit`,

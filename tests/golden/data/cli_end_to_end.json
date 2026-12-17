@@ -6352,7 +6352,7 @@
        "silhouette": 0.647404
       },
       "enabled": true,
-      "granularity": "layer",
+      "granularity": "per_layer",
       "layers": [
        0,
        1,
@@ -6840,6 +6840,7 @@
          },
          "flags": {
           "hook_point": "model.hidden_states",
+          "qk_norm_applied": null,
           "rope_applied": null
          },
          "issues": [],
@@ -7134,6 +7135,7 @@
          },
          "flags": {
           "hook_point": "model.hidden_states",
+          "qk_norm_applied": null,
           "rope_applied": null
          },
          "issues": [],
@@ -7428,6 +7430,7 @@
          },
          "flags": {
           "hook_point": "model.hidden_states",
+          "qk_norm_applied": null,
           "rope_applied": null
          },
          "issues": [],
@@ -10573,7 +10576,7 @@
        "silhouette": 0.0
       },
       "enabled": true,
-      "granularity": "layer",
+      "granularity": "per_layer",
       "layers": [
        0,
        1
@@ -10929,6 +10932,7 @@
          },
          "flags": {
           "hook_point": null,
+          "qk_norm_applied": null,
           "rope_applied": true
          },
          "issues": [],
@@ -11018,6 +11022,7 @@
          },
          "flags": {
           "hook_point": null,
+          "qk_norm_applied": null,
           "rope_applied": true
          },
          "issues": [],
@@ -11107,6 +11112,7 @@
          },
          "flags": {
           "hook_point": null,
+          "qk_norm_applied": null,
           "rope_applied": true
          },
          "issues": [],
@@ -11196,6 +11202,7 @@
          },
          "flags": {
           "hook_point": null,
+          "qk_norm_applied": null,
           "rope_applied": true
          },
          "issues": [],
@@ -11454,6 +11461,7 @@
          },
          "flags": {
           "hook_point": null,
+          "qk_norm_applied": null,
           "rope_applied": true
          },
          "issues": [],
@@ -11543,6 +11551,7 @@
          },
          "flags": {
           "hook_point": null,
+          "qk_norm_applied": null,
           "rope_applied": true
          },
          "issues": [],
@@ -11632,6 +11641,7 @@
          },
          "flags": {
           "hook_point": null,
+          "qk_norm_applied": null,
           "rope_applied": true
          },
          "issues": [],
@@ -11721,6 +11731,7 @@
          },
          "flags": {
           "hook_point": null,
+          "qk_norm_applied": null,
           "rope_applied": true
          },
          "issues": [],
@@ -14854,7 +14865,7 @@
        "silhouette": 0.0
       },
       "enabled": true,
-      "granularity": "layer",
+      "granularity": "per_layer",
       "layers": [
        0,
        1
@@ -15210,6 +15221,7 @@
          },
          "flags": {
           "hook_point": null,
+          "qk_norm_applied": null,
           "rope_applied": false
          },
          "issues": [],
@@ -15299,6 +15311,7 @@
          },
          "flags": {
           "hook_point": null,
+          "qk_norm_applied": null,
           "rope_applied": false
          },
          "issues": [],
@@ -15388,6 +15401,7 @@
          },
          "flags": {
           "hook_point": null,
+          "qk_norm_applied": null,
           "rope_applied": false
          },
          "issues": [],
@@ -15477,6 +15491,7 @@
          },
          "flags": {
           "hook_point": null,
+          "qk_norm_applied": null,
           "rope_applied": false
          },
          "issues": [],
@@ -15735,6 +15750,7 @@
          },
          "flags": {
           "hook_point": null,
+          "qk_norm_applied": null,
           "rope_applied": false
          },
          "issues": [],
@@ -15824,6 +15840,7 @@
          },
          "flags": {
           "hook_point": null,
+          "qk_norm_applied": null,
           "rope_applied": false
          },
          "issues": [],
@@ -15913,6 +15930,7 @@
          },
          "flags": {
           "hook_point": null,
+          "qk_norm_applied": null,
           "rope_applied": false
          },
          "issues": [],
@@ -16002,6 +16020,7 @@
          },
          "flags": {
           "hook_point": null,
+          "qk_norm_applied": null,
           "rope_applied": false
          },
          "issues": [],
@@ -18787,7 +18806,7 @@
        "silhouette": 0.0
       },
       "enabled": true,
-      "granularity": "layer",
+      "granularity": "per_layer",
       "layers": [
        0,
        1
@@ -19143,6 +19162,7 @@
          },
          "flags": {
           "hook_point": "self_attn.post_rope",
+          "qk_norm_applied": null,
           "rope_applied": true
          },
          "issues": [],
@@ -19232,6 +19252,7 @@
          },
          "flags": {
           "hook_point": "self_attn.post_rope",
+          "qk_norm_applied": null,
           "rope_applied": true
          },
          "issues": [],
@@ -19321,6 +19342,7 @@
          },
          "flags": {
           "hook_point": "self_attn.post_rope",
+          "qk_norm_applied": null,
           "rope_applied": true
          },
          "issues": [],
@@ -19410,6 +19432,7 @@
          },
          "flags": {
           "hook_point": "self_attn.post_rope",
+          "qk_norm_applied": null,
           "rope_applied": true
          },
          "issues": [],
@@ -19668,6 +19691,7 @@
          },
          "flags": {
           "hook_point": "self_attn.post_rope",
+          "qk_norm_applied": null,
           "rope_applied": true
          },
          "issues": [],
@@ -19757,6 +19781,7 @@
          },
          "flags": {
           "hook_point": "self_attn.post_rope",
+          "qk_norm_applied": null,
           "rope_applied": true
          },
          "issues": [],
@@ -19846,6 +19871,7 @@
          },
          "flags": {
           "hook_point": "self_attn.post_rope",
+          "qk_norm_applied": null,
           "rope_applied": true
          },
          "issues": [],
@@ -19935,6 +19961,7 @@
          },
          "flags": {
           "hook_point": "self_attn.post_rope",
+          "qk_norm_applied": null,
           "rope_applied": true
          },
          "issues": [],

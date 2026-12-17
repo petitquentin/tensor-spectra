@@ -14,6 +14,7 @@ from tensor_spectra.logging.io import (
     write,
     write_many,
 )
+from tensor_spectra.logging.migrate import upgrade_document
 from tensor_spectra.logging.serialization import SerializationError
 
 __all__ = [
@@ -27,6 +28,7 @@ __all__ = [
     "read",
     "resolve_array",
     "result_path",
+    "upgrade_document",
     "validate_document",
     "write",
     "write_many",

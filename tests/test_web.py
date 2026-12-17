@@ -135,7 +135,7 @@ def _document(*, spectra: bool = True, single_target: bool = False) -> dict[str,
     if not single_target:
         sample_targets["hidden_states"] = _target(spectra=spectra)
     document = {
-        "schema_version": "2.0.0",
+        "schema_version": "3.0.0",
         "run": {
             "run_name": "web-test",
             "config_hash": "0" * 64,
@@ -376,7 +376,7 @@ def test_whitened_low_rank_curve_is_drawn_when_present() -> None:
     document = _document(single_target=True)
     target = document["samples"][0]["targets"]["kv_cache.K"]
     target["approximation"]["low_rank"]["whitening"] = {
-        "applied": True,
+        "enabled": True,
         "source": "queries.Q",
         "frobenius_error": [0.2, 0.0],
     }

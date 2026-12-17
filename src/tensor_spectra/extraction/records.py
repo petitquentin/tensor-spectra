@@ -20,9 +20,20 @@ class AxisSemantics(TypedDict):
     cols: ColumnAxis
 
 
-class RecordFlags(TypedDict):
+class _RequiredRecordFlags(TypedDict):
     rope_applied: bool | None
     hook_point: str | None
+
+
+class RecordFlags(_RequiredRecordFlags, total=False):
+    """Capture flags of a record; ``None`` means unknown or not applicable.
+
+    ``qk_norm_applied`` tells whether the model's normalization of the query/key projection
+    (Qwen3 ``q_norm``/``k_norm``) was applied; ``None`` (the default when a plugin leaves it
+    out) for targets and models without one.
+    """
+
+    qk_norm_applied: bool | None
 
 
 class BundleMetadata(TypedDict):
@@ -32,6 +43,9 @@ class BundleMetadata(TypedDict):
     C: int
     runtime_dtype: str
     kernel_forced: bool
+
+
+_REQUIRED_FLAGS = {"rope_applied", "hook_point"}
 
 
 class RecordValidationError(ValueError):
@@ -72,19 +86,22 @@ class MatrixRecord:
             raise RecordValidationError("MatrixRecord.axes must define non-empty rows and cols")
         if self.axes["rows"] not in _ROW_AXES or self.axes["cols"] not in _COLUMN_AXES:
             raise RecordValidationError("MatrixRecord.axes contains an unknown axis semantic")
-        if not isinstance(self.flags, dict) or set(self.flags) != {"rope_applied", "hook_point"}:
-            raise RecordValidationError(
-                "MatrixRecord.flags must define rope_applied and hook_point"
-            )
-        if self.flags["rope_applied"] is not None and not isinstance(
-            self.flags["rope_applied"], bool
+        if not isinstance(self.flags, dict) or not (
+            _REQUIRED_FLAGS <= set(self.flags) <= _REQUIRED_FLAGS | {"qk_norm_applied"}
         ):
-            raise RecordValidationError("MatrixRecord.flags.rope_applied must be bool or None")
-        if self.flags["hook_point"] is not None and not isinstance(self.flags["hook_point"], str):
+            raise RecordValidationError(
+                "MatrixRecord.flags must define rope_applied and hook_point "
+                "(and optionally qk_norm_applied)"
+            )
+        flags = {"qk_norm_applied": None, **self.flags}
+        for name in ("rope_applied", "qk_norm_applied"):
+            if flags[name] is not None and not isinstance(flags[name], bool):
+                raise RecordValidationError(f"MatrixRecord.flags.{name} must be bool or None")
+        if flags["hook_point"] is not None and not isinstance(flags["hook_point"], str):
             raise RecordValidationError("MatrixRecord.flags.hook_point must be str or None")
 
         object.__setattr__(self, "axes", dict(self.axes))
-        object.__setattr__(self, "flags", dict(self.flags))
+        object.__setattr__(self, "flags", flags)
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,7 +113,8 @@ class AttentionSpec:
     ``sliding_window = W``, query ``i`` only sees keys ``j`` with ``i - W < j <= i`` (the Hugging
     Face convention). ``unsupported`` names an attention feature that this model does not
     capture (attention sinks, bidirectional or chunked attention): analyses that recompute
-    attention refuse such a layer instead of reporting a different attention.
+    attention (attention outputs, value whitening) are skipped with a reason instead of
+    reporting a different attention.
     """
 
     scaling: float | None = None

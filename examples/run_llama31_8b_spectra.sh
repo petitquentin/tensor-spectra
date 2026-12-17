@@ -39,7 +39,7 @@ ATTN_IMPLEMENTATION="${ATTN_IMPLEMENTATION:-sdpa}"
 # hidden states. Add `mlp_activations` or `attention_probs` once the default run
 # is behaving well on your machine.
 TARGETS="${TARGETS:-kv_cache.K,kv_cache.V,queries.Q,hidden_states}"
-FIGURES="${FIGURES:-spectra,singular_values_depth,singular_value_ratio_depth,rank_depth,rank_length,heatmap,norms,inter_layer,target_comparison}"
+FIGURES="${FIGURES:-spectra,singular_values_depth,condition_number_depth,rank_depth,rank_length,heatmap,norms,inter_layer,target_comparison}"
 
 cmd=(
   uv run python examples/tinyllama_spectra_analysis.py

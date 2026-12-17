@@ -8,7 +8,7 @@ edit_uri: edit/dev/docs/
 copyright: Copyright &copy; 2026 Quentin Petit &middot; MIT License
 
 docs_dir: docs
-# Archived design documents and local-only notes are not part of the published manual;
+# Archived design documents and local-only notes are not part of the published documentation;
 # links to tracked files outside the site point to GitHub (see mkdocs_hooks.py).
 exclude_docs: |
   history/
@@ -20,12 +20,14 @@ hooks:
 
 nav:
   - Home: index.md
+  - Gallery: gallery.md
   - User guide:
       - Configuration and CLI: configuration.md
       - Extraction targets: targets.md
       - Analyses: analysis.md
       - Figures and explorer: visualization.md
       - Examples: examples.md
+      - Limitations: limitations.md
   - Reference:
       - Result document: model-analysis-output.md
   - Development:

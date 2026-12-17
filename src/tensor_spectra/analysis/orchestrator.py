@@ -17,7 +17,7 @@ from tensor_spectra.approx.low_rank import resolve_ranks
 from tensor_spectra.approx.orchestrator import approximation_skip_reason
 from tensor_spectra.config import TensorSpectraConfig
 from tensor_spectra.extraction import MatrixRecord, TargetBundle
-from tensor_spectra.results import AnalysisResult, TargetResult
+from tensor_spectra.results import AnalysisResult, CalibrationSample, TargetResult
 from tensor_spectra.spectral import (
     SpectralOptions,
     analyze_matrices,
@@ -336,10 +336,16 @@ def analyze_target(
 
 
 def calibration_for(
-    bundles: Mapping[str, TargetBundle], config: TensorSpectraConfig
+    bundles: Mapping[str, TargetBundle],
+    config: TensorSpectraConfig,
+    sample: CalibrationSample | None = None,
 ) -> CalibrationProvider | None:
-    """Whitening calibration over one sample's bundles, or ``None`` when whitening is off."""
-    return CalibrationProvider(bundles, config) if config.whitened_targets() else None
+    """Whitening calibration over one sample's bundles, or ``None`` when whitening is off.
+
+    ``sample`` describes the benchmark sample those bundles were captured from; whitening
+    blocks then report it as ``calibration_sample``.
+    """
+    return CalibrationProvider(bundles, config, sample) if config.whitened_targets() else None
 
 
 def attach_attention_aware(

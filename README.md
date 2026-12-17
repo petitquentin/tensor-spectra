@@ -1,11 +1,8 @@
 # TensorSpectra
 
-![Author](https://img.shields.io/badge/author-petitquentin-orange)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25321354.svg)](https://doi.org/10.5281/zenodo.25321354)
 
 [![PyPI Downloads](https://static.pepy.tech/personalized-badge/tensor-spectra?period=total&units=INTERNATIONAL_SYSTEM&left_color=BLACK&right_color=GREEN&left_text=downloads)](https://pepy.tech/projects/tensor-spectra)
-
-![Last commit](https://img.shields.io/github/last-commit/petitquentin/tensor-spectra)
-![Repo size](https://img.shields.io/github/repo-size/petitquentin/tensor-spectra)
 
 ![PyPI](https://img.shields.io/pypi/v/tensor-spectra)
 ![Python versions](https://img.shields.io/pypi/pyversions/tensor-spectra)
@@ -78,7 +75,7 @@ print(outcome.output_path)
 
 ## Documentation
 
-The user manual is published at <https://petitquentin.github.io/tensor-spectra/>, with one
+The documentation is published at <https://petitquentin.github.io/tensor-spectra/>, with one
 version per release and a `dev` version for the unreleased code. Its sources are the Markdown
 files below:
 
@@ -140,6 +137,23 @@ Contributor and AI-agent orientation (commands, layout, conventions) is in [AGEN
   these checks and the CI to pass.
 - Record user-visible changes in [CHANGELOG.md](CHANGELOG.md) and date the new version's section
   in the same pull request.
+
+## Citation
+
+If you use TensorSpectra in your research, please cite the software archived on Zenodo,
+[doi:10.5281/zenodo.25321354](https://doi.org/10.5281/zenodo.25321354). This DOI always resolves to the latest version; each release also has its
+own DOI, listed on the Zenodo page. GitHub's "Cite this repository" button gives the same
+reference in APA and BibTeX from [CITATION.cff](CITATION.cff).
+
+```bibtex
+@software{petit_tensorspectra,
+  author    = {Petit, Quentin},
+  title     = {TensorSpectra: reproducible spectral analysis of tensors from Transformer models},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.25321354},
+  url       = {https://doi.org/10.5281/zenodo.25321354}
+}
+```
 
 ## License
 

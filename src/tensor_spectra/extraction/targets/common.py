@@ -161,10 +161,22 @@ def projection_biases(
     return list(value.view(n_heads, d_head).unbind(0))
 
 
-def hook_point_name(rope: str, qk_norm: str) -> str:
+def hook_point_name(rope: str) -> str:
     """Record ``hook_point`` of a recomputed attention projection."""
-    suffix = "_without_qk_norm" if qk_norm == "skip" else ""
-    return f"self_attn.{rope}_rope{suffix}"
+    return f"self_attn.{rope}_rope"
+
+
+def qk_norm_applied(model: PreTrainedModel, kind: str, qk_norm: str) -> bool | None:
+    """``flags.qk_norm_applied`` of a ``kind`` ('q', 'k', 'v') projection capture.
+
+    ``None`` when the model does not normalize that projection, else whether ``qk_norm``
+    kept the normalization (``past_key_values`` captures always carry it).
+    """
+    layers = decoder_layers(model) or []
+    attention = attention_module(layers[0]) if layers else None
+    if attention is None or projection_norm(attention, kind) is None:
+        return None
+    return qk_norm == "apply"
 
 
 def rotate_half(value: torch.Tensor) -> torch.Tensor:
@@ -198,12 +210,12 @@ def _modeling_rotary(attention: nn.Module) -> tuple[bool, Rotary | None]:
 
 def rotation_needed(rope: str, config: Any) -> bool:
     """Whether a capture must reproduce the model's RoPE: post-RoPE projections, or pre-RoPE
-    ones that attention-aware errors (``key_space: pre_rope``) or ``analysis.rope_comparison``
+    ones that attention-aware errors (``key_space: pre``) or ``analysis.rope_comparison``
     rotate."""
     aware = config.approximation.attention_aware
     return (
         rope == "post"
-        or (aware.enabled and aware.key_space == "pre_rope")
+        or (aware.enabled and aware.key_space == "pre")
         or bool(config.analysis.rope_comparison)
     )
 
@@ -269,9 +281,11 @@ def rotation_for(
     cos, sin = (item.detach() for item in position_embeddings)
 
     def rotate(matrix: torch.Tensor) -> torch.Tensor:
+        # Device first: MPS cannot cast to float64, so a float64 CPU matrix needs the angles
+        # moved off the accelerator before the cast.
         angles = (
-            cos.to(device=matrix.device, dtype=matrix.dtype),
-            sin.to(device=matrix.device, dtype=matrix.dtype),
+            cos.to(device=matrix.device).to(dtype=matrix.dtype),
+            sin.to(device=matrix.device).to(dtype=matrix.dtype),
         )
         return apply_rotary(matrix.unsqueeze(0).unsqueeze(0), angles, attention)[0, 0]
 

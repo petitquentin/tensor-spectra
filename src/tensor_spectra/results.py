@@ -181,7 +181,7 @@ class SpectralMetrics(_SpectralMetricsRequired, total=False):
     offset: OffsetDiagnostics | WeightOffsetDiagnostics
     """Token-row targets (column mean and bias) and weight targets (output bias) with
     ``analysis.offset.enabled``."""
-    centered: CenteredSpectrum
+    centered_spectrum: CenteredSpectrum
     """Also with ``analysis.offset.centered_spectrum``."""
 
 
@@ -235,7 +235,7 @@ class UnitResult(_UnitResultRequired, total=False):
     svd: SVDProvenance
     sigma_ratios: dict[str, float | None]
     offset: OffsetDiagnostics | WeightOffsetDiagnostics
-    centered: CenteredSpectrum
+    centered_spectrum: CenteredSpectrum
 
 
 class _LayerResultRequired(TypedDict):
@@ -246,6 +246,20 @@ class _LayerResultRequired(TypedDict):
 class LayerResult(_LayerResultRequired, total=False):
     units: list[UnitResult]
     """``per_unit`` granularity only."""
+
+
+class CalibrationSample(TypedDict):
+    """Benchmark sample whose forward pass provided whitening calibration data.
+
+    Written as ``approximation.low_rank.whitening.calibration_sample`` of whitened targets;
+    ``sample_id`` is ``None`` when the sample was read only for calibration (model-only runs).
+    """
+
+    sample_id: int | None
+    task: str
+    source_index: int
+    sequence_length: int
+    token_length_actual: int
 
 
 class _TargetResultRequired(TypedDict):
@@ -264,7 +278,7 @@ class TargetResult(_TargetResultRequired, total=False):
     layers: list[LayerResult]
     """Absent at ``per_model`` granularity."""
     composition: dict[str, Any]
-    """Present when ``analysis.compose`` is not ``head`` (see ``analysis.compose``)."""
+    """Present when ``analysis.compose`` is not ``unit`` (see ``analysis.compose``)."""
     rope_comparison: dict[str, Any]
     """``kv_cache.K`` / ``queries.Q`` with ``analysis.rope_comparison`` (``analysis.rope``)."""
 

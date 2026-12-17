@@ -147,10 +147,6 @@ class DataConfig(ConfigModel):
         return list(self.task) if isinstance(self.task, list) else [self.task]
 
 
-class ExtractionConfig(ConfigModel):
-    analysis_dtype: Literal["float32"] = "float32"
-
-
 class DecayFitConfig(ConfigModel):
     type: Literal["power_law", "exponential"] = "power_law"
     index_range: tuple[PositiveInt, PositiveInt | None] = (1, None)
@@ -173,9 +169,10 @@ class OffsetConfig(ConfigModel):
 
 class AnalysisConfig(ConfigModel):
     granularity: Literal["per_unit", "per_layer", "per_model"] = "per_unit"
-    # Matrices analyzed for token-row targets: one per head, one per layer (heads side by
-    # side), or one per group of layer_group_size consecutive layers.
-    compose: Literal["head", "layer", "layer_group"] = "head"
+    # Matrices analyzed for token-row targets: one per unit (head, or the whole layer for
+    # hidden states and MLP activations), one per layer (units side by side), or one per
+    # group of layer_group_size consecutive layers.
+    compose: Literal["unit", "layer", "layer_group"] = "unit"
     layer_group_size: Annotated[int, Field(ge=2)] = 4
     compute_singular_vectors: bool = False
     top_k_vectors: PositiveInt = 16
@@ -225,7 +222,7 @@ class CrossLayerConfig(ConfigModel):
         list[Literal["cka", "principal_angles", "spectral_divergence", "procrustes", "raw"]],
         Field(min_length=1),
     ] = Field(default_factory=lambda: ["cka", "principal_angles", "spectral_divergence"])
-    granularity: Literal["layer", "per_unit"] = "layer"
+    granularity: Literal["per_layer", "per_unit"] = "per_layer"
     top_k_subspace: PositiveInt = 16
     per_unit_matching: Literal["hungarian", "identity"] = "hungarian"
     clustering: ClusteringConfig = Field(default_factory=ClusteringConfig)
@@ -281,9 +278,12 @@ class CombinedApproximationConfig(ConfigModel):
 
 class AttentionAwareConfig(ConfigModel):
     enabled: bool = False
-    # Where keys are approximated: on the post-RoPE cache (post_rope), or before RoPE and then
-    # rotated to compute the logits (pre_rope; needs targets.kv_cache.rope: pre).
-    key_space: Literal["post_rope", "pre_rope"] = "post_rope"
+    # Where keys are approximated: on the post-RoPE cache (post), or before RoPE and then
+    # rotated to compute the logits (pre; needs targets.kv_cache.rope: pre).
+    key_space: Literal["post", "pre"] = "post"
+    # Also measure attention-output errors with only the keys, then only the values
+    # approximated (needs kv_cache.V; each adds the cost of the joint output errors).
+    separate_kv: bool = False
 
 
 class ApproximationConfig(ConfigModel):
@@ -298,24 +298,6 @@ class ApproximationConfig(ConfigModel):
     attention_aware: AttentionAwareConfig = Field(default_factory=AttentionAwareConfig)
 
 
-class FigureFiltersConfig(ConfigModel):
-    targets: list[TargetName] | None = None
-    models: list[str] | None = None
-    sequence_lengths: list[PositiveInt] | None = None
-    layers: list[Annotated[int, Field(ge=0)]] | None = None
-    units: list[Annotated[int, Field(ge=0)]] | None = None
-
-
-class FiguresConfig(ConfigModel):
-    format: Literal["png", "pgf"] = "png"
-    out_dir: Path = Path("./figs")
-    dpi: PositiveInt = 200
-    style: Annotated[str, Field(min_length=1)] = "tensor_spectra-default"
-    fig_size: tuple[PositiveFloat, PositiveFloat] = (6.0, 4.0)
-    only: list[str] | None = None
-    filters: FigureFiltersConfig = Field(default_factory=FigureFiltersConfig)
-
-
 class TensorSpectraConfig(ConfigModel):
     seed: Annotated[int, Field(ge=0)] = 1234
     run_name: Annotated[str, Field(min_length=1)] = "tensor_spectra-run"
@@ -323,11 +305,27 @@ class TensorSpectraConfig(ConfigModel):
     model: ModelConfig
     targets: TargetsConfig = Field(default_factory=TargetsConfig)
     data: DataConfig = Field(default_factory=DataConfig)
-    extraction: ExtractionConfig = Field(default_factory=ExtractionConfig)
     analysis: AnalysisConfig = Field(default_factory=AnalysisConfig)
     cross_layer: CrossLayerConfig = Field(default_factory=CrossLayerConfig)
     approximation: ApproximationConfig = Field(default_factory=ApproximationConfig)
-    figures: FiguresConfig = Field(default_factory=FiguresConfig)
+
+    @model_validator(mode="before")
+    @classmethod
+    def removed_sections(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            if "figures" in data:
+                raise ValueError(
+                    "the figures section was removed (it was never read): pass figure options "
+                    "to `python -m tensor_spectra figures` (--format, --out, --only, --dpi, "
+                    "--targets, ...)"
+                )
+            if "extraction" in data:
+                raise ValueError(
+                    "the extraction section was removed (extraction.analysis_dtype was never "
+                    "read): matrices are analyzed in float32, and results record the dtype "
+                    "actually used in analysis_dtype"
+                )
+        return data
 
     @model_validator(mode="after")
     def validate_target_dependencies(self) -> TensorSpectraConfig:
@@ -342,7 +340,7 @@ class TensorSpectraConfig(ConfigModel):
                     names = ", ".join(sorted(missing))
                     raise ValueError(f"{section_name} contains unselected targets: {names}")
 
-        if self.analysis.compose != "head":
+        if self.analysis.compose != "unit":
             if self.targets.kv_cache.expand_gqa and selected.intersection(
                 {"kv_cache.K", "kv_cache.V"}
             ):
@@ -373,22 +371,27 @@ class TensorSpectraConfig(ConfigModel):
                     "approximation.attention_aware requires 'queries.Q' in targets.selected"
                 )
             key_space = self.approximation.attention_aware.key_space
-            if key_space == "pre_rope" and self.targets.kv_cache.rope != "pre":
+            if key_space == "pre" and self.targets.kv_cache.rope != "pre":
                 raise ValueError(
-                    "approximation.attention_aware.key_space='pre_rope' approximates pre-RoPE "
+                    "approximation.attention_aware.key_space='pre' approximates pre-RoPE "
                     "keys: set targets.kv_cache.rope to 'pre' (with source 'hooks')"
                 )
-            if key_space == "post_rope" and (
+            if key_space == "post" and (
                 self.targets.kv_cache.rope != "post" or self.targets.queries.rope != "post"
             ):
                 raise ValueError(
-                    "attention-aware errors with key_space='post_rope' need post-RoPE queries "
+                    "attention-aware errors with key_space='post' need post-RoPE queries "
                     "and keys (targets.kv_cache.rope and targets.queries.rope = 'post'); use "
-                    "key_space='pre_rope' to approximate pre-RoPE keys"
+                    "key_space='pre' to approximate pre-RoPE keys"
                 )
             if not selected.intersection({"kv_cache.K", "kv_cache.V"}):
                 raise ValueError(
                     "approximation.attention_aware requires a KV-cache target in targets.selected"
+                )
+            if self.approximation.attention_aware.separate_kv and "kv_cache.V" not in selected:
+                raise ValueError(
+                    "approximation.attention_aware.separate_kv measures attention outputs, "
+                    "which need 'kv_cache.V' in targets.selected"
                 )
 
         if self.analysis.rope_comparison:

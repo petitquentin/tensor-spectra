@@ -42,9 +42,6 @@ data:
   force_exact_length: true
   synthetic_mode: repeated
 
-extraction:
-  analysis_dtype: float32
-
 analysis:
   granularity: per_unit
   compute_singular_vectors: false
@@ -63,7 +60,7 @@ cross_layer:
   enabled: true
   targets: null
   measures: [cka, principal_angles, spectral_divergence]
-  granularity: layer
+  granularity: per_layer
   top_k_subspace: 8
   per_unit_matching: hungarian
   clustering:
@@ -93,17 +90,3 @@ approximation:
     budgets_bits_per_value: [1.0, 2.0, 4.0]
   attention_aware:
     enabled: false
-
-figures:
-  format: png
-  out_dir: ./figs
-  dpi: 200
-  style: tensor_spectra-default
-  fig_size: [6.0, 4.0]
-  only: null
-  filters:
-    targets: null
-    models: null
-    sequence_lengths: null
-    layers: null
-    units: null

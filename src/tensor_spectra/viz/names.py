@@ -5,7 +5,7 @@ from __future__ import annotations
 FIGURE_NAMES = (
     "spectra",
     "singular_values_depth",
-    "singular_value_ratio_depth",
+    "condition_number_depth",
     "metric_depth",
     "layer_spectra",
     "rank_depth",

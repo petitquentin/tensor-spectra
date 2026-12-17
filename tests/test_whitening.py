@@ -81,12 +81,12 @@ def test_key_whitening_measures_the_logit_error_of_every_reading_query_head() ->
     for target in ("kv_cache.K", "kv_cache.V"):
         records = result[target]["approximation"]["records"]
         aggregate = result[target]["approximation"]["low_rank"]["whitening"]
-        assert aggregate["applied"] is True
+        assert aggregate["enabled"] is True
         for record in records:
             if record["layer"] != 0:
                 continue
             whitening = record["low_rank"]["whitening"]
-            assert whitening["applied"] is True
+            assert whitening["enabled"] is True
             unit = record["unit"]
             readers = queries[unit * group : (unit + 1) * group]
             key = bundles["kv_cache.K"].records[unit].matrix.double()
@@ -114,11 +114,11 @@ def test_key_whitening_measures_the_logit_error_of_every_reading_query_head() ->
                 assert whitened == pytest.approx(attained, abs=1e-9)
                 assert whitened <= plain + 1e-10
         sources = {record["low_rank"]["whitening"]["source"] for record in records}
-        assert sources == {"queries.Q" if target == "kv_cache.K" else "attention probabilities"}
+        assert sources == {"queries.Q" if target == "kv_cache.K" else "attention_probabilities"}
 
     hidden = result["hidden_states"]["approximation"]["low_rank"]["whitening"]
     assert hidden == {
-        "applied": False,
+        "enabled": False,
         "reason": "no input-weighted norm is defined for this target",
     }
     # The raw curve is kept next to the whitened one.
@@ -212,8 +212,8 @@ def test_weight_whitening_captures_each_projection_input() -> None:
             assert inputs.shape == (8, record.matrix.shape[1])
 
     result = run(bundles, config)["targets"]["weights.o_proj"]["approximation"]["low_rank"]
-    assert result["whitening"]["applied"] is True
-    assert result["whitening"]["source"] == "o_proj inputs"
+    assert result["whitening"]["enabled"] is True
+    assert result["whitening"]["source"] == "inputs"
 
 
 def test_cache_and_weights_can_be_whitened_in_the_same_capture() -> None:
@@ -228,11 +228,11 @@ def test_cache_and_weights_can_be_whitened_in_the_same_capture() -> None:
     targets = run(bundles, config)["targets"]
     for target, source in (
         ("kv_cache.K", "queries.Q"),
-        ("kv_cache.V", "attention probabilities"),
-        ("weights.v_proj", "v_proj inputs"),
+        ("kv_cache.V", "attention_probabilities"),
+        ("weights.v_proj", "inputs"),
     ):
         whitening = targets[target]["approximation"]["low_rank"]["whitening"]
-        assert whitening["applied"] is True
+        assert whitening["enabled"] is True
         assert whitening["source"] == source
 
 
@@ -259,8 +259,8 @@ def test_model_only_run_reads_one_sample_to_whiten_weights(tmp_path, monkeypatch
     document = read(outcome.output_path)
     target = document["model_level"]["targets"]["weights.k_proj"]
     whitening = target["approximation"]["low_rank"]["whitening"]
-    assert whitening["applied"] is True
-    assert whitening["source"] == "k_proj inputs"
+    assert whitening["enabled"] is True
+    assert whitening["source"] == "inputs"
     assert {
         record["low_rank"]["whitening"]["sample_count"]
         for record in target["approximation"]["records"]

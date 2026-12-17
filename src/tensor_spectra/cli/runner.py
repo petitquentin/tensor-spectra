@@ -15,8 +15,7 @@ from typing import Any
 
 from tensor_spectra.config import load_config
 from tensor_spectra.pipeline import (
-    FULL_VARIANTS,
-    RunOutcome,
+    FULL_RUNS,
     describe_plan,
     dry_run_plan,
     plan_full_analysis,
@@ -26,7 +25,7 @@ from tensor_spectra.pipeline import (
 from tensor_spectra.pipeline.full import DEFAULT_N_SAMPLES, DEFAULT_SEQUENCE_LENGTHS
 from tensor_spectra.viz.names import FIGURE_NAMES
 
-__all__ = ["RunOutcome", "dry_run_plan", "launch_explorer", "main", "run_pipeline"]
+__all__ = ["launch_explorer", "main"]
 
 
 def launch_explorer(*args: Any, **kwargs: Any) -> None:
@@ -84,7 +83,7 @@ def _parser() -> argparse.ArgumentParser:
         "full",
         help="analyze one model with every analysis and render every figure into one folder",
         description="Full spectral analysis of a Hugging Face causal LM: complementary runs "
-        f"({', '.join(FULL_VARIANTS)}) under OUT/runs, then every figure under OUT/figures, "
+        f"({', '.join(FULL_RUNS)}) under OUT/runs, then every figure under OUT/figures, "
         "pgfplots tables under OUT/tables, and a gallery in OUT/index.html.",
         epilog="Other settings accept --dotted.path VALUE overrides applied to every run, e.g. "
         "--model.dtype float32 --model.device_map cuda --data.benchmark ruler.",
@@ -115,7 +114,7 @@ def _parser() -> argparse.ArgumentParser:
     full_parser.add_argument(
         "--runs",
         nargs="+",
-        help=f"runs to perform (space/comma separated, default all): {', '.join(FULL_VARIANTS)}",
+        help=f"runs to perform (space/comma separated, default all): {', '.join(FULL_RUNS)}",
     )
     full_parser.add_argument(
         "--targets", nargs="+", help="restrict every run to these targets (default: all supported)"
@@ -169,7 +168,7 @@ def _parser() -> argparse.ArgumentParser:
         "--metrics",
         nargs="+",
         help="metric_depth paths (space/comma separated), e.g. singular_values.1 "
-        "sigma_ratios.10 offset.cos_u1_ones centered.energy_rank.0.95",
+        "sigma_ratios.10 offset.cos_u1_ones centered_spectrum.energy_rank.0.95",
     )
     figures_parser.add_argument(
         "--depth",
@@ -211,7 +210,7 @@ def _full(parser: argparse.ArgumentParser, args: argparse.Namespace, overrides: 
         "overrides": overrides,
         "sequence_lengths": args.sequence_lengths,
         "n_samples": args.n_samples,
-        "variants": _split_values(args.runs),
+        "runs": _split_values(args.runs),
         "targets": _split_values(args.targets),
     }
     if args.dry_run:

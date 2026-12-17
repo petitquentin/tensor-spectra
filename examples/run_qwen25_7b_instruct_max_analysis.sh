@@ -40,7 +40,7 @@ fi
 ATTN_IMPLEMENTATION="${ATTN_IMPLEMENTATION:-sdpa}"
 
 TARGETS="${TARGETS:-kv_cache.K,kv_cache.V,queries.Q,hidden_states,mlp_activations,attention_probs,weights.q_proj,weights.k_proj,weights.v_proj,weights.o_proj,weights.up_proj,weights.gate_proj,weights.down_proj}"
-FIGURES="${FIGURES:-spectra,singular_values_depth,singular_value_ratio_depth,rank_depth,rank_length,heatmap,norms,inter_layer,approximation,target_comparison}"
+FIGURES="${FIGURES:-spectra,singular_values_depth,condition_number_depth,rank_depth,rank_length,heatmap,norms,inter_layer,approximation,target_comparison}"
 GRANULARITY="${GRANULARITY:-per_unit}"
 OUTPUT_VERBOSITY="${OUTPUT_VERBOSITY:-full}"
 TOP_K_VECTORS="${TOP_K_VECTORS:-32}"

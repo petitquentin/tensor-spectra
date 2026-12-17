@@ -1,0 +1,27 @@
+cff-version: 1.2.0
+message: "If you use TensorSpectra in your research, please cite it using these metadata."
+type: software
+title: "TensorSpectra: reproducible spectral analysis of tensors from Transformer models"
+abstract: >-
+  TensorSpectra is a Python library and command-line tool that extracts matrices from
+  Hugging Face causal language models (KV cache, queries, hidden states, MLP activations,
+  attention probabilities, weights) and computes their spectral and numerical descriptors,
+  cross-layer similarity, and low-rank and quantization approximation-error curves. Results
+  are schema-versioned JSON documents, rendered as figures or browsed in an interactive
+  explorer.
+authors:
+  - family-names: Petit
+    given-names: Quentin
+    orcid: "https://orcid.org/0009-0006-8764-9081"
+    affiliation: "Centre de Recherche en Informatique, Mines Paris, PSL University"
+license: MIT
+doi: "10.5281/zenodo.25321354"
+repository-code: "https://github.com/petitquentin/tensor-spectra"
+url: "https://petitquentin.github.io/tensor-spectra/"
+keywords:
+  - transformers
+  - spectral analysis
+  - KV cache
+  - low-rank approximation
+  - quantization
+  - PyTorch

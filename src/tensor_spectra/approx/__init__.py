@@ -4,7 +4,6 @@ from tensor_spectra.approx.combined import combined_pareto, shared_operating_poi
 from tensor_spectra.approx.functional import (
     analyze_attention_aware,
     causal_attention,
-    compare_rope_spectra,
 )
 from tensor_spectra.approx.low_rank import (
     canonical_signs,
@@ -22,7 +21,6 @@ __all__ = [
     "canonical_signs",
     "causal_attention",
     "combined_pareto",
-    "compare_rope_spectra",
     "low_rank_curve",
     "quantization_curve",
     "quantize_dequantize",
